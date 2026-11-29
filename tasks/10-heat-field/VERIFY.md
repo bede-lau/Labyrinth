@@ -306,3 +306,67 @@ regime ok: True (limit 1200.0)
 - Honest limit: the physical sweep leaves D1 and D4 above 1200 degC with every coil on; the test asserts this and the limitations text says "NOT all below the limit".
 
 Verdict: PASS
+
+## Run 3 — whole task
+Verifier run: 2026-11-29, commit aea338b
+
+Clean tree: `git status --short` printed nothing before the checks (HEAD aea338b, branch control-loop-hysteresis). The only change afterwards is this file.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces rho = m/8 on 48 x 72 with R, Z, B from VMEC; axis R and Z independent of theta; LCFS agrees with the reader and with geometry.json at 0 and 36 degrees | `test_H1_*` in `main/tests/test_heatfield.py` | Backend run below: 28 tests, all pass; rebuilt artifact byte-identical to the committed one | PASS |
+| H2 | Eight LCFS field lines, one toroidal turn, on the LCFS with the reader's field | `test_H2_*` | Same run and byte-identical rebuild | PASS |
+| H3 | Four schematic diverters at 0, pi/2, pi, 3pi/2 with the ten-units note | `test_H3_*` | Same run and rebuild | PASS |
+| H4 | Reference model implements MODEL.md version 8 (D-041, coils D-046); energy, two-point, LCFS temperature, ISS04, tile conduction, stability, coil sweep, determinism | `test_H4_*` including `test_H4_one_step_is_model_md_transcribed_literally` | Same run; TASK.md H4 text now says version 8, matching MODEL.md and the tests (the version 7 wording noted in Run 2 is fixed) | PASS |
+| H5 | Golden checkpoints for three scenarios; D-046 regime (coils off at 3 s one diverter above and one below the limit; all coils on, every peak lower; sweep does not hold every tile under the limit) | `test_H5_*` | Same run; the regime text in TASK.md H5 matches the Run 2 own-run numbers (off 1434/1029/1007/1419, on 1392/1012/991/1378 degC, limit 1200) | PASS |
+| H6 | Provenance kinds, deterministic byte-identical rebuild, schema-valid, in the manifest | `test_H6_*` | Rebuilt with `build_artifacts --only heatfield`: sha256 equals `artifacts/heatfield.json` and the manifest entry (below) | PASS |
+| H7 | Route loads the artifact through the gate with a validator; broken artifact names the file | `types.test.ts`, `HeatFieldView.test.tsx` | Renderer run below: 25 files, 134 tests, all pass; `tsc --noEmit` clean | PASS |
+| H8 | TS model reads every value from the artifact and reproduces every golden checkpoint | `model.test.ts` H8 | Same renderer run, against the rebuilt artifact | PASS |
+| H9 | 3D scene colouring, plates, lines, arrows, colour bars, WebGL fallback | `HeatScene.test.tsx`, `HeatFieldView.test.tsx` | Same renderer run | PASS |
+| H10 | Hover and keyboard read-outs | `HeatFieldView.test.tsx` H10 | Same renderer run | PASS |
+| H11 | Cross-section slider, jump buttons, plate at diverter angle | `HeatFieldView.test.tsx` H11 | Same renderer run | PASS |
+| H12 | Diverter panel: peak tile temperature, flux, status text and icon, aria-pressed toggle, all off | `HeatFieldView.test.tsx` H12 | Same renderer run | PASS |
+| H13 | Playback, reduced motion, pause freezes displays | `HeatFieldView.test.tsx` H13 | Same renderer run | PASS |
+| H14 | Field strength against angle graph, markers, frozen snapshot | `HeatFieldView.test.tsx`, `chart.test.ts` H14 | Same renderer run (includes the edited H14 assertion) | PASS |
+| H15 | Control loop, predicted against achieved | `ControlLoop.test.tsx`, `loopPolicy.test.ts`, `loopHeadless.test.ts`, `HeatFieldView.test.tsx` | Same renderer run | PASS |
+| H16 | Equation, parameter table, model status, not-a-simulation notes | `HeatFieldView.test.tsx` H16 | Same renderer run (includes the edited PlasmaExplorer and limitations text checks) | PASS |
+
+### Real output
+```
+$ git status --short            (before)
+(no output)
+
+$ cd main; <venv>/python -m pytest -q tests/test_heatfield.py
+............................                                             [100%]
+28 passed in 28.22s
+
+$ cd main; <venv>/python -m labyrinth_main.build_artifacts --only heatfield --out <scratch>/r3
+wrote heatfield.json 948334519f58
+sha256 rebuilt  heatfield.json          948334519F58F03DFA04857F294A8DC84CA2ABBC7292263AF892EF65FA94F676
+sha256 artifacts/heatfield.json         948334519F58F03DFA04857F294A8DC84CA2ABBC7292263AF892EF65FA94F676
+manifest.json heatfield entry sha256    948334519f58f03dfa04857f294a8dc84ca2abbc7292263af892ef65fa94f676
+
+$ cd renderer; npx vitest run src/features/heatfield src/features/geometry
+ Test Files  25 passed (25)
+      Tests  134 passed (134)
+   Duration  366.17s
+EXIT=0
+
+$ cd renderer; npx tsc --noEmit -p .
+TSC EXIT=0
+
+$ PYTHONIOENCODING=utf8 python scripts/check_docs.py        (run before this Run 3 was written)
+DOCS ERROR: tasks/10-heat-field/TASK.md: Status DONE but tasks/10-heat-field/VERIFY.md files owned by the task changed after the verified commit 345572b: ... (11 files). Re-verify, or the task is not DONE
+DOCS ERROR: tasks/01-geometry ... 628d997; 03-forecast ... 9e017b6; 05-spatial ... 41a506b; 08-design-system ... 9e017b6; 09-app-shell ... 9e017b6 (all stale, known)
+EXIT=2
+```
+(The Windows Python also printed cp1252 decode tracebacks from its subprocess reader threads while reading git output with non-ASCII bytes; these are tooling noise, not task findings.)
+
+### Findings
+- The task 10 docs error above was the expected staleness of Run 2 (verified commit 345572b); it refers to the 11 owned files changed since then. This run names aea338b, which should clear it once VERIFY.md is committed; the maintainer should re-run `check_docs.py` after that. I did not re-run it after writing, because the tree then holds an uncommitted VERIFY.md.
+- Scope: not run here were `verify.sh`, `check_boundaries.py`, lint and the full renderer suite (no WSL, as instructed to use native checks). The earlier mutation probes were not repeated.
+- The artifact sha256 changed from Run 2 (0786c003...) to 948334519f58..., as expected after the provenance and limitations text rebuild; it is deterministic and matches the manifest.
+- No defects found in the text-only edits (H4/H5 wording, H14 assertion, PlasmaExplorer story): tests assert them and pass.
+
+Verdict: PASS
