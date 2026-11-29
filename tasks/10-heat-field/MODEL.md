@@ -1,4 +1,4 @@
-# Edge heat model, version 8: two-point scrape-off layer with an edge-dependent footprint width, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041)
+# Edge heat model, version 8: two-point scrape-off layer with an edge-dependent footprint width, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -8,7 +8,7 @@ part. The edge is **quasi-steady** (its time scales are microseconds, far below 
 Version 4 (D-033) replaces the lumped tile (gain K, time constant τ_tile) with **heat conduction through the CFC
 armour** of the W7-X target elements: 6 mm of NB31 with temperature-dependent conductivity and heat capacity, cooled at
 its back through the copper heat sink by 30 °C water. The heating, transport, sheath and tile inputs are W7-X orders
-of magnitude (the material fits are approximate); the strip width and coil parameters remain illustrative; nothing
+of magnitude (the material fits are approximate); the strip width is illustrative and the coil sweep follows W7-X's AC sweep experiment (D-046); nothing
 is fitted to measurements. The operating point is a **high-power case** (below). It is
 **not** a simulation of W7-X, its diverter positions are schematic (the owner's four; W7-X has ten divertor units, so
 each one here carries about 2.5 times the power of a real one) and its "control coils" are not a validated coil
@@ -53,12 +53,12 @@ document exactly; a change here changes both implementations and the golden valu
 | sigmaTheta | σ_θ | 0.12 | rad | width in θ of the target strip at B_0 and T_λ (illustrative) |
 | widthExponent | e_λ | -1.25 | – | footprint width ∝ T_u^e_λ: λ_q = (χ_⊥ τ_∥)^½ with the conduction-limited parallel loss time τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), χ_⊥ and n fixed (a modelling choice: the sheath-limited estimate gives −1/4, measured widths depend mainly on the poloidal field) |
 | widthRefTu | T_λ | 0.216125 | keV | upstream temperature at which σ_θ and A_wet are given (the mean coils-off nominal T_u) |
-| sweepAmplitude | A_s | 0.3 | rad | strike-line excursion when a coil is on (illustrative) |
-| sweepFrequency | f | 2 | Hz | coil (sweep) frequency (illustrative) |
-| epsilon | ε | 0.03 | – | relative |B| perturbation of one coil at its centre (illustrative) |
-| sigmaCoilPhi | σ_cφ | 0.2 | rad | coil envelope width in φ (illustrative) |
-| sigmaCoilTheta | σ_cθ | 0.6 | rad | coil envelope width in θ (illustrative) |
-| shareShift | η | 0.3 | – | a coil fully on lowers its divertor's power weight by 1 − η (its static field moves the island); the shares are renormalised so the total is unchanged: D1 alone sheds ~24 % to the others, every coil on moves nothing (illustrative, no validated coil response) |
+| sweepAmplitude | A_s | 0.0283019 | rad | strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046) |
+| sweepFrequency | f | 5 | Hz | coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020) |
+| epsilon | ε | 0.00072 | – | relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (the turn count is assumed, not sourced) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046) |
+| sigmaCoilPhi | σ_cφ | 0.2 | rad | coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size) |
+| sigmaCoilTheta | σ_cθ | 0.6 | rad | coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size) |
+| shareShift | η | 0 | – | a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045) |
 | Pheat | P_heat | 7.5 | MW | heating power crossing the LCFS (W7-X: ECRH up to ~8 MW, more with NBI) |
 | fRad | f_rad | 0.3 | – | fraction of the heating power radiated before it reaches the targets |
 | wettedArea | A_wet | 0.1 | m² | effective wetted target area per divertor at B_0 and T_λ |
@@ -199,16 +199,20 @@ The view must show both regimes, so `Pheat` (2–8 MW) and `wettedArea` (0.1–0
 within its stated range. Requirements, checked by tests and recorded in `model.limitations`:
 - `coils-off` at step 3000 (= the view's starting state): at least one diverter's peak tile temperature is above
   `tileLimit` and at least one is below it.
-- all coils on from step 0 (a test scenario, not necessarily golden): every peak tile temperature is below
-  `tileLimit` at step 3000.
+- all coils on from step 0 (a test scenario, not necessarily golden): every peak tile temperature is lower than with
+  every coil off at step 3000 (D-046; before D-046: below `tileLimit`, which the physical sweep does not achieve at
+  this power).
 - The stability condition above holds.
 
 Outcome (D-033/D-034, version 8 D-041): `Pheat` 7.5 MW, `fRad` 0.3, `wettedArea` 0.1 m². The field compression at the
 strike lines is ~1.23 at D1 and D4 and ~1.02 at D2 and D3, so with every coil off at 3 s the edge-dependent widths are
 w ≈ 0.95, 1.05, 1.06, 0.95 (the hotter edge narrower), the peak loads 17.0, 12.9, 12.6, 16.9 MW/m² (above the 10 MW/m²
-design load of the W7-X targets) and the tile surfaces D1 1434, D2 1029, D3 1007, D4 1419 °C; all coils on from 0 s:
-D1 526, D2 436, D3 409, D4 522 °C (version 5: 1346/1089/1074/1337 and 499/443/425/497; version 4 all on:
-549/451/427/545). The two-point model gives T_u ≈ 0.21–0.23 keV upstream and T_t ≈ 0.03–0.05 keV at the targets (up to ~0.07 keV with a coil on). At
+design load of the W7-X targets) and the tile surfaces D1 1434, D2 1029, D3 1007, D4 1419 °C; all coils on from 0 s,
+with the physical AC sweep of D-046 (±1.5 cm at 5 Hz, η 0, ε 7.2·10⁻⁴): D1 1392, D2 1012, D3 991, D4 1378 °C. The
+sweep lowers each peak by 16–42 °C but cannot hold D1 and D4 under the limit; W7-X would rely on a radiating
+(detached) edge, which this model does not include (D-045's ±5 cm reading gave 1058/867/853/1052; before D-045, with the
+0.30 rad sweep and η 0.3:
+526/436/409/522; version 5: 1346/1089/1074/1337 and 499/443/425/497; version 4 all on: 549/451/427/545). The two-point model gives T_u ≈ 0.21–0.23 keV upstream and T_t ≈ 0.03–0.05 keV at the targets. At
 6 MW (D1 951 °C) or with a larger wetted area no diverter reaches the limit,
 so this is a high-power case, and the model says so. The tile values follow the W7-X target elements: NB31 CFC ~6 mm
 thick on a CuCrZr heat sink, 30 °C inlet water, designed for 10 MW/m². R_sink is an effective lumped value, not

@@ -3,8 +3,9 @@
 This is NOT a simulation of W7-X. The scrape-off layer at each divertor is the textbook two-point model (Spitzer
 parallel conduction, sheath, pressure balance), fed by a fixed heating power, so the power that reaches the targets
 is exactly the heating power less the radiated fraction (energy is conserved by construction). The physics inputs are
-W7-X orders of magnitude; the strip width and coil-sweep parameters are illustrative; nothing is fitted to
-measurements; the four diverters are schematic and the control coils are not a validated coil response. Every output
+W7-X orders of magnitude; the strip width is illustrative; the coil sweep follows W7-X's AC sweep experiment
+(Śleczka et al., EPS 2018 P2.1020) and its field is an estimate from the coil current (no field-line calculation);
+nothing is fitted to measurements; the four diverters are schematic. Every output
 is provenance `model`.
 
 The renderer's TypeScript port reads every input from `artifacts/heatfield.json` and must reproduce the golden
@@ -60,14 +61,12 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                       "and measured widths depend mainly on the poloidal field: a modelling choice, not a fit)"),
     "widthRefTu": (0.216125, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
                    "nominal T_u, so the nominal operating point is unchanged"),
-    "sweepAmplitude": (0.30, "rad", "A_s", "strike-line excursion when a coil is on (illustrative)"),
-    "sweepFrequency": (2.0, "Hz", "f", "coil (sweep) frequency (illustrative)"),
-    "epsilon": (0.03, "–", "ε", "relative |B| perturbation of one coil at its centre (illustrative)"),
-    "sigmaCoilPhi": (0.20, "rad", "σ_cφ", "coil envelope width in φ (illustrative)"),
-    "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ (illustrative)"),
-    "shareShift": (0.3, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η (its static field moves "
-                  "the island); the shares are renormalised so the total is unchanged: D1 alone sheds ~24 % to the "
-                  "others, every coil on moves nothing (illustrative, no validated coil response)"),
+    "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046)"),
+    "sweepFrequency": (5.0, "Hz", "f", "coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020)"),
+    "epsilon": (7.2e-4, "–", "ε", "relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (the turn count is assumed, not sourced) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046)"),
+    "sigmaCoilPhi": (0.20, "rad", "σ_cφ", "coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size)"),
+    "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size)"),
+    "shareShift": (0.0, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045)"),
     "Pheat": (7.5, "MW", "P_heat", "heating power crossing the LCFS (W7-X: ECRH up to ~8 MW, more with NBI)"),
     "fRad": (0.3, "–", "f_rad", "fraction of the heating power radiated before it reaches the targets"),
     "wettedArea": (0.1, "m²", "A_wet", "effective wetted target area per divertor at B_0 and T_λ"),
@@ -532,7 +531,8 @@ def golden(model: Model) -> list[dict]:
 
 
 def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> dict:
-    """MODEL.md "Tuning": peak tile temperatures at step 3000 with every coil off and with every coil on from step 0."""
+    """MODEL.md "Tuning" (D-046): peak tile temperatures at step 3000 with every coil off and with every coil on from
+    step 0."""
     limit = model.inp.params["tileLimit"]
     off = None
     for sc in golden_scenarios or ():
@@ -541,5 +541,9 @@ def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> d
     if off is None:
         off = run(model, ALL_OFF, [REGIME_STEP])[0][0]["peakTileC"]
     on = run(model, ALL_ON, [REGIME_STEP])[0][0]["peakTileC"]
+    # D-046: the physical sweep (a few cm) lowers each swept divertor's peak but cannot hold it under the limit at
+    # this power, so the check asks only what the physics supports: coils off, some divertors pass the limit and some
+    # do not; every coil on lowers every divertor's peak.
     return {"limit": limit, "off": off, "on": on,
-            "ok": any(v > limit for v in off) and any(v < limit for v in off) and all(v < limit for v in on)}
+            "ok": any(v > limit for v in off) and any(v < limit for v in off)
+            and all(o < f for o, f in zip(on, off, strict=True))}

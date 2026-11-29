@@ -661,3 +661,161 @@ targets at about the sound speed. So now:
   (~200 km/s).
 - **Heat to the plates:** it reaches them in the scrape-off layer just outside the LCFS, which the heat comets show. The
   earlier landing description above is superseded.
+
+## D-043 · W7-X view: the heat comets become the scrape-off layer's flow (maintainer, 2026-11-28)
+**Context.** The owner: "why are the particles going in and repeating the animation, it looks so weird", and asked for
+the unphysical parts to be fixed. The gold heat comets (D-039) ran into every plate along the outboard edge and all
+restarted together every 1.2 s, a visible loop. Their path was toroidal only, not a field line. The "transfer" comets
+ran from plate to plate round the outside of the torus, but heat never travels between divertors.
+
+**Decision.** `flowArrows.ts` now draws the scrape-off layer (SOL) flow:
+- **Path:** each divertor's SOL field line, the equilibrium field line through its current strike point (swept by the
+  coils), lifted 6 cm outside the LCFS. It runs both ways to stagnation planes halfway to the neighbouring divertors.
+- **Speed:** the 1-D isothermal SOL with a uniform source, M(x) = (1 − √(1 − x²))/x. Ions are at rest at stagnation and
+  reach the sound speed at the plate (Bohm). The closed form t = (L/c_s)(−F(x₀)) is inverted from a table. Each plate's
+  clock runs at c_s(T_t).
+- **Births:** uniform along the leg, at hashed random moments. No two ions share a cycle, so the stream is steady; an
+  ion vanishes at the plate (recycled).
+- **Amount:** the number of ions per leg follows Γ_t = q_∥/(γ e T_t), and the brightness follows the heat per ion,
+  γ e T_t. A plate that catches less power has a colder target and therefore more ions, each carrying less heat
+  (two-point model at fixed n_u). This is physical, and it is tested.
+- **Removed:** the plate-to-plate transfer comets and their arrowheads. The "Power between divertors" panel keeps the
+  numbers, and the heat story now says the heat never travels between catchers.
+
+**Consequences.**
+- **Still simplified:** each leg is a few metres long, not the model's 200 m L_c, and φ is linear in the parallel
+  distance. Only ions are drawn, with no gyration or drifts. The view is slowed about 600× (1.6 s per L/c_s).
+- **Not changed (needs W7-X coil data, not code):** the coil response (ε 3 %, η 0.3, sweep 0.30 rad), the strip width
+  σ_θ, the five schematic divertors and the 1.25× power scenario. W7-X's control coils (≤ 2.5 kA × 8 turns) give
+  ΔB/B ~ 10⁻³ at the edge, so ε 3 % is likely about 10× too large. Fixing it needs a rebuilt artifact and retuned
+  goldens; this is proposed as the next step.
+
+## D-044 · Coil strength ε from W7-X's control coils (maintainer, 2026-11-29)
+**Context.** D-043 found ε = 3 % (the relative |B| change of one control coil at its centre) about 10× too large. The
+owner said "Yes, fix coils".
+
+**Decision.** ε = 0.003 (MODEL.md, `model.py`, artifact rebuilt; superseded by D-045/D-046: 7.2·10⁻⁴ at 600 A,
+and the "≤ 2.5 kA" below is not in D-046's source). The estimate:
+- W7-X's control coils carry at most 2.5 kA × 8 turns.
+- A loop of ~0.35 m radius gives μ₀NI/2r ≈ 36 mT in its plane, and ~15 mT at the edge ~0.3 m away.
+- Only part of that is along B, so ΔB/B ≈ 3·10⁻³ at 2.5 T.
+
+This is an order-of-magnitude estimate, not a field calculation, and the artifact's limitations say so.
+
+**Consequences.**
+- **Goldens:** they move by a few percent, and the regime check still holds. All coils on at 3 s now gives
+  497/415/396/494 °C (was 509/426/400/506); coils off is unchanged.
+- **What the coils now do:** almost all of their effect comes from the sweep (A_s 0.30 rad) and the power share
+  (η 0.3), not from compression. Neither is tied to ε: a coil with a 0.3 % field still sweeps the strike line by 0.30 rad
+  and sheds ~24 % of its divertor's power. These two are now the least consistent part of the coil model and remain
+  illustrative. Scaling them with the coil field needs a field-line calculation of the island response.
+- **Field-change card:** it now reads in percent (±0.30 %), since two decimals of a fraction showed 0.00.
+- **Still illustrative:** η, the sweep amplitude and frequency, and the coil envelope.
+
+## D-045 · Coil sweep from W7-X's AC sweep experiment; no power moved between divertors (maintainer, 2026-11-29)
+> **Superseded in part by D-046:** the source attribution ("Rack et al."), the 14–20 cm and 625 A figures, the ±5 cm sweep
+> and every result that follows from it (the regime numbers, "≤ 1037 °C", the 1.1× reasoning) are corrected there. η = 0
+> and the reasoning for it stand.
+**Context.** The owner: "fix everything that is unphysical". After D-044 the coils acted almost only through two
+parameters not tied to the coil field. The sweep A_s was 0.30 rad, ~16 cm on the LCFS. The share shift η was 0.3, so
+one coil sheds ~24 % of its divertor's power.
+
+**Sources.** Rack et al., EPS 2018 P2.1020, on W7-X control coils:
+- **Current:** up to 2.5 kA DC, or 625 A AC at up to 20 Hz.
+- **DC shift:** ±2 kA moved the strike lines by 14–20 cm.
+- **AC sweep:** 600 A at 5 Hz moved them a few cm.
+
+**Decision.**
+- **Sweep:** A_s = 0.05 m / a = 0.0943 rad (5 cm), at f = 5 Hz.
+- **Coil field:** ε = 7.5·10⁻⁴, the D-044 estimate scaled to the 625 A AC limit.
+- **Share shift:** η = 0. The coils drive a zero-mean cosine, which moves the strike line back and forth but no power
+  between divertors on average. A DC island shift would move power; it needs a field-line calculation, so it is not
+  modelled. The η equation stays, and its tests run it with η = 0.3.
+- **Envelope widths:** σ_cφ and σ_cθ are now described as estimates from the coil size.
+
+**Result.** The regime still holds with the sweep alone (the advisor's test: no parameter was tuned to pass):
+- coils off: 1434 °C peak;
+- all coils on from 1 s: 1091 / 879 / 865 / 1084 °C;
+- D1 + D3 swept: those two cool, and D2 and D4 are unchanged.
+
+**Display.**
+- **Power between divertors:** the panel now shows that nothing moves, and why. Its arrows are tested with η = 0.3 as
+  a mechanism.
+- **Text:** the heat story and the field-change text describe the AC sweep.
+- **Surface fill:** the explorer's surface fills in with the core's stored energy, W/W_ss from dW/dt = P − W/τ_E,
+  instead of a hand-set 0.45–3.6 s ramp.
+- **H14:** the test covers two sweep periods, since one period at 5 Hz is only 6 frames at 2×.
+
+**Still not physical (needs data or a field-line code):**
+- the target-to-LCFS mapping of the sweep (one to one);
+- the strip width σ_θ;
+- four (artifact) or five (view) schematic divertors, against W7-X's ten (five modules, upper and lower);
+- fixed f_rad and n_u;
+- the 1.25× power scenario (9.4 MW, reachable with ECRH plus NBI).
+
+**Addendum (same day): the W7-X view's power, and the reviewer's findings on D-043.**
+- **Scenario power.** SCENARIO_POWER changed from 1.25× to 1.1×: 8.25 MW mean, 7.3–9.2 MW modulated. It was measured
+  in the view's five-divertor simulation, with tile peaks taken over 4–12 s:
+  - 1.0×: coils off 1085–1177 °C, under the limit, so the loop has nothing to do.
+  - 1.1×: coils off 1302–1416 °C, every divertor over the limit; every coil on ≤ 1037 °C.
+  - 1.25×: every coil on 1196–1266 °C. The physical sweep alone cannot hold the limit, so the loop visibly failed.
+
+  The scenario power is an operating-point choice and the view states it. Above ~1.2× W7-X would need a radiating,
+  detached edge, which is not modelled; the view says so.
+- **SOL flow (reviewer, CHANGES REQUESTED on D-043/D-044):**
+  - **Births:** ions born below x = 0.1 now start at 0.1, so the drawn density is the fluid's, 1 + √(1 − x²), and is
+    densest near stagnation (tested by binning).
+  - **Count:** the number of ions on a leg is its inventory Γ/c_s(T_t), so arrivals are ∝ Γ, and the brightness is
+    ∝ T_t, with no floors.
+  - **Clocks and slowdown:** they are tested against c_s(T_t) and the stated ~600×.
+  - **Slots:** the last slot fades by its fraction (no popping).
+  - **Smaller fixes:** the glow texture is disposed; the clocks keep their phase while hidden; the reference
+    temperature is a named constant; the text says "the model's ~200 m connection length".
+- **Provenance paths:** `provenance.source` writes paths with `as_posix()`, so a native Windows build gives "/"
+  paths. The rebuilt artifact is byte-identical with no manual step, and the backend passes 28/28 natively.
+
+## D-046 · Coil sweep from the primary source: a few cm, not enough on its own (maintainer, 2026-11-29)
+**Context.** The second review of D-045 (CHANGES REQUESTED) found that its ±5 cm sweep took the generous reading of a
+search summary, not of the source. The primary text was then read in the built-in browser (the PDF links refused a
+plain fetch). It is Śleczka, Ali, Drewelow, Gao, Jakubowski, Niemann, Puig Sitjes, Wurden and the W7-X team,
+"Modulation of the strike line position using control coils in Wendelstein 7-X", EPS 2018 P2.1020
+(https://indico.ipp.cas.cz/event/13/contributions/110/). The abstract gives only two things:
+- DC control-coil currents "from -2000 A to 2000 A";
+- "AC current of 600 A and frequency of 5 Hz was used to sweep the strike line and caused its movement by a few
+  centimeters".
+
+**What D-045 got wrong.**
+- **Author:** it was "Rack et al.".
+- **Unsourced figures:** the 14–20 cm DC shift and the 625 A / 20 Hz supply limits are not in this source. They came
+  from a search summary of other material.
+- **Turn count:** the coil's 8 turns are not sourced.
+
+**Decision.**
+- **Sweep:** A_s = 1.5 cm / a = 0.0283 rad. "A few centimeters" is read as ~3 cm peak to peak, so the amplitude is
+  ±1.5 cm. f stays 5 Hz.
+- **Coil field:** ε = 7.2·10⁻⁴, from 600 A with an assumed 8 turns, stated as assumed. η stays 0.
+- **Citation:** the sweep amplitude and frequency texts and the artifact's sources cite Śleczka et al. (ε and the
+  envelope widths are estimates and say so).
+- **Regime check:** "every coil on keeps every tile below the limit" asserted what the physical sweep cannot do. The
+  check (`model.regime`, MODEL.md "Tuning", `build()`, H5) now requires:
+  - with the coils off, some divertors pass the limit and some do not;
+  - with every coil on, every divertor's peak is lower than with them off.
+
+**Result.**
+- **Artifact:** coils off at 3 s give 1434 / 1029 / 1007 / 1419 °C; every coil on gives 1392 / 1012 / 991 / 1378 °C.
+  The sweep lowers each peak by 16–42 °C, a few percent, and D1 and D4 stay over the limit.
+- **W7-X view (1.1×, pinned by `scenarioRegime.test.ts`):** with the coils off every divertor passes the limit. With
+  every coil on, each peak is lower by under 10 %, and some are still over the limit.
+- **The control loop:** it holds every coil on and never tries a release, which a test pins. The release and
+  hysteresis mechanics are tested on a copy with a strong illustrative sweep (0.30 rad, ε 3 %), as the transfer
+  bookkeeping is tested with η 0.3.
+- **The view says so:** the sweep cools the hottest spot only a little; at this power the catchers stay too hot, and
+  W7-X then makes the edge radiate (a detached edge), which the model does not include yet.
+
+**Consequences.**
+- **The real exhaust control is missing.** At high power, W7-X controls exhaust with radiation and detachment through
+  impurity seeding, not with the coils. The next step is a radiated-fraction actuator: f_rad driven by a seeding
+  command with a response time, and the loop acting on it. It changes equations (MODEL.md version 9, both ports, the
+  contract and the loop), so it gets its own decision and its own review.
+- **D-045's "Still not physical" list:** it named "the 1.25× power scenario". That is superseded by the 1.1× addendum
+  and by this entry.

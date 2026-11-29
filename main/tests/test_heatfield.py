@@ -264,8 +264,8 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 8 (Phea
     "Tcore0": (3.381326, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216125, "keV"), "sweepAmplitude": (0.30, "rad"), "sweepFrequency": (2.0, "Hz"), "epsilon": (0.03, "–"),
-    "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.3, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216125, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
     "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
     "nSep": (4.0e19, "m⁻³"), "ionMass": (1.0, "u"), "incidence": (0.03490659, "rad"), "keV": (1.602177e-16, "J"),
@@ -629,14 +629,16 @@ def test_H4_sweeping_lowers_the_peak_tile_temperature():
     off = _golden("coils-off", 3000)["peakTileC"]
     on = all_on_at_3s()["peakTileC"]
     assert all(o < f for o, f in zip(on, off, strict=True)), (on, off)
-    # D1 and D3 on, D2 and D4 off: the swept diverters cool, and the power they shed heats the other two (version 6)
+    # D1 and D3 on, D2 and D4 off: the swept diverters cool. The AC sweep has zero mean, so no power moves (eta 0,
+    # D-045) and the unswept diverters do not change
     d13 = _golden("coils-D1-D3", 3000)["peakTileC"]
     assert d13[0] < off[0] and d13[2] < off[2]
-    assert d13[1] > off[1] * 1.1 and d13[3] > off[3] * 1.1
-    # without the share shift only the swept diverters change
-    m = model.Model(written_inputs().with_params(shareShift=0.0))
-    still = model.run(m, model.SCENARIOS[1]["coilSchedule"], [3000])[0][0]["peakTileC"]
-    assert still[1] == pytest.approx(off[1], rel=0.01) and still[3] == pytest.approx(off[3], rel=0.01)
+    assert d13[1] == pytest.approx(off[1], rel=0.01) and d13[3] == pytest.approx(off[3], rel=0.01)
+    # the share-shift mechanism (a DC island shift, version 6) still works when given a weight: the shed power heats
+    # the other two
+    m = model.Model(written_inputs().with_params(shareShift=0.3))
+    moved = model.run(m, model.SCENARIOS[1]["coilSchedule"], [3000])[0][0]["peakTileC"]
+    assert moved[1] > off[1] * 1.1 and moved[3] > off[3] * 1.1
 
 
 def test_H4_runs_are_deterministic():
@@ -700,14 +702,16 @@ def test_H5_regime_requirements_hold():
     limit = p["tileLimit"]["value"]
     off = _golden("coils-off", 3000)["peakTileC"]
     assert any(v > limit for v in off) and any(v < limit for v in off), off
+    # D-046: the physical sweep lowers every peak but does not hold the hottest under the limit at this power
     on = all_on_at_3s()["peakTileC"]
-    assert all(v < limit for v in on), on
+    assert all(o < f for o, f in zip(on, off, strict=True)), (on, off)
+    assert any(v > limit for v in on), on
     assert p["spinup"]["value"] == 3.0 == _golden("coils-off", 3000)["t"]  # the view's starting state
     lim = built()["model"]["limitations"]
     assert "both kept at MODEL.md's starting values" in lim
     assert "high-power case" in lim and "Energy is conserved by construction" in lim
     assert "D1, D4 above the 1200 °C tile limit and D2, D3 below it" in lim
-    assert "all below the limit" in lim
+    assert "NOT all below the limit" in lim and "radiating" in lim
     assert model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])["ok"] is True
 
 
@@ -726,10 +730,11 @@ def test_H5_model_text_states_what_the_model_is():
     for phrase in ("Reduced model, not a simulation of W7-X", "not fitted to measurements", "schematic",
                    "ten island-divertor units", "coil response is not validated", "later milestone",
                    "no 2D transport across the surface", "ISS04", "no detachment", "2.5 times the power",
-                   "not the GENE-X spatial-parallel run", "remain illustrative"):
+                   "not the GENE-X spatial-parallel run", "remains illustrative", "Śleczka et al., EPS 2018 P2.1020",
+                   "assumed 8 turns"):
         assert phrase in lim, phrase
     assert "two-point model" in m["summary"] and "not a simulation of W7-X" in m["summary"]
-    assert "remain illustrative" in m["summary"] and "high-power case" in m["summary"]
+    assert "the strip width is illustrative" in m["summary"] and "AC sweep experiment" in m["summary"]
     assert "high-power case" in m["summary"]
 
 

@@ -61,7 +61,7 @@ export function PowerFlow({ sim }: { sim: Simulation }) {
       <div className="geo-flow__body">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="geo-flow__ring" role="img"
           aria-label={`Top view of the torus with divertors ${Array.from({ length: n }, (_, k) => 'D' + (k + 1)).join(', ')}. ` +
-            (flows.length ? `Arrows round the plasma edge: ${flows.map(([a, b, v]) => `D${a + 1} to D${b + 1}, ${mw(v)} MW`).join('; ')}.` : 'No power is being moved: every coil is off.')}>
+            (flows.length ? `Arrows round the plasma edge: ${flows.map(([a, b, v]) => `D${a + 1} to D${b + 1}, ${mw(v)} MW`).join('; ')}.` : 'No power is being moved between divertors.')}>
           <defs>
             <marker id="geo-flow-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" className="geo-flow__head" />
@@ -102,9 +102,10 @@ export function PowerFlow({ sim }: { sim: Simulation }) {
         </table>
       </div>
       <p className="geo-flow__note">
-        Change is against the same heating with every coil off. A coil's field shifts its divertor's island (η in MODEL.md), and the
-        power it sheds is taken up by the others through the plasma edge (the share formula of MODEL.md v6), so the changes sum to
-        zero. The receivers here follow the model's illustrative coil response, not traced W7-X field lines.
+        Change is against the same heating with every coil off. The control coils sweep with alternating current (W7-X: 600 A
+        at 5 Hz moved the strike line by a few centimetres): the strike line moves back and forth and spreads the heat over more of its plate,
+        but on average no power moves to another divertor (η = 0 in MODEL.md, D-045). A steady (DC) coil current that shifts
+        the island would move power between divertors; that needs a field-line calculation and is not modelled.
       </p>
     </figure>
   );

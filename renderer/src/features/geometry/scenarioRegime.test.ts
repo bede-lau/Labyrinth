@@ -1,0 +1,34 @@
+// @vitest-environment node
+// D-046: what the W7-X view's heating scenario does with the physical coils, pinned. At SCENARIO_POWER every divertor
+// passes the tile limit with the coils off; the physical sweep (a few cm) lowers every peak but cannot hold the
+// hottest under the limit, which the view states.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { HeatfieldArtifact } from '../heatfield/types';
+import { fiveTargetScenario, startupSimulation } from './heatedEdge';
+
+const saved: HeatfieldArtifact = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
+
+/** Peak tile temperature of each divertor between 4 s and 12 s, every coil off or every coil on from the start. */
+function peaks(on: boolean) {
+  const sim = startupSimulation(fiveTargetScenario(saved));
+  const n = sim.model.nDiverters;
+  if (on) for (let k = 0; k < n; k++) sim.setCoil(k, true);
+  const out = new Array<number>(n).fill(0);
+  const dt = sim.model.params.dt;
+  for (let s = 0; s < 12; s++) {
+    sim.advance(Math.round(1 / dt));
+    if (s >= 4) for (let k = 0; k < n; k++) out[k] = Math.max(out[k]!, sim.peakTileC(k));
+  }
+  return { out, limit: sim.model.params.tileLimit };
+}
+
+test('at the scenario power the coils-off tiles pass the limit, and the physical sweep lowers every peak but cannot hold them', { timeout: 300_000 }, () => {
+  const off = peaks(false);
+  const on = peaks(true);
+  expect(off.out.every((v) => v > off.limit)).toBe(true);
+  on.out.forEach((v, k) => expect(v).toBeLessThan(off.out[k]!));
+  // A few percent: the sweep spreads the heat over a few more centimetres of a footprint several centimetres wide.
+  on.out.forEach((v, k) => expect((off.out[k]! - v) / off.out[k]!).toBeLessThan(0.1));
+  expect(on.out.some((v) => v > on.limit)).toBe(true);
+});

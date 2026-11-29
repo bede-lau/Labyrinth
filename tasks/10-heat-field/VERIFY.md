@@ -242,3 +242,67 @@ No defect found. Notes, none blocking:
   real three.js geometry and materials in HeatScene.test.tsx with only WebGLRenderer replaced.
 
 Verdict: PASS
+
+## Run 2 — whole task (D-043 to D-046, native Windows checks)
+Verifier run: 2026-11-29, commit 345572b
+Tree state: NOT clean. This run verified the uncommitted working tree on branch control-loop-hysteresis (30 modified files on top of 345572b, including the owned files under `main/labyrinth_main/features/heatfield/`, `renderer/src/features/heatfield/` and `tasks/10-heat-field/MODEL.md`). The caller asked for this explicitly. `scripts/check_docs.py` will treat this run as stale until the tree is committed and the run is repeated at that commit. WSL has no distro on this machine, so `verify.sh` and `wsl.exe` were not used; the checks below are the native equivalents. `check_boundaries.py` was not run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Nine surfaces 48 x 72, R, Z, B from VMEC; LCFS agrees with the reader and geometry.json | `test_H1_*` in `main/tests/test_heatfield.py` (28 of 28 pass) | Not repeated; the VMEC reader and grid code are unchanged in the diff, and the rebuilt artifact is byte-identical to the committed one | PASS |
+| H2 | Eight LCFS field lines, one turn, on the LCFS with the reader's field | `test_H2_*` | Same as H1: unchanged code, byte-identical rebuild | PASS |
+| H3 | Four schematic diverters with the ten-units note | `test_H3_*` | Same as H1 | PASS |
+| H4 | Reference model follows MODEL.md (version 8 now); energy, two-point, ISS04, tile conduction, stability, coil sweep, deterministic | `test_H4_*`, including the updated sweep test (eta 0 leaves unswept diverters unchanged; shareShift 0.3 still moves power) and the parameter table check `MODEL_MD_TABLE` | Parameters read from the artifact: sweepAmplitude 0.02830189 rad, sweepFrequency 5.0 Hz, epsilon 7.2e-4, shareShift (eta) 0.0. Model run natively from the written inputs reproduces the golden values | PASS (TASK.md H4 still says "version 7, D-036" while the model, MODEL.md and tests are version 8; see Findings) |
+| H5 | Golden checkpoints for 3 scenarios; regime per the corrected D-046 text: coils off at 3 s one diverter above and one below the limit; all coils on, every peak lower than coils off; sweep does not hold every tile under the limit | `test_H5_regime_requirements_hold`, `test_H5_model_text_states_what_the_model_is` | Own run of `model.run` with ALL_OFF and ALL_ON at step 3000: off 1434/1029/1007/1419, on 1392/1012/991/1378 degC (all four on below off, D1 and D4 above 1200 in both). `model.regime` returns ok True. Artifact golden coils-off step 3000: 1433.685, 1028.601, 1007.027, 1418.611 | PASS |
+| H6 | Provenance kinds, deterministic, schema-valid, in the manifest | `test_H6_*` | Rebuilt with `build_artifacts --only heatfield --out <scratch>`: sha256 0786c0034c966c56eff217104a1effe0d9c712aa4dbac57bd69655138f6810dd for both the rebuild and `artifacts/heatfield.json`; the manifest entry carries the same sha256 | PASS |
+| H7 | Route loads the artifact through the gate with a validator | `types.test.ts`, `HeatFieldView.test.tsx` | Part of the renderer run below (25 files, 134 tests, all pass) | PASS |
+| H8 | TS model reads every value from the artifact and reproduces every golden checkpoint | `model.test.ts` H8 | Goldens in the rebuilt artifact reproduced by the TS port in that run | PASS |
+| H9 | 3D scene colouring, plates, lines, arrows, colour bars, WebGL fallback | `HeatScene.test.tsx` H9, `HeatFieldView.test.tsx` | Renderer run below | PASS |
+| H10 | Hover and keyboard read-outs | `HeatFieldView.test.tsx` H10 | Renderer run below | PASS |
+| H11 | Cross-section slider, jump buttons, plate | `HeatFieldView.test.tsx` H11 | Renderer run below | PASS |
+| H12 | Diverter panel with status text, aria-pressed, all off | `HeatFieldView.test.tsx` H12 | Renderer run below | PASS |
+| H13 | Playback, reduced motion, pause freezes | `HeatFieldView.test.tsx` H13 | Renderer run below | PASS |
+| H14 | Field-against-angle graph, snapshot (two sweep periods at 5 Hz) | `HeatFieldView.test.tsx`, `chart.test.ts` H14 | Renderer run below | PASS |
+| H15 | Control loop, predicted against achieved | `ControlLoop.test.tsx`, `loopPolicy.test.ts`, `loopHeadless.test.ts`, `HeatFieldView.test.tsx` H15 | Renderer run below; the loop holds all coils on and never releases (pinned by tests) | PASS |
+| H16 | Equation, parameter table, model status, not-a-simulation notes | `HeatFieldView.test.tsx` H16 | Parameter descriptions read in the artifact: sweepAmplitude, sweepFrequency and epsilon each cite "Śleczka et al., EPS 2018 P2.1020"; epsilon says "600 A x 8 turns (the turn count is assumed, not sourced)". The limitations text asserts "assumed 8 turns" and the citation (H5 test) | PASS |
+
+### D-046 claims
+- Coils off at 3 s gives 1434 / 1029 / 1007 / 1419 degC: confirmed (artifact and own run).
+- All coils on gives 1392 / 1012 / 991 / 1378 degC: confirmed by running `model.run` with ALL_ON (the artifact holds no all-on golden; it is the regime check only; the "switch-at-1s" scenario at 3 s gives 1396/1014/992/1382, a different schedule).
+- Parameter descriptions cite the source and state the 8 turns as assumed: confirmed in the artifact text above.
+
+### Real output
+```
+$ cd main; python -m pytest -q tests/test_heatfield.py
+............................                                             [100%]
+28 passed in 33.70s
+
+$ cd main; python -m labyrinth_main.build_artifacts --only heatfield --out <scratch>
+wrote heatfield.json 0786c0034c96
+sha256 artifacts/heatfield.json   0786c0034c966c56eff217104a1effe0d9c712aa4dbac57bd69655138f6810dd
+sha256 rebuilt heatfield.json     0786c0034c966c56eff217104a1effe0d9c712aa4dbac57bd69655138f6810dd
+manifest.json heatfield entry sha256 0786c0034c966c56eff217104a1effe0d9c712aa4dbac57bd69655138f6810dd
+
+$ cd renderer; npx vitest run src/features/heatfield src/features/geometry
+ Test Files  25 passed (25)
+      Tests  134 passed (134)
+   Duration  369.17s
+EXIT=0
+
+$ cd renderer; npx tsc --noEmit -p .
+EXIT=0
+
+$ model.run(ALL_OFF / ALL_ON, [3000]) peakTileC, then model.regime
+off [1434, 1029, 1007, 1419]   on [1392, 1012, 991, 1378]
+regime ok: True (limit 1200.0)
+```
+
+### Findings
+- Scope gaps: the full renderer suite, `verify.sh`, `check_boundaries.py`, `check_docs.py` and lint were not run (no WSL). Only the heatfield and geometry renderer folders were run. The mutation probes of Run 1 were not repeated.
+- The tree is dirty and was still being edited during this run (the coordinator reported further text-only edits and a rebuild of the artifact that will change its sha). The sha256 above is for the artifact as it stood at the time of the checks. Re-verify at the commit.
+- TASK.md H4 (line 19) still says "version 7, D-036" while the model is version 8 (MODEL.md line 1, test_H5 `m["version"] == 8`). Wording only; the tested properties still hold.
+- H5 was checked against the corrected TASK.md text (line 20). Before that correction the text said all coils on gives all below the limit, which the code and D-046 contradict.
+- Honest limit: the physical sweep leaves D1 and D4 above 1200 degC with every coil on; the test asserts this and the limitations text says "NOT all below the limit".
+
+Verdict: PASS

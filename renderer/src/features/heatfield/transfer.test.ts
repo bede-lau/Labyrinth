@@ -8,7 +8,12 @@ import type { HeatfieldArtifact } from './types';
 
 const ART = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
 const model = createModel(ART);
-const P = model.params;
+// The coils sweep with zero-mean AC and move no power (η = 0, D-045); the transfer bookkeeping is tested with a share
+// shift (η 0.3, a DC island shift) so that there is something to move.
+const SHIFTED: HeatfieldArtifact = JSON.parse(JSON.stringify(ART));
+SHIFTED.model.parameters.shareShift.value = 0.3;
+const shifted = createModel(SHIFTED);
+const P = shifted.params;
 const n = model.nDiverters;
 const OFF = new Array<number>(n).fill(0);
 const sum = (a: ArrayLike<number>) => Array.from(a).reduce((x, y) => x + y, 0);
@@ -24,7 +29,7 @@ test('with every coil off nothing is moved: the shares are the base split', () =
 });
 
 test('one coil: its divertor sheds power and only it sends; every other divertor receives (energy conserved)', () => {
-  const t = powerTransfer(model, 0, coil(0));
+  const t = powerTransfer(shifted, 0, coil(0));
   expect(t.delta[0]).toBeLessThan(0);
   for (let j = 1; j < n; j++) expect(t.delta[j]).toBeGreaterThan(0);
   expect(Math.abs(sum(t.delta))).toBeLessThan(1e-12);
@@ -39,7 +44,7 @@ test('one coil: its divertor sheds power and only it sends; every other divertor
 });
 
 test('two coils: rows sum to each loser’s loss, columns to each gainer’s gain, and no divertor sends to itself', () => {
-  const t = powerTransfer(model, 0, coil(0, 2));
+  const t = powerTransfer(shifted, 0, coil(0, 2));
   for (let k = 0; k < n; k++) {
     let row = 0;
     let col = 0;
@@ -53,4 +58,14 @@ test('two coils: rows sum to each loser’s loss, columns to each gainer’s gai
   }
   const flows = largestFlows(t);
   for (let i = 1; i < flows.length; i++) expect(flows[i]![2]).toBeLessThanOrEqual(flows[i - 1]![2]);
+});
+
+test('the physical coils (η = 0): a coil on moves nothing, every divertor keeps its base share', () => {
+  expect(model.params.shareShift).toBe(0);
+  for (const on of [coil(0), coil(0, 2), OFF.map(() => 1)]) {
+    const t = powerTransfer(model, 0, on);
+    for (const d of t.delta) expect(Math.abs(d)).toBeLessThan(1e-12);
+    expect(t.moved).toBeLessThan(1e-12);
+    expect(largestFlows(t)).toEqual([]);
+  }
 });

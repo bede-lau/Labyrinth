@@ -86,7 +86,7 @@ test('H8 model.ts holds no duplicated model constant: its only numeric literals 
   expect([...new Set(literals)].sort()).toEqual(expect.arrayContaining([0, 1, 2]));
   expect(literals.filter((v) => ![0, 0.5, 1, 2].includes(v))).toEqual([]);
   // Every parameter name is read through `p.<name>` / params, never typed in as a number.
-  for (const v of [165, 1200, 0.03, 0.3, 0.06, 0.12, 2.5, 0.02, 0.001, 3000, 48, 72]) expect(literals).not.toContain(v);
+  for (const v of [165, 1200, 0.00072, 0.02830189, 0.3, 0.06, 0.12, 2.5, 0.02, 0.001, 3000, 48, 72]) expect(literals).not.toContain(v);
 });
 
 test('H8 with no heating there is no plasma and no load; the step is deterministic', () => {
@@ -204,8 +204,11 @@ test('H8 diagnostics: probes, mean, tile peaks and heat-flux peaks of a state; s
   const sim = new Simulation(model, start);
   const off = sim.predict(1000, OFF);
   const on = sim.predict(1000, [1, 0, 0, 0]);
-  expect(on.peakTileC[0]).toBeLessThan(off.peakTileC[0]! - 100);
-  expect(on.peakTileC[1]).toBeGreaterThan(off.peakTileC[1]! + 20); // D1 sheds part of its power to the others (version 6)
+  // The physical sweep (a few cm, D-046) lowers the swept peak by a few percent, not more.
+  expect(on.peakTileC[0]).toBeLessThan(off.peakTileC[0]! - 5);
+  expect(on.peakTileC[0]).toBeGreaterThan(off.peakTileC[0]! * 0.9);
+  // The AC sweep has zero mean (η 0, D-045): no power moves, so D2 is untouched.
+  expect(on.peakTileC[1]).toBeCloseTo(off.peakTileC[1]!, 6);
   expect(sim.state.n).toBe(start.n); // predict never moves the running state
 });
 

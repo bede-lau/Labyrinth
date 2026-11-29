@@ -10,8 +10,13 @@ import type { Simulation } from './sim';
 const HORIZON_S = 0.25; // PlasmaExplorer's look-ahead and decision interval
 const SAMPLE_S = 0.5;
 
+/** The loop's mechanics (cadence, frame budget, no flip-flop, the worker path) need coils that can hold the tiles under
+ * the limit. The physical sweep (a few cm, D-046) cannot at this power, which scenarioRegime.test.ts and loopPolicy.test.ts
+ * pin; these tests run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %). */
 function scenario() {
   const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
+  saved.model.parameters.sweepAmplitude.value = 0.3;
+  saved.model.parameters.epsilon.value = 0.03;
   return startupSimulation(fiveTargetScenario(saved));
 }
 

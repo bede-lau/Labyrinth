@@ -36,7 +36,7 @@ function sampleTrail(history: Sample[], now: number) {
  * Each traced sample's VMEC θ is found from its position once; between traced lines θ is interpolated in α at fixed φ,
  * so a line keeps the equilibrium's λ. Beyond one toroidal turn the label shifts by 2πι per turn.
  */
-function fieldLineAtlas(art: HeatfieldArtifact, iota: number) {
+export function fieldLineAtlas(art: HeatfieldArtifact, iota: number) {
   const { nTheta, nPhi } = art.grid;
   const edge = art.surfaces.at(-1)!;
   const lines = art.fieldLines.map((f) => ({
@@ -68,6 +68,19 @@ function fieldLineAtlas(art: HeatfieldArtifact, iota: number) {
   };
 }
 
+/** The label α of the field line through (θ_s, φ_k): θ(α, φ_k) is increasing in α; scan, then interpolate. NaN if none. */
+export function labelThrough(thetaAt: (alpha: number, phi: number) => number, thetaS: number, phiK: number) {
+  const n = 64;
+  let prev = wrapPi(thetaAt(0, phiK) - thetaS);
+  for (let i = 1; i <= n; i++) {
+    const a = (tau * i) / n;
+    const g = wrapPi(thetaAt(a, phiK) - thetaS);
+    if (prev < 0 && g >= 0 && g - prev < Math.PI) return a - (tau / n) * (g / (g - prev));
+    prev = g;
+  }
+  return NaN;
+}
+
 /**
  * Plasma tracers (physical in path, slowed in time). Charged particles stream along the magnetic field; on a closed flux
  * surface (the LCFS) a field line never ends, so a particle on it keeps streaming round the torus on its own field line
@@ -86,22 +99,10 @@ export function createParticleTracks(art: HeatfieldArtifact, sim: Simulation) {
   let tracks = initial();
   let previous = sim.time;
 
-  /** The label α of the field line through (θ_s, φ_k): θ(α, φ_k) is increasing in α; scan, then interpolate. */
-  const labelThrough = (thetaS: number, phiK: number) => {
-    const n = 64;
-    let prev = wrapPi(thetaAt(0, phiK) - thetaS);
-    for (let i = 1; i <= n; i++) {
-      const a = (tau * i) / n;
-      const g = wrapPi(thetaAt(a, phiK) - thetaS);
-      if (prev < 0 && g >= 0 && g - prev < Math.PI) return a - (tau / n) * (g / (g - prev));
-      prev = g;
-    }
-    return NaN; // no line found (the caller falls back)
-  };
   // Each tracer's field line, fixed for good: the line through its divertor's nominal strike line (if none is found, the
   // straight-field-line label, λ neglected).
   const labels = sites.map((site) => {
-    const found = labelThrough(sim.model.thetaD, site.phi);
+    const found = labelThrough(thetaAt, sim.model.thetaD, site.phi);
     return Number.isFinite(found) ? found : wrap(sim.model.thetaD - sim.model.iota * site.phi);
   });
   const pointAt = (alpha: number, phiU: number) => {

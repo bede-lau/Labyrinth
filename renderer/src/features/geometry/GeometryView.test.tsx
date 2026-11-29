@@ -1,3 +1,4 @@
+import { fiveTargetScenario, scenarioHeating } from './heatedEdge';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { bmagColor, normalizeBmag, sceneTheme, themes } from '../../design';
@@ -309,5 +310,11 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const line = await screen.findByTestId('heating-scenario');
-  expect(line).toHaveTextContent(/Heating scenario \(model\): 9\.4 MW mean, 8\.3–10\.5 MW to the edge, 1\.25× the model's Pheat of 7\.5 MW, over 5 schematic divertors; chosen so the field coils are needed\. The edge receives what leaks from the core: dW\/dt = P − W\/τE, τE = 0\.13 s \(ISS04\)\./);
+  const h = scenarioHeating(fiveTargetScenario(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'))));
+  expect(h.factor).toBe(1.1);
+  const text = line.textContent!.replace(/\s+/g, ' ');
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off every divertor passes the tile limit.`);
+  expect(text).toContain('lowers the peaks by only a few percent and cannot hold them');
+  expect(text).toContain('detached edge, which this model does not include');
+  expect(text).toContain(`τE = ${h.tauE.toFixed(2)} s (ISS04).`);
 });

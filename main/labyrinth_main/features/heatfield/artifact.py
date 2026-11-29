@@ -20,8 +20,8 @@ SCHEMA = "heatfield.schema.json"
 RUNTIME = "not recorded (artifact is byte-deterministic; no wall-clock values are stored)"
 MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
-MODEL_NAME = "Two-point scrape-off layer and conducting CFC tiles, energy conserved (MODEL.md version 7)"
 MODEL_VERSION = 8
+MODEL_NAME = f"Two-point scrape-off layer and conducting CFC tiles, energy conserved (MODEL.md version {MODEL_VERSION})"
 SUMMARY = (
     "Edge heat model on the last closed flux surface (LCFS) of the real W7-X VMEC equilibrium. A fixed heating power "
     "(7.5 MW, 30 % radiated) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
@@ -33,8 +33,8 @@ SUMMARY = (
     "sweep each strike "
     "line, spreading the load over the tile strip. Each tile is 6 mm of CFC armour that conducts the heat through its "
     "thickness, with temperature-dependent conductivity and heat capacity, into a water-cooled copper heat sink. The "
-    "heating, transport, sheath and tile-material inputs are W7-X orders of magnitude; the strip width and coil-sweep "
-    "parameters remain illustrative. The operating point is a high-power "
+    "heating, transport, sheath and tile-material inputs are W7-X orders of magnitude; the strip width is illustrative; the "
+    "coil sweep follows W7-X's AC sweep experiment (a few cm at 600 A, 5 Hz) and its field is an estimate. The operating point is a high-power "
     "case (with every coil off the peak load passes the 10 MW/m² target design load at the two divertors with the "
     "higher |B|). Not fitted, not a simulation of W7-X, and every number it gives is labelled model."
 )
@@ -44,8 +44,8 @@ EQUATIONS = [
              "s_k(φ) = G_k / Σ_m G_m,  G_k = g(φ − φ_k, π/N_div)",
      "meaning": "Governing equation (used to predict how the heat moves): energy conservation. The heating power that "
                 "is not radiated leaves through the divertors, each taking the share of its toroidal sector; a coil that "
-                "is on moves the island and lowers its divertor's weight by 1 − η, and the shares are renormalised so "
-                "the total never changes (one coil alone sheds ~24 %, every coil on moves nothing); the two-point "
+                "is on would lower its divertor's weight by 1 − η, renormalised so the total never changes; η is 0 "
+                "because the coils sweep with zero-mean AC, which moves no power between divertors on average; the two-point "
                 "model below turns each share into the target load and the edge temperatures."},
     {"id": "target-load",
      "text": "q_t,k = P_k·b_k/(A_wet·w_k),  Q_k(θ) = q_t,k·g(θ − θ_s,k(t), σ_θ·w_k/b_k),  b_k = B_k/B_0,  "
@@ -68,7 +68,7 @@ EQUATIONS = [
                 "and is shown on the diverter plates, not on this surface."},
     {"id": "field",
      "text": "B = B_VMEC·(1 + ε Σ_k a_k(t) h_k(θ, φ)),  a_k(t) = c_k cos(2πft),  h_k = g(φ − φ_k, σ_cφ)·g(θ − θ_d, σ_cθ)",
-     "meaning": "|B| of the VMEC equilibrium with the illustrative perturbation of control coil k at diverter k "
+     "meaning": "|B| of the VMEC equilibrium with the perturbation of control coil k at diverter k, ε estimated from the coil current "
                 "(c_k = 1 while its toggle is on); h_k is the coil's envelope."},
     {"id": "strike-line",
      "text": "θ_s,k(t) = θ_d + A_s·a_k(t)",
@@ -140,6 +140,11 @@ def _tiles(values) -> str:
     return ", ".join(f"D{k + 1} {v:.0f} °C" for k, v in enumerate(values))
 
 
+HOLD_FAILS = ("NOT all below the limit: the physical sweep (a few cm) spreads the heat a little and lowers each swept "
+              "peak, but at this power it cannot hold the tiles; W7-X then relies on a radiating (detached) edge, which "
+              "this model does not include (D-046).")
+
+
 def limitations(reg: dict, params: dict) -> str:
     limit = reg["limit"]
     above = [f"D{k + 1}" for k, v in enumerate(reg["off"]) if v > limit]
@@ -154,7 +159,7 @@ def limitations(reg: dict, params: dict) -> str:
         "Reduced model, not a simulation of W7-X. The heating power, radiated fraction, wetted area, connection length, "
         "Spitzer coefficient, sheath coefficient, separatrix density and incidence angle are W7-X orders of magnitude; "
         "the tile armour (6 mm CFC NB31) and the 30 °C cooling water follow the W7-X target elements, the material fits "
-        "are approximate and the heat-sink resistance is an effective lumped value, not calibrated; the strip width at T_λ and the coil perturbation and sweep remain illustrative (since version 8 the width follows the edge temperature as T_u^(−5/4), a conduction-limited scrape-off layer with a fixed cross-field diffusivity; measured widths depend mainly on the poloidal field). "
+        "are approximate and the heat-sink resistance is an effective lumped value, not calibrated; the strip width at T_λ remains illustrative and the coil field is an estimate (since version 8 the width follows the edge temperature as T_u^(−5/4), a conduction-limited scrape-off layer with a fixed cross-field diffusivity; measured widths depend mainly on the poloidal field). "
         "The parameters are not fitted to measurements, and the model is not verified against measurements or a W7-X "
         "simulation (this repo holds no measured or simulated W7-X temperature, divertor-load or coil-response data). "
         "The geometry and |B| are real (VMEC wout_w7x_kjm.nc); temperatures, heat fluxes and tile temperatures are model "
@@ -173,8 +178,12 @@ def limitations(reg: dict, params: dict) -> str:
         "transport across the surface and no poloidal variation (the edge is quasi-steady; only the tiles evolve). The "
         "core temperature uses the ISS04 empirical scaling (renormalisation 1) with a flat density and a fixed profile "
         "shape; it is steady (W = τ_E·P_heat, no core energy dynamics in the heat view), the scaling scatters by ~15 % rms, "
-        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated: ε, the share shift η, the sweep amplitude, "
-        "frequency and envelope are illustrative (the PRD keeps a validated coil response, state transfer across "
+        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated by a field-line calculation: the sweep (±1.5 cm, 5 Hz) follows "
+        "W7-X's AC sweep experiment (Śleczka et al., EPS 2018 P2.1020: 600 A at 5 Hz moved the strike line a few cm), "
+        "taken as ~3 cm peak to peak and mapped one to one from target to LCFS; ε (7.2·10⁻⁴) is an order-of-magnitude "
+        "estimate at 600 A with an assumed 8 turns; η is 0 (a zero-mean sweep moves no "
+        "power between divertors; a DC island shift that would is not modelled); the coil envelope widths are "
+        "estimates from the coil size (the PRD keeps a validated coil response, state transfer across "
         "equilibria and matched divertor and core-energy measurements for a later milestone). Each tile cell conducts only "
         "through its depth (1D: no lateral conduction along the strip, no erosion, no radiation from the surface); the "
         "heat sink and water film are one thermal resistance without heat capacity, and the CFC fits k(T), c(T) are "
@@ -188,7 +197,7 @@ def limitations(reg: dict, params: dict) -> str:
         f"{model.REGIME_STEP * params['dt']:g} s (the view's starting state) the peak tile temperatures are "
         f"{_tiles(reg['off'])}: {', '.join(above) or 'none'} above the {limit:g} °C tile limit and "
         f"{', '.join(below) or 'none'} below it. With every coil on from 0 s they are {_tiles(reg['on'])} at the same "
-        f"time, {'all below the limit' if all(v < limit for v in reg['on']) else 'NOT all below the limit'}."
+        f"time, {'all below the limit.' if all(v < limit for v in reg['on']) else HOLD_FAILS}"
     )
 
 
@@ -262,10 +271,14 @@ def build() -> dict:
                       "regime check with every coil on to the same time"),
             t_start=0.0,
             t_end=t_end,
-            sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC)],
+            sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC),
+                     source("Śleczka et al., Modulation of the strike line position using control coils in Wendelstein "
+                            "7-X, EPS 2018 P2.1020 (coil sweep: 600 A at 5 Hz moved the strike line a few cm; D-046)",
+                            "https://indico.ipp.cas.cz/event/13/contributions/110/")],
             outcome="not-applicable",
-            details=("Reduced model, not a W7-X simulation: physics inputs are W7-X orders of magnitude, strip width, "
-                     "coil and tile parameters illustrative; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none exist in this "
+            details=("Reduced model, not a W7-X simulation: physics inputs are W7-X orders of magnitude; strip width "
+                     "illustrative; coil sweep from Śleczka et al. (EPS 2018 P2.1020), coil field estimated; tile "
+                     "material fits approximate; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none exist in this "
                      "repo). Its only check is internal: the renderer's TypeScript port is checked against the golden "
                      f"checkpoints of this Python reference to relativeTolerance {model.RELATIVE_TOLERANCE:g}."),
             runtime=RUNTIME,

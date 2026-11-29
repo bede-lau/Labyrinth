@@ -214,7 +214,7 @@ export function HeatFieldContent({ art, autoPlay }: HeatFieldContentProps) {
   const modelPill = <StatusPill status="model" />;
   const vmecPill = <StatusPill status="derived">Derived (VMEC)</StatusPill>;
   const coilPill = <StatusPill status="model">Model (coil perturbation)</StatusPill>;
-  // While a coil is on, |B| is VMEC × (1 + ε Σ a_k h_k): the illustrative perturbation is model (D-027 §3, HF-R1).
+  // While a coil is on, |B| is VMEC × (1 + ε Σ a_k h_k): the perturbation is model, ε estimated from the coil current (D-027 §3, HF-R1, D-046).
   const perturbed = coilsOn.length > 0;
   const fieldStatus = perturbed ? (
     <span className="hf-badges" data-testid="field-status">
@@ -224,7 +224,7 @@ export function HeatFieldContent({ art, autoPlay }: HeatFieldContentProps) {
   ) : (
     vmecPill
   );
-  const fieldWords = perturbed ? `VMEC with the illustrative coil perturbation of ${coilsOn.join(', ')} (model)` : 'VMEC';
+  const fieldWords = perturbed ? `VMEC with the estimated coil perturbation of ${coilsOn.join(', ')} (model)` : 'VMEC';
 
   // Scene summary (also the WebGL fallback's text equivalent).
   const ext = (arr: Float64Array) => {
@@ -314,7 +314,7 @@ export function HeatFieldContent({ art, autoPlay }: HeatFieldContentProps) {
       unit="T"
       decimals={2}
       status={fieldStatus}
-      note="VMEC |B| over every flux surface, widened by the largest illustrative coil perturbation (model) so no coil state leaves the bar."
+      note="VMEC |B| over every flux surface, widened by the largest estimated coil perturbation (model) so no coil state leaves the bar."
     />
   );
 

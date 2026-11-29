@@ -1,41 +1,139 @@
-// How the heat flows, drawn on the 3D model (D-039) so anyone can follow it. Heat is shown one way only: glowing
-// warm dots with fading tails (comets) that drift along faint guide lines and land on the divertor plates.
-//  - streams: along the plasma's outer edge, round the torus, into every divertor from both sides (heat that crosses
-//    the LCFS follows the field to the nearest plate). More and brighter comets for a divertor that receives more power
-//    (its share P_k). Schematic in path (real field lines wind round poloidally too), exact in amount (the model's shares).
-//  - transfers: round the outside of the torus from a divertor whose coil sheds power to each divertor that takes it up
-//    (transfer.ts), with an arrowhead at the receiver. More comets for a larger transfer.
-//  - catchers: every divertor plate glows as brightly as the power it catches.
+// How the heat leaves the plasma, drawn on the 3D model (D-043). Heat that crosses the LCFS is carried by plasma that
+// streams ALONG the magnetic field through the scrape-off layer (SOL, the thin layer just outside the LCFS) onto the
+// divertor plates. This draws that flow as a steady stream of glowing ions, physical in path, profile and amount:
+//  - path: each divertor's own SOL field line, the equilibrium field line through its strike point (the model's, swept
+//    by the coils), lifted just outside the LCFS. It runs both ways from the plate to the stagnation planes halfway to
+//    the neighbouring divertors (the model's sectors are symmetric about each divertor), so every plate is fed from both
+//    sides.
+//  - speed: the 1-D isothermal SOL fluid with a uniform ionisation source. The flow is at rest at the stagnation point
+//    and speeds up to the sound speed at the plate (Bohm criterion), M(x) = (1 − √(1 − x²))/x, x the parallel distance
+//    from stagnation over its length. An ion born at x₀ reaches the plate after (L/c_s)·(−F(x₀)), with
+//    F(x) = 2 ln x + √(1 − x²) − ln(1 + √(1 − x²)), where dF/dx = 1/M. Time runs at c_s(T_t) of that divertor, slowed
+//    down for the eye (`slowdown`).
+//  - births: ions are born anywhere along the leg (uniform source) at random times. They are not synchronised, so the
+//    stream looks steady, as the real one is. Each ion vanishes when it reaches the plate, where it is neutralised and
+//    recycled.
+//  - amount: the ions that land per second on a plate follow its particle flux, Γ_k = q_∥,k/(γ e T_t,k). A leg holds
+//    Γ_k·L/c_s,k of them (its inventory), and its clock runs at c_s,k, so the number of ions drawn is ∝ Γ_k/c_s,k and
+//    their arrival rate is ∝ Γ_k. Each ion glows in proportion to the heat it delivers, γ e T_t,k, so arrivals ×
+//    brightness follow the power on the plate. At a fixed upstream density a plate that catches less power has a
+//    colder target and receives MORE ions, each carrying less heat (the two-point model's Γ_t ∝ q_∥/T_t). That is
+//    physical, not a bug. The count is scaled to at most SLOTS ions per leg.
+//  - catchers: every divertor plate glows brighter the more power it catches.
+// Simplified for the drawing: each leg is cut at the stagnation plane, which is only a few metres along the field
+// instead of the model's ~200 m connection length that winds round the island. φ is taken as linear in the parallel
+// distance along the leg. Only ions are drawn, without gyration or drifts.
 // Everything is drawn over the plasma (no depth test) with additive blending, so it glows and is never hidden.
 import { plasmaMaterials } from '../../design/tokens';
+import { liftedPoint } from '../heatfield/scene';
 import type { Simulation } from '../heatfield/sim';
-import { largestFlows, powerTransfer } from '../heatfield/transfer';
 import type { HeatfieldArtifact } from '../heatfield/types';
+import { fieldLineAtlas, labelThrough } from './particleTracks';
 
 type Three = typeof import('three');
-type Curve = import('three').CatmullRomCurve3;
 
-/** Flows below this are not drawn (MW). */
+const tau = 2 * Math.PI;
+const wrap = (v: number) => ((v % tau) + tau) % tau;
+
+/** Divertors catching less than this are not fed (MW). */
 const MIN_MW = 0.005;
-/** Seconds of simulation time for a comet to run the length of its path. */
-export const PULSE_SECONDS = 1.2;
-/** Points in a comet's tail behind its head, and the spacing between them (fraction of the path). */
-const TAIL = 12;
-const TAIL_STEP = 0.009;
-/** On-screen sizes (px) of a comet's head and tail points and of a catcher's glow. */
-const HEAD_PX = 22;
-const TAIL_PX = 13;
+/** How far outside the LCFS the SOL legs are drawn (m). The real SOL power width is ~1 cm; lifted for visibility. */
+export const SOL_LIFT = 0.06;
+/** Simulation seconds per L/c_s on a leg at the reference target temperature: the slow-motion clock (at 1× playback
+ * these are also screen seconds). */
+export const UNIT_SECONDS = 1.6;
+/** Ion slots per leg; the active number follows the particle flux. */
+export const SLOTS = 40;
+/** The source is uniform in x ∈ [0, 1). At x → 0 the flow stalls (M → 0) and an ion would wait for ever, so ions born
+ * below X_MIN start at X_MIN; the drawn density on [X_MIN, 1] is then exactly the fluid's, n ∝ x/M = 1 + √(1 − x²). */
+const X_MIN = 0.1;
+/** Tail points behind each ion and their spacing in L/c_s units. */
+const TAIL = 5;
+const TAIL_STEP = 0.05;
+/** Reference target temperature (keV) for the slow-motion clock: the model's nominal ~30 eV at the plates. */
+const REF_TARGET_KEV = 0.03;
+/** Fade-in at birth (L/c_s units). */
+const FADE = 0.12;
+const HEAD_PX = 11;
+const TAIL_PX = 7;
 const CATCHER_PX = 64;
+/** Points of a leg's guide line. */
+const GUIDE_POINTS = 48;
 
-/** A path the heat follows: its curve, what it is, and how much power it carries relative to the largest of its kind. */
-export interface FlowPath {
+/** F(x) = 2 ln x + √(1 − x²) − ln(1 + √(1 − x²)): dF/dx = 1/M(x), F(1) = 0. */
+export function machPotential(x: number) {
+  const r = Math.sqrt(Math.max(0, 1 - x * x));
+  return 2 * Math.log(x) + r - Math.log(1 + r);
+}
+/** Mach number of the isothermal SOL with a uniform source: M(x) = (1 − √(1 − x²))/x. */
+export function mach(x: number) {
+  return x > 0 ? (1 - Math.sqrt(Math.max(0, 1 - x * x))) / x : 0;
+}
+/** Longest life of an ion (L/c_s units): one born at X_MIN. */
+const LIFE_MAX = -machPotential(X_MIN);
+/** A slot's period (L/c_s units): one ion per slot per period, born at a random moment in it. */
+const PERIOD = LIFE_MAX + 0.4;
+
+// F tabulated on a grid even in ln x, for its inverse (F is increasing).
+const TABLE = 512;
+const tableX = Float64Array.from({ length: TABLE }, (_, i) => X_MIN ** (1 - i / (TABLE - 1)));
+tableX[TABLE - 1] = 1;
+const tableF = Float64Array.from(tableX, machPotential);
+/** x with F(x) = f (clamped to [X_MIN, 1]). */
+export function inverseMachPotential(f: number) {
+  if (f >= 0) return 1;
+  if (f <= tableF[0]!) return tableX[0]!;
+  let lo = 0;
+  let hi = TABLE - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (tableF[mid]! <= f) lo = mid;
+    else hi = mid;
+  }
+  const w = (f - tableF[lo]!) / (tableF[hi]! - tableF[lo]!);
+  return tableX[lo]! + w * (tableX[hi]! - tableX[lo]!);
+}
+
+/** A deterministic uniform number in [0, 1) from integers (the births repeat exactly for the same clock). */
+function hash01(a: number, b: number, c: number) {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35) ^ Math.imul(c + 0x27d4eb2f, 0x165667b1);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+/** One ion of a slot at clock c (L/c_s units): where it is along its leg (x), its age, and whether it exists now. */
+export function ionAt(leg: number, slot: number, clock: number) {
+  const shifted = clock + PERIOD * hash01(leg, slot, -1);
+  const gen = Math.floor(shifted / PERIOD);
+  const local = shifted - gen * PERIOD;
+  const x0 = Math.max(X_MIN, hash01(leg * 977 + slot, gen, 0));
+  const f0 = machPotential(x0);
+  const life = -f0;
+  const birth = (PERIOD - life) * hash01(leg * 977 + slot, gen, 1);
+  const age = local - birth;
+  const alive = age >= 0 && age < life;
+  return { alive, age, x0, life, x: alive ? inverseMachPotential(f0 + age) : NaN, f0 };
+}
+
+/** A SOL leg: divertor k's field line from a stagnation plane (x = 0) to the plate (x = 1). */
+export interface SolLeg {
   name: string;
-  kind: 'stream' | 'transfer';
-  curve: Curve;
-  /** 0–1: this path's power over the largest path of the same kind. */
+  divertor: number;
+  /** Toroidal angle of the stagnation plane and of the plate (unwrapped, so φ runs linearly from one to the other). */
+  phiStagnation: number;
+  phiPlate: number;
+  /** 0–1: this plate's particle flux over the largest. */
   weight: number;
-  /** Comets on the path. */
-  comets: number;
+  /** 0–1: heat delivered per ion (γ e T_t) over the largest. */
+  energy: number;
+  /** 0–1: the leg's ion inventory, Γ/c_s(T_t), over the largest. */
+  inventory: number;
+  /** Ion slots in use: SLOTS × inventory (the last one partly faded). */
+  active: number;
 }
 
 /** A soft round glow (white, alpha falling off like a Gaussian), built in memory so it needs no canvas. */
@@ -57,20 +155,7 @@ function glowTexture(three: Three) {
 }
 
 export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
-  const { nTheta, nPhi } = art.grid;
   const lcfs = art.surfaces[art.surfaces.length - 1]!;
-  const at = (s: typeof lcfs, j: number, i: number, out = 0) => {
-    const k = j * nTheta + i;
-    const r = s.R[k]! + out;
-    const phi = (2 * Math.PI * j) / nPhi;
-    return new three.Vector3(r * Math.cos(phi), r * Math.sin(phi), s.Z[k]!);
-  };
-  // A ring 0.3 m outside the LCFS's outboard edge, at the height of that edge, one point per φ plane.
-  const ring = Array.from({ length: nPhi }, (_, j) => {
-    let best = 0;
-    for (let i = 1; i < nTheta; i++) if (lcfs.R[j * nTheta + i]! > lcfs.R[j * nTheta + best]!) best = i;
-    return at(lcfs, j, best, 0.3);
-  });
   const glow = glowTexture(three);
   const warm = new three.Color(plasmaMaterials.heatGlow);
   const hot = new three.Color(plasmaMaterials.heatGlowCore);
@@ -78,10 +163,11 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
   // Sizes in screen pixels (no attenuation), so the glow reads the same at every zoom.
   const px = { map: glow, vertexColors: true, sizeAttenuation: false, ...glowing } as const;
   const headMaterial = new three.PointsMaterial({ size: HEAD_PX, ...px });
+  // The shared glow texture goes with the materials (the scene's teardown frees materials, not their maps).
+  headMaterial.addEventListener('dispose', () => glow.dispose());
   const tailMaterial = new three.PointsMaterial({ size: TAIL_PX, ...px });
   const catcherMaterial = new three.PointsMaterial({ size: CATCHER_PX, ...px });
-  const guideMaterial = new three.LineBasicMaterial({ color: warm, opacity: 0.4, ...glowing });
-  const tipMaterial = new three.MeshBasicMaterial({ color: warm, opacity: 0.75, ...glowing });
+  const guideMaterial = new three.LineBasicMaterial({ color: warm, opacity: 0.28, ...glowing });
 
   const group = new three.Group();
   group.name = 'Heat flow';
@@ -90,53 +176,6 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
   const comets = new three.Group();
   const catchers = new three.Group();
   group.add(guides, catchers, comets);
-
-  const planeOf = (phi: number) => Math.round((((phi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / ((2 * Math.PI) / nPhi)) % nPhi;
-  const plateAt = (model: Simulation['model'], k: number) =>
-    at(lcfs, planeOf(model.phiK[k]!), Math.round(model.thetaD / model.dTheta) % nTheta, 0.12);
-
-  let paths: FlowPath[] = [];
-  let key = '';
-  let heads: import('three').Points | undefined;
-  let tails: import('three').Points | undefined;
-
-  // The outboard edge of the LCFS, lifted 0.1 m: the road the streams run along.
-  const edgeRing = Array.from({ length: nPhi }, (_, j) => {
-    let best = 0;
-    for (let i = 1; i < nTheta; i++) if (lcfs.R[j * nTheta + i]! > lcfs.R[j * nTheta + best]!) best = i;
-    return at(lcfs, j, best, 0.1);
-  });
-  /** Edge-ring points from plane ja toward plane jb the short way, stopping one plane short of jb. */
-  const walk = (ja: number, jb: number) => {
-    let d = jb - ja;
-    if (d > nPhi / 2) d -= nPhi;
-    if (d < -nPhi / 2) d += nPhi;
-    const s = Math.sign(d);
-    const pts = [];
-    for (let i = 0; i < Math.abs(d); i++) pts.push(edgeRing[(((ja + s * i) % nPhi) + nPhi) % nPhi]!.clone());
-    return pts;
-  };
-
-  /** The arc of ring points from φ_a to φ_b the short way round, a little short of both plates. */
-  const arc = (a: number, b: number) => {
-    const ja = planeOf(a);
-    const jb = planeOf(b);
-    let d = jb - ja;
-    if (d > nPhi / 2) d -= nPhi;
-    if (d < -nPhi / 2) d += nPhi;
-    const s = Math.sign(d);
-    const gap = Math.max(1, Math.round(nPhi / 60));
-    const pts = [];
-    for (let i = gap; i <= Math.abs(d) - gap; i++) pts.push(ring[(((ja + s * i) % nPhi) + nPhi) % nPhi]!);
-    return pts;
-  };
-
-  const empty = (holder: import('three').Group) => {
-    for (const child of [...holder.children]) {
-      holder.remove(child);
-      (child as import('three').Mesh).geometry.dispose();
-    }
-  };
 
   const pointsOf = (n: number, material: import('three').PointsMaterial) => {
     const g = new three.BufferGeometry();
@@ -147,112 +186,163 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     return p;
   };
 
-  const rebuild = (sim: Simulation, shares: Float64Array) => {
-    const model = sim.model;
-    empty(guides);
-    empty(comets);
-    empty(catchers);
-    paths = [];
-    const most = Math.max(...shares);
-    // Streams: heat that crosses the LCFS runs along the field, round the torus, to the nearest divertor. Each divertor
-    // drains the stretch of edge halfway to its neighbours, so comets run along the plasma's outer edge from both sides
-    // and drop onto the plate. More comets where more power lands. Both sides carry the same weight: the model's sectors
-    // are symmetric about each divertor. Drawn on the outboard edge for visibility (the strike lines sit at θ_d).
-    if (most > MIN_MW) {
-      const order = model.phiK.map((phi, k) => [phi, k] as const).sort((a, b) => a[0] - b[0]);
-      order.forEach(([phi, k], idx) => {
-        const share = shares[k]!;
-        if (!(share > MIN_MW)) return;
-        const w = share / most;
-        const prev = order[(idx + order.length - 1) % order.length]![0];
-        const next = order[(idx + 1) % order.length]![0];
-        const half = (a: number, b: number) => {
-          let d = b - a;
-          while (d <= 0) d += 2 * Math.PI;
-          return a + d / 2;
-        };
-        const sides: [string, number][] = [
-          [`edge to D${k + 1} (from D${order[(idx + order.length - 1) % order.length]![1] + 1} side)`, half(prev, phi)],
-          [`edge to D${k + 1} (from D${order[(idx + 1) % order.length]![1] + 1} side)`, half(phi, next)],
-        ];
-        for (const [name, from] of sides) {
-          const pts = walk(planeOf(from), planeOf(phi));
-          if (pts.length < 2) continue;
-          pts.push(plateAt(model, k));
-          paths.push({ name, kind: 'stream', curve: new three.CatmullRomCurve3(pts), weight: w, comets: 1 + Math.round(2 * w) });
-        }
-      });
-    }
-    const flows = largestFlows(powerTransfer(model, sim.state.n, sim.coils), MIN_MW);
-    const widest = flows.length ? flows[0]![2] : 1;
-    flows.forEach(([a, b, v], index) => {
-      const pts = arc(model.phiK[a]!, model.phiK[b]!).map((p) => p.clone().setZ(p.z + 0.15 * index));
-      if (pts.length < 2) return;
-      const w = v / widest;
-      paths.push({ name: `D${a + 1} to D${b + 1}`, kind: 'transfer', curve: new three.CatmullRomCurve3(pts), weight: w, comets: 2 + Math.round(4 * w) });
-    });
-    for (const path of paths) {
-      const line = new three.Line(new three.BufferGeometry().setFromPoints(path.curve.getPoints(60)), guideMaterial);
-      line.name = path.name;
-      guides.add(line);
-      if (path.kind === 'transfer') {
-        // A soft arrowhead where the pushed heat lands.
-        const tip = new three.Mesh(new three.ConeGeometry(0.2, 0.55, 16), tipMaterial);
-        const end = path.curve.getPoint(1);
-        const tangent = path.curve.getTangent(1);
-        tip.position.copy(end).addScaledVector(tangent, 0.27);
-        tip.quaternion.setFromUnitVectors(new three.Vector3(0, 1, 0), tangent);
-        tip.name = path.name + ' tip';
-        guides.add(tip);
-      }
-    }
-    const count = paths.reduce((n, p) => n + p.comets, 0);
-    heads = pointsOf(count, headMaterial);
-    tails = pointsOf(count * TAIL, tailMaterial);
-    heads.name = 'heat comets';
-    comets.add(tails, heads);
-    // Catchers: one glow per divertor plate, as bright as the power it catches.
-    const catcherPoints = pointsOf(shares.length, catcherMaterial);
-    catcherPoints.name = 'catchers';
-    const pos = catcherPoints.geometry.getAttribute('position');
-    const col = catcherPoints.geometry.getAttribute('color');
-    shares.forEach((share, k) => {
-      const p = plateAt(model, k);
-      pos.setXYZ(k, p.x, p.y, p.z);
-      const b = most > MIN_MW ? 0.15 + 0.6 * (share / most) : 0;
-      col.setXYZ(k, warm.r * b, warm.g * b, warm.b * b);
-    });
-    catchers.add(catcherPoints);
+  let atlas: ((alpha: number, phi: number) => number) | undefined;
+  let atlasIota = NaN;
+  let legs: SolLeg[] = [];
+  let labels: number[] = [];
+  let built = -1; // number of divertors the buffers were built for
+  let heads: import('three').Points | undefined;
+  let tails: import('three').Points | undefined;
+  let catcherPoints: import('three').Points | undefined;
+  const lines: import('three').Line[] = [];
+  /** Slow-motion clock per divertor (L/c_s(T_t) units), integrated from the model time. */
+  let clocks: number[] = [];
+  let lastTime = NaN;
+  let slowdown = 0;
+
+  /** Divertor k's SOL field line at fraction x of the leg (world position). */
+  const pointOn = (leg: SolLeg, label: number, x: number) => {
+    const phi = leg.phiStagnation + x * (leg.phiPlate - leg.phiStagnation);
+    const theta = atlas!(label, phi);
+    return liftedPoint(art, lcfs, theta, wrap(phi), SOL_LIFT);
   };
 
-  /** Comet positions at simulation time t: each runs its path in PULSE_SECONDS, evenly spaced, its tail fading. */
-  const move = (t: number) => {
-    if (!heads || !tails) return;
-    const hp = heads.geometry.getAttribute('position');
-    const hc = heads.geometry.getAttribute('color');
-    const tp = tails.geometry.getAttribute('position');
-    const tc = tails.geometry.getAttribute('color');
-    const v = new three.Vector3();
-    let c = 0;
-    for (const path of paths) {
-      const bright = 0.55 + 0.45 * path.weight;
-      for (let i = 0; i < path.comets; i++, c++) {
-        const s = (t / PULSE_SECONDS + i / path.comets) % 1;
-        // Fade in at the start and out at the end, so comets appear and land softly.
-        const fade = Math.min(1, s / 0.08, (1 - s) / 0.08);
-        path.curve.getPointAt(s, v);
-        hp.setXYZ(c, v.x, v.y, v.z);
-        hc.setXYZ(c, hot.r * bright * fade, hot.g * bright * fade, hot.b * bright * fade);
-        for (let k = 0; k < TAIL; k++) {
-          const sk = s - (k + 1) * TAIL_STEP;
-          const f = sk < 0 ? 0 : fade * bright * (1 - (k + 1) / (TAIL + 1)) ** 1.6;
-          path.curve.getPointAt(Math.max(0, sk), v);
-          tp.setXYZ(c * TAIL + k, v.x, v.y, v.z);
-          tc.setXYZ(c * TAIL + k, warm.r * f, warm.g * f, warm.b * f);
+  const build = (n: number) => {
+    for (const holder of [guides, comets, catchers])
+      for (const child of [...holder.children]) {
+        holder.remove(child);
+        (child as import('three').Mesh).geometry.dispose();
+      }
+    lines.length = 0;
+    for (let l = 0; l < 2 * n; l++) {
+      const g = new three.BufferGeometry();
+      g.setAttribute('position', new three.Float32BufferAttribute(new Float32Array(3 * GUIDE_POINTS), 3));
+      const line = new three.Line(g, guideMaterial);
+      line.frustumCulled = false;
+      lines.push(line);
+      guides.add(line);
+    }
+    heads = pointsOf(2 * n * SLOTS, headMaterial);
+    heads.name = 'heat comets';
+    tails = pointsOf(2 * n * SLOTS * TAIL, tailMaterial);
+    comets.add(tails, heads);
+    catcherPoints = pointsOf(n, catcherMaterial);
+    catcherPoints.name = 'catchers';
+    catchers.add(catcherPoints);
+    clocks = new Array<number>(n).fill(0);
+    built = n;
+  };
+
+  const update = (sim: Simulation) => {
+    const model = sim.model;
+    const n = model.nDiverters;
+    const p = model.params;
+    if (!atlas || atlasIota !== model.iota) {
+      atlas = fieldLineAtlas(art, model.iota);
+      atlasIota = model.iota;
+    }
+    if (built !== n) build(n);
+    // The slow-motion clocks run at each plate's sound speed c_s(T_t) over the length of its leg (units of L/c_s).
+    const edge = model.edge(sim.state.n, sim.coils);
+    const time = sim.time;
+    const dt = Number.isFinite(lastTime) && time >= lastTime ? time - lastTime : 0;
+    if (!(time >= lastTime)) clocks.fill(0);
+    lastTime = time;
+    const cs = (T: number) => (T > 0 ? Math.sqrt((2 * T * p.keV) / (p.ionMass * p.amu)) : 0);
+    const csRef = cs(REF_TARGET_KEV);
+    for (let k = 0; k < n; k++) clocks[k] = clocks[k]! + (dt / UNIT_SECONDS) * (cs(edge.Tt[k]!) / csRef);
+    // Real time of one L/c_s over the display's: the slow-motion factor (with the model's connection length).
+    slowdown = UNIT_SECONDS / (p.connectionLength / csRef);
+
+    // Legs: both sides of every fed plate, out to the stagnation planes halfway to the neighbours.
+    const flux = Array.from({ length: n }, (_, k) => {
+      const qPar = (edge.qT[k]! * p.MW) / Math.sin(p.incidence);
+      return edge.shares[k]! > MIN_MW && edge.Tt[k]! > 0 ? qPar / (p.sheathGamma * p.keV * edge.Tt[k]!) : 0;
+    });
+    const most = Math.max(...flux);
+    const stock = flux.map((g, k) => (g > 0 ? g / cs(edge.Tt[k]!) : 0)); // Γ·L/c_s, per unit L
+    const fullest = Math.max(...stock);
+    const hottest = Math.max(...Array.from(edge.Tt));
+    const order = model.phiK.map((phi, k) => [phi, k] as const).sort((a, b) => a[0] - b[0]);
+    const strike = model.strikeLines(sim.coils, sim.state.n);
+    legs = [];
+    labels = [];
+    order.forEach(([phi, k], idx) => {
+      if (!(flux[k]! > 0)) return;
+      const prev = order[(idx + n - 1) % n]!;
+      const next = order[(idx + 1) % n]!;
+      const before = phi - wrap(phi - prev[0]) / 2; // stagnation behind the plate (−φ side)
+      const after = phi + wrap(next[0] - phi) / 2; // stagnation ahead of it (+φ side)
+      const w = flux[k]! / most;
+      const inventory = stock[k]! / fullest;
+      const active = SLOTS * inventory;
+      const energy = edge.Tt[k]! / hottest;
+      const found = labelThrough(atlas!, strike[k]!, phi);
+      const label = Number.isFinite(found) ? found : wrap(strike[k]! - model.iota * phi);
+      legs.push({ name: `SOL to D${k + 1} (from D${prev[1] + 1} side)`, divertor: k, phiStagnation: before, phiPlate: phi, weight: w, energy, inventory, active });
+      legs.push({ name: `SOL to D${k + 1} (from D${next[1] + 1} side)`, divertor: k, phiStagnation: after, phiPlate: phi, weight: w, energy, inventory, active });
+      labels.push(label, label);
+    });
+
+    // Guides along every leg; unused ones hidden.
+    lines.forEach((line, l) => {
+      const leg = legs[l];
+      line.visible = !!leg;
+      if (!leg) return;
+      const pos = line.geometry.getAttribute('position');
+      for (let s = 0; s < GUIDE_POINTS; s++) {
+        const v = pointOn(leg, labels[l]!, s / (GUIDE_POINTS - 1));
+        pos.setXYZ(s, v[0], v[1], v[2]);
+      }
+      pos.needsUpdate = true;
+      line.name = leg.name;
+    });
+
+    // Ions.
+    const hp = heads!.geometry.getAttribute('position');
+    const hc = heads!.geometry.getAttribute('color');
+    const tp = tails!.geometry.getAttribute('position');
+    const tc = tails!.geometry.getAttribute('color');
+    (hc.array as Float32Array).fill(0);
+    (tc.array as Float32Array).fill(0);
+    legs.forEach((leg, l) => {
+      const clock = clocks[leg.divertor]!;
+      const bright = leg.energy;
+      // Leg ids are stable per divertor and side, so its ions keep their births when other legs change.
+      const id = 2 * leg.divertor + (leg.phiStagnation > leg.phiPlate ? 1 : 0);
+      for (let s = 0; s < Math.min(SLOTS, Math.ceil(leg.active)); s++) {
+        const ion = ionAt(id, s, clock);
+        if (!ion.alive) continue;
+        // The last slot is faded by its fraction, so a slowly changing inventory never pops an ion in or out.
+        const part = Math.min(1, leg.active - s);
+        const c = l * SLOTS + s;
+        const v = pointOn(leg, labels[l]!, ion.x);
+        hp.setXYZ(c, v[0], v[1], v[2]);
+        const fade = bright * part * Math.min(1, ion.age / FADE);
+        hc.setXYZ(c, hot.r * fade, hot.g * fade, hot.b * fade);
+        for (let t = 0; t < TAIL; t++) {
+          const age = ion.age - (t + 1) * TAIL_STEP;
+          if (age < 0) break;
+          const u = pointOn(leg, labels[l]!, inverseMachPotential(ion.f0 + age));
+          tp.setXYZ(c * TAIL + t, u[0], u[1], u[2]);
+          const f = fade * (1 - (t + 1) / (TAIL + 1)) ** 1.5;
+          tc.setXYZ(c * TAIL + t, warm.r * f, warm.g * f, warm.b * f);
         }
       }
-    }
+    });
     hp.needsUpdate = hc.needsUpdate = tp.needsUpdate = tc.needsUpdate = true;
+
+    // Catchers: one glow per plate at its strike point, brighter the more power it catches (0.15 + 0.6 × share/largest).
+    const pos = catcherPoints!.geometry.getAttribute('position');
+    const col = catcherPoints!.geometry.getAttribute('color');
+    const share = Math.max(...edge.shares);
+    for (let k = 0; k < n; k++) {
+      const v = liftedPoint(art, lcfs, strike[k]!, wrap(model.phiK[k]!), SOL_LIFT);
+      pos.setXYZ(k, v[0], v[1], v[2]);
+      const b = share > MIN_MW ? 0.15 + 0.6 * (edge.shares[k]! / share) : 0;
+      col.setXYZ(k, warm.r * b, warm.g * b, warm.b * b);
+    }
+    pos.needsUpdate = col.needsUpdate = true;
   };
 
   return {
@@ -260,26 +350,23 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     guides,
     comets,
     catchers,
-    /** The paths drawn now (for the key and the tests). */
-    paths: () => paths,
-    /** Head position (world) of comet `i` on path `p`. */
-    head(p: number, i: number) {
-      const before = paths.slice(0, p).reduce((n, q) => n + q.comets, 0);
-      const pos = heads!.geometry.getAttribute('position');
-      return new three.Vector3(pos.getX(before + i), pos.getY(before + i), pos.getZ(before + i));
+    /** The SOL legs drawn now (for the key and the tests). */
+    paths: () => legs,
+    /** World position of the point a fraction x along leg l (stagnation 0, plate 1). */
+    pointAlong: (l: number, x: number) => new three.Vector3(...pointOn(legs[l]!, labels[l]!, x)),
+    /** The slow-motion clock (L/c_s units) of divertor k. */
+    clock: (k: number) => clocks[k]!,
+    /** Ion `s` of leg l now: alive, and its fraction x along the leg. */
+    ion(l: number, s: number) {
+      const leg = legs[l]!;
+      return ionAt(2 * leg.divertor + (leg.phiStagnation > leg.phiPlate ? 1 : 0), s, clocks[leg.divertor]!);
     },
+    /** Display time over real time: how much the flow is slowed down (a nominal ~30 eV target, the model's L_c). */
+    slowdown: () => slowdown,
     update(sim: Simulation, visible: boolean) {
       group.visible = visible;
-      if (!visible) return;
-      const shares = sim.model.edge(sim.state.n, sim.coils).shares;
-      const flows = largestFlows(powerTransfer(sim.model, sim.state.n, sim.coils), MIN_MW);
-      // Rebuild only when a share moves by 0.1 MW or a transfer by 0.05 MW (the heating modulation moves them a little).
-      const next = Array.from(shares, (s) => Math.round(10 * s)).join(',') + '|' + flows.map(([a, b, v]) => `${a}>${b}:${Math.round(20 * v)}`).join(',');
-      if (next !== key) {
-        key = next;
-        rebuild(sim, shares);
-      }
-      move(sim.time);
+      if (!visible) return; // the clocks keep their phase; they catch up on the next shown frame
+      update(sim);
     },
   };
 }

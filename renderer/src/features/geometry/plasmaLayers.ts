@@ -8,6 +8,7 @@ import type { Group, MeshBasicMaterial } from 'three';
 import { buildContent as buildTubes } from './FluxScene';
 import { buildTargets } from './divertorTargets';
 import { buildFlowArrows } from './flowArrows';
+import { scenarioCoreEnergy } from './heatedEdge';
 import { fieldChangeCells, fieldChangeRange } from './fieldChange';
 import { buildReactorHardware } from './reactorHardware';
 import type { SceneModel } from './model';
@@ -84,7 +85,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   shell.setAttribute('edgeFieldChange', fieldChange);
   const FIELD_STOPS = plasmaMaterials.fieldChange;
   const fieldMode = {value: false};
-  const fieldRange = {value: 0.03};
+  const fieldRange = {value: art.model.parameters.epsilon.value};
   const heatMode = {value: false};
   const heatRange = {value: new three.Vector2()};
   material.onBeforeCompile = shader => {
@@ -159,6 +160,11 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   content.group.add(particles.group);
   const flow = buildFlowArrows(three, art);
   content.group.add(flow.group);
+  // How far the core has filled: its stored energy over the steady value (0-D energy balance, τ_E ≈ 0.13 s), so the
+  // surface fills in at the plasma's own pace (it was a 0.45–3.6 s ramp in time). FILLED is a display threshold: above
+  // it the core counts as full, since the power modulation moves W by a few percent round its steady value.
+  const coreEnergy = scenarioCoreEnergy(art);
+  const FILLED = 0.9;
 
   let lastPlane = -1;
   let hardware: Group | undefined;
@@ -179,7 +185,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
       lastDrive = drive;
     }
     const time = frame.sim.time;
-    const fill = three.MathUtils.smoothstep(time, 0.45, 3.6);
+    const fill = Math.min(1, coreEnergy.energyAt(frame.sim.absoluteTime) / (FILLED * coreEnergy.steadyEnergy));
     material.opacity = layers.field ? 0.94 : 0.12 + 0.82 * fill;
     content.surface.visible = layers.heat || layers.field;
     cap.visible = layers.heat && time > 0;

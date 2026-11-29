@@ -12,6 +12,15 @@ import { Simulation } from './sim';
 import type { HeatfieldArtifact } from './types';
 
 const saved = (): HeatfieldArtifact => JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
+/** The loop's mechanics (cadence, frame budget, no flip-flop, the worker path) need coils that can hold the tiles under
+ * the limit. The physical sweep (a few cm, D-046) cannot at this power, which scenarioRegime.test.ts and loopPolicy.test.ts
+ * pin; these tests run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %). */
+const strongSweep = (): HeatfieldArtifact => {
+  const art = saved();
+  art.model.parameters.sweepAmplitude.value = 0.3;
+  art.model.parameters.epsilon.value = 0.03;
+  return art;
+};
 
 /**
  * Count the forecast steps the loop runs: every model.advance call except the playback's own. Simulation.advance
@@ -62,7 +71,7 @@ function drive(sim: Simulation, stepsPerFrame: number, seconds: number, each?: (
 }
 
 test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): no tile passes the limit, no frame over budget', (stepsPerFrame) => {
-  const sim = startupSimulation(fiveTargetScenario(saved()));
+  const sim = startupSimulation(fiveTargetScenario(strongSweep()));
   const run = drive(sim, stepsPerFrame, 60);
   if (process.env.LOOP_REPORT) {
     writeFileSync(`${process.env.LOOP_REPORT}.component${stepsPerFrame}`,
@@ -132,7 +141,7 @@ class FakeWorker {
 function heldFullDecision(workers: number) {
   vi.stubGlobal('Worker', FakeWorker);
   try {
-    const sim = startupSimulation(fiveTargetScenario(saved()));
+    const sim = startupSimulation(fiveTargetScenario(strongSweep()));
     const opened: FakeWorker[] = [];
     const openPredictor = () => {
       if (opened.length >= workers) throw new Error('no more workers');

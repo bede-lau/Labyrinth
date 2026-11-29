@@ -32,7 +32,18 @@ function ramp(time: number, duration: number) {
  * heating goes into stored energy). The core temperature follows from W (flat density, T_e = T_i, the MODEL.md profile)
  * and the edge temperature from the two-point law T_u ∝ P^(1/ν).
  */
+const coreEnergies = new WeakMap<HeatfieldArtifact, ReturnType<typeof buildCoreEnergy>>();
+/** The scenario's core energy balance, one instance per artifact (its W(t) cache is shared by every reader). */
 export function scenarioCoreEnergy(art: HeatfieldArtifact) {
+  let core = coreEnergies.get(art);
+  if (!core) {
+    core = buildCoreEnergy(art);
+    coreEnergies.set(art, core);
+  }
+  return core;
+}
+
+function buildCoreEnergy(art: HeatfieldArtifact) {
   const p = paramsOf(art);
   const nominal = createModel(art);
   const mean = SCENARIO_POWER * p.Pheat;
@@ -77,6 +88,10 @@ export function scenarioCoreEnergy(art: HeatfieldArtifact) {
     heating,
     lossPower,
     coreAt: (t: number) => coreT(energyAt(t), lossPower(t)),
+    /** Stored energy W (J) at time t, from the energy balance. */
+    energyAt,
+    /** Steady stored energy (J) at the scenario's mean power: W = P·τ_E(P). */
+    steadyEnergy: mean * p.MW * tau,
     /** τ_E (s) at time t: ISS04 at the heating power of that moment. */
     tauAt,
     /** Steady state at a constant power P (MW): W = P·τ_E(P). */
@@ -103,12 +118,13 @@ export function startupSimulation(art: HeatfieldArtifact) {
 }
 
 /**
- * Heating power of the plasma explorer's scenario relative to the model's nominal P_heat (7.5 MW): a high-power phase of
- * 9.4 MW on average, modulated between about 8.2 and 10.5 MW, above W7-X's ~8 MW of ECRH (it needs NBI as well). With
- * five divertors sharing it, the nominal 7.5 MW would leave every tile under the limit: the control loop would have
- * nothing to do. A display scenario, chosen so the coils are needed, and shown as such in the view (`scenarioHeating`).
+ * Heating power of the plasma explorer's scenario relative to the model's nominal P_heat (7.5 MW): 8.25 MW on average,
+ * modulated between about 7.3 and 9.2 MW (W7-X: ECRH, with NBI at the top). A display scenario, stated in the view
+ * (`scenarioHeating`): with every coil off every divertor passes the tile limit (at 1.0× none does). The physical coil
+ * sweep (±1.5 cm at 5 Hz, D-046) lowers each peak by a few percent and cannot hold them under the limit; a radiating,
+ * detached edge would be needed, which the model does not include. Pinned by scenarioRegime.test.ts.
  */
-export const SCENARIO_POWER = 1.25;
+export const SCENARIO_POWER = 1.1;
 
 /**
  * The scenario's heating once on (MW): its mean and the range of the power crossing the LCFS (the heating modulation

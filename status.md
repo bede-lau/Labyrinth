@@ -1,11 +1,47 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-11-26 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-11-29 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-11-29: coil sweep from the primary source, a few cm (D-046; supersedes D-045's ±5 cm) — NOT committed
+- Śleczka et al., EPS 2018 P2.1020 (read in the browser): 600 A at 5 Hz moved the strike line "a few centimeters".
+  A_s ±1.5 cm, ε 7.2·10⁻⁴ (8 turns assumed), η 0. D-045's "Rack et al.", 14–20 cm and 625 A were unsourced: removed.
+- The sweep lowers peaks by a few percent and cannot hold the tiles at this power (artifact all on 1392/1012/991/1378 °C;
+  view at 1.1× pinned by scenarioRegime.test.ts). The regime check now asks only for that; the view says so.
+- Next: a radiated-fraction (detachment) actuator, W7-X's real exhaust control (own decision and review).
+- Review: CHANGES REQUESTED twice, every finding fixed (last blocker: TASK.md H5). Task 10 verifier (2026-11-29):
+  Verdict PASS, natively (backend 28/28; heatfield + geometry 134 tests; artifact byte-identical rebuild).
+- `scripts/check_docs.py` (run natively): tasks 01, 03, 05, 08 and 09 are stale. Files they own changed after their
+  verified commits, mostly on this branch before this session; this session touched some 01 (geometry) files too.
+  They need re-verification. verify.sh not run (no WSL on this machine; the owner chose native checks).
+
+### 2026-11-29: physical coils (D-045) and SOL-flow review fixes — coil values and their results SUPERSEDED by D-046
+- Coils from W7-X's AC sweep experiment (Rack et al., EPS 2018): sweep 5 cm at 5 Hz, ε 7.5·10⁻⁴ (625 A AC), η 0
+  (a zero-mean sweep moves no power). Regime holds with the sweep alone: coils off 1434 °C, all on 1058 °C.
+- W7-X view at 1.1× (8.25 MW): coils off 1302–1416 °C, all on ≤ 1037 °C; at 1.25× the sweep cannot hold the limit.
+- Explorer surface fills with the stored energy W/W_ss (was a hand-set 0.45–3.6 s ramp). Panel and heat-story text
+  describe the AC sweep; "Power between divertors" shows nothing moves.
+- Reviewer findings on D-043 fixed (density, inventory ∝ Γ/c_s, tests). Provenance paths are POSIX on Windows.
+- Checks (native): backend `test_heatfield` 28/28. Task 10 VERIFY.md predates D-043–D-045: re-verify.
+
+### 2026-11-29: coil strength ε 3 % → 0.3 % from W7-X's control coils (D-044) — ε SUPERSEDED by D-046 (7.2·10⁻⁴)
+- `model.py`, MODEL.md, test table and artifact (rebuilt natively in a scratch venv; source paths normalised to `/`,
+  manifest digest updated). All on at 3 s: 497/415/396/494 °C; coils off unchanged; regime check holds.
+- Still illustrative and not scaled with ε: sweep A_s 0.30 rad and share shift η 0.3 (next physics gap).
+- Task 10 VERIFY.md PASS was recorded against the earlier goldens (before D-043/D-044); re-verify before relying on it.
+- Field-change card reads in percent. Backend `test_heatfield` 27/28 (the 28th is the known Windows path test).
+
+### 2026-11-28: W7-X view — heat flow is the scrape-off layer's stream (D-043, NOT committed, not reviewed)
+- Gold comets replaced: ions stream along each divertor's SOL field line from both stagnation planes into the plate,
+  with the isothermal Mach profile (rest → c_s), unsynchronised births (no loop), count ∝ Γ_t, brightness ∝ γT_t.
+  Plate-to-plate transfer comets removed. Heat-story text rewritten.
+- Checks (native): `tsc` clean; geometry + heatfield suites 24 files / 128 tests passed. Browser: the stream runs along
+  the guides into all five plates; the only console errors are the absent backend's 502s.
+- Open: no reviewer pass yet. Proposed next: the coil response ε (3 % → ~0.3 %, W7-X control coils), artifact rebuild.
 
 ### 2026-11-27: W7-X view — plasma tracers follow the field (D-042)
 - Tracers P1–P5 stream continuously round the torus on their own equilibrium field line (interpolated between the 8

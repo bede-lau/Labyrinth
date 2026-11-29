@@ -13,7 +13,7 @@ STELLA_BLOB = f"https://github.com/stellaGK/stella/blob/{STELLA_COMMIT}"
 def source(label: str, url: str, path: Path | None = None) -> dict:
     out = {"label": label, "url": url, "sha256": sha256_file(path) if path else "n/a"}
     if path is not None:
-        out["path"] = str(path.relative_to(REPO_ROOT))
+        out["path"] = path.relative_to(REPO_ROOT).as_posix()  # "/" on every OS
     return out
 
 

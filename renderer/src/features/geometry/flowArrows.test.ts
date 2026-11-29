@@ -1,23 +1,56 @@
 // @vitest-environment node
-// D-039: the heat comets follow the model. Streams from the core to every divertor (more comets where more power
-// lands), transfer paths only when a coil moves power, and every comet moves the right way along its path.
+// D-043: the heat flow is the scrape-off layer's plasma streaming along the field onto the plates. Each fed divertor has
+// two legs (from both stagnation planes), the ions speed up from rest to the sound speed (isothermal SOL Mach profile),
+// they are born at unsynchronised times (a steady stream, no looping pulse), and their number follows the particle flux.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import type { HeatfieldArtifact } from '../heatfield/types';
-import { buildFlowArrows, PULSE_SECONDS, type FlowPath } from './flowArrows';
+import { buildFlowArrows, inverseMachPotential, ionAt, mach, machPotential, SLOTS, UNIT_SECONDS } from './flowArrows';
 import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 
 const saved: HeatfieldArtifact = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
+const angle = (v: THREE.Vector3) => Math.atan2(v.y, v.x);
+const gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-/** Where (0–1) a point sits along a path: the nearest of 400 samples. */
-const along = (path: FlowPath, p: THREE.Vector3) => {
-  let best = 0;
-  for (let k = 1; k <= 400; k++) if (path.curve.getPointAt(k / 400).distanceTo(p) < path.curve.getPointAt(best / 400).distanceTo(p)) best = k;
-  return best / 400;
-};
+test('the isothermal SOL Mach profile: M rises from 0 at stagnation to 1 at the plate, dF/dx = 1/M, F inverts', () => {
+  expect(mach(1)).toBeCloseTo(1, 12);
+  expect(mach(0.01)).toBeCloseTo(0.005, 4);
+  expect(machPotential(1)).toBeCloseTo(0, 12);
+  for (const x of [0.15, 0.4, 0.7, 0.95]) {
+    const h = 1e-6;
+    expect((machPotential(x + h) - machPotential(x - h)) / (2 * h)).toBeCloseTo(1 / mach(x), 4);
+    expect(inverseMachPotential(machPotential(x))).toBeCloseTo(x, 4);
+  }
+  // An ion moves at its local Mach number: over a short time dt it advances M(x)·dt (units of L and L/c_s).
+  const ion = ionAt(0, 3, 50);
+  let c = 50;
+  let probe = ion;
+  while (!probe.alive || probe.x > 0.6) probe = ionAt(0, 3, (c += 0.05));
+  const later = ionAt(0, 3, c + 1e-3);
+  expect(later.alive).toBe(true);
+  expect((later.x - probe.x) / 1e-3).toBeCloseTo(mach(probe.x), 2);
+});
 
-test('streams run along the edge into every divertor from both sides, comets move toward the plates, and a coil adds transfer paths from its divertor', () => {
+test('births are not synchronised: at one moment the ions of a leg sit at many different places', () => {
+  const xs: number[] = [];
+  for (let s = 0; s < SLOTS; s++) {
+    const ion = ionAt(4, s, 123.4);
+    if (ion.alive) xs.push(ion.x);
+  }
+  expect(xs.length).toBeGreaterThan(SLOTS / 5);
+  const sorted = [...xs].sort((a, b) => a - b);
+  expect(sorted.at(-1)! - sorted[0]!).toBeGreaterThan(0.4);
+  // A slot never restarts with the same birth place: successive generations differ.
+  const births = new Set<number>();
+  for (let c = 0; c < 60; c += 0.25) {
+    const ion = ionAt(4, 0, c);
+    if (ion.alive) births.add(Math.round(ion.x0 * 1e6));
+  }
+  expect(births.size).toBeGreaterThan(5);
+});
+
+test('every fed divertor gets two SOL legs from the stagnation planes, ions only move toward the plate, and flux sets their number', () => {
   const art = fiveTargetScenario(saved);
   const sim = startupSimulation(art);
   const n = sim.model.nDiverters;
@@ -29,57 +62,111 @@ test('streams run along the edge into every divertor from both sides, comets mov
 
   sim.advance(Math.round(1 / dt));
   flow.update(sim, true);
-  let paths = flow.paths();
-  // Every divertor is fed from both sides along the edge: two streams each, ending at its plate.
-  expect(paths.filter((p) => p.kind === 'stream')).toHaveLength(2 * n);
-  for (let k = 0; k < n; k++) expect(paths.filter((p) => p.name.startsWith(`edge to D${k + 1} `))).toHaveLength(2);
-  const s0 = paths[0]!;
-  const k0 = Number(s0.name.split(' ')[2]!.slice(1)) - 1;
-  const angle0 = (v: THREE.Vector3) => Math.atan2(v.y, v.x);
-  const gap0 = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  // Every stream starts halfway to a neighbour and ends at its own divertor's toroidal angle (both wrap cases included).
-  for (const p of paths) {
-    const k = Number(p.name.split(' ')[2]!.slice(1)) - 1;
-    expect(gap0(angle0(p.curve.getPoint(1)), sim.model.phiK[k]!)).toBeLessThan(0.1);
-    expect(gap0(angle0(p.curve.getPoint(0)), sim.model.phiK[k]!)).toBeGreaterThan(0.3);
-  }
-  expect(k0).toBe(0);
-  // Comets move toward the plate: about a tenth of the stream in a tenth of PULSE_SECONDS (modulo a wrap to the start).
-  const a0 = along(s0, flow.head(0, 0));
-  sim.advance(Math.round((0.1 * PULSE_SECONDS) / dt));
-  flow.update(sim, true);
-  const a1 = along(flow.paths()[0]!, flow.head(0, 0));
-  expect((a1 - a0 + 1) % 1).toBeGreaterThan(0.05);
-  expect((a1 - a0 + 1) % 1).toBeLessThan(0.15);
+  let legs = flow.paths();
+  expect(legs).toHaveLength(2 * n);
+  for (let k = 0; k < n; k++) expect(legs.filter((l) => l.divertor === k)).toHaveLength(2);
+  legs.forEach((leg, l) => {
+    // The plate end sits at the divertor's toroidal angle, the stagnation end halfway to a neighbour.
+    expect(gap(angle(flow.pointAlong(l, 1)), sim.model.phiK[leg.divertor]!)).toBeLessThan(0.02);
+    expect(gap(angle(flow.pointAlong(l, 0)), sim.model.phiK[leg.divertor]!)).toBeGreaterThan(0.5);
+    // The leg runs just outside the LCFS: it is continuous (no jump between neighbouring samples).
+    for (let s = 1; s <= 40; s++) expect(flow.pointAlong(l, s / 40).distanceTo(flow.pointAlong(l, (s - 1) / 40))).toBeLessThan(0.5);
+  });
 
-  // D3's coil on: D3 receives least (fewest/dimmest comets) and transfer paths leave D3 for every other divertor.
+  // Ions only move toward the plate between frames, unless one has landed and a new one is born.
+  const before = Array.from({ length: SLOTS }, (_, s) => flow.ion(0, s));
+  const clock0 = flow.clock(legs[0]!.divertor);
+  sim.advance(20);
+  flow.update(sim, true);
+  expect(flow.clock(legs[0]!.divertor)).toBeGreaterThan(clock0);
+  let moved = 0;
+  before.forEach((b, s) => {
+    const a = flow.ion(0, s);
+    if (b.alive && a.alive && a.x0 === b.x0) {
+      expect(a.x).toBeGreaterThan(b.x);
+      moved++;
+    }
+  });
+  expect(moved).toBeGreaterThan(3);
+  // The slow-motion factor is UNIT_SECONDS over L_c/c_s at the 30 eV reference: ~600×, as the heat story says.
+  const P = sim.model.params;
+  const cs = (T: number) => Math.sqrt((2 * T * P.keV) / (P.ionMass * P.amu));
+  expect(flow.slowdown()).toBeCloseTo(UNIT_SECONDS / (P.connectionLength / cs(0.03)), 9);
+  expect(flow.slowdown()).toBeGreaterThan(300);
+  expect(flow.slowdown()).toBeLessThan(1000);
+  // Each plate's clock runs at its own c_s(T_t): over one more step the increments are in the ratio of the sound speeds.
+  const c0 = Array.from({ length: n }, (_, k) => flow.clock(k));
+  sim.advance(1);
+  const tt = sim.model.edge(sim.state.n, sim.coils).Tt;
+  flow.update(sim, true);
+  for (let k = 0; k < n; k++) expect((flow.clock(k) - c0[k]!) / (dt / UNIT_SECONDS)).toBeCloseTo(cs(tt[k]!) / cs(0.03), 6);
+  // The inventory of a leg is Γ/c_s(T_t) (so the arrival rate is ∝ Γ), and the slots in use are SLOTS × inventory.
+  const e = sim.model.edge(sim.state.n, sim.coils);
+  const stock = (k: number) => e.qT[k]! / e.Tt[k]! / cs(e.Tt[k]!);
+  const fullest = Math.max(...Array.from({ length: n }, (_, k) => stock(k)));
+  for (const leg of flow.paths()) {
+    expect(leg.inventory).toBeCloseTo(stock(leg.divertor) / fullest, 9);
+    expect(leg.active).toBeCloseTo(SLOTS * leg.inventory, 9);
+    expect(leg.energy).toBeCloseTo(e.Tt[leg.divertor]! / Math.max(...Array.from(e.Tt)), 12);
+  }
+
+  // D3's coil on: the AC sweep (η = 0, D-045) moves no power between divertors, so every plate keeps its share.
+  const before3 = Array.from(sim.model.edge(sim.state.n, sim.coils).shares);
   sim.setCoil(2, true);
   sim.advance(sim.responseSteps + 2);
   flow.update(sim, true);
-  paths = flow.paths();
-  const streams = paths.filter((p) => p.kind === 'stream');
-  const transfers = paths.filter((p) => p.kind === 'transfer');
-  const d3 = streams.filter((p) => p.name.startsWith('edge to D3 '));
-  expect(Math.min(...streams.map((p) => p.weight))).toBe(d3[0]!.weight);
-  expect(d3[0]!.comets).toBeLessThanOrEqual(Math.min(...streams.map((p) => p.comets)));
-  expect(transfers.map((p) => p.name.split(' to ')[0])).toEqual(new Array(n - 1).fill('D3'));
-  // Each transfer starts at D3's toroidal angle and ends at its receiver's; its arrowhead points on toward the receiver.
-  const angle = (v: THREE.Vector3) => Math.atan2(v.y, v.x);
-  const gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  const step = (2 * Math.PI) / art.grid.nPhi;
-  for (const t of transfers) {
-    const to = Number(t.name.split(' to D')[1]) - 1;
-    expect(gap(angle(t.curve.getPoint(0)), sim.model.phiK[2]!)).toBeLessThan(4 * step);
-    expect(gap(angle(t.curve.getPoint(1)), sim.model.phiK[to]!)).toBeLessThan(4 * step);
-    const tip = flow.guides.children.find((c) => c.name === t.name + ' tip')!;
-    const ahead = t.curve.getPoint(1).clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(tip.quaternion), 0.5);
-    expect(gap(angle(ahead), sim.model.phiK[to]!)).toBeLessThan(gap(angle(t.curve.getPoint(1)), sim.model.phiK[to]!) + 1e-9);
-  }
-  // Transfer weights are largest first, and larger transfers carry at least as many comets.
-  for (let i = 1; i < transfers.length; i++) {
-    expect(transfers[i]!.weight).toBeLessThanOrEqual(transfers[i - 1]!.weight);
-    expect(transfers[i]!.comets).toBeLessThanOrEqual(transfers[i - 1]!.comets);
-  }
+  legs = flow.paths();
+  expect(legs.every((l) => l.name.startsWith('SOL to D'))).toBe(true);
+  const after3 = sim.model.edge(sim.state.n, sim.coils).shares;
+  // η = 0: exactly the coils-off split at the same moment (the heating modulation moves both alike)
+  const off3 = sim.model.edge(sim.state.n, new Array<number>(n).fill(0)).shares;
+  after3.forEach((v, k) => expect(v).toBeCloseTo(off3[k]!, 12));
+  expect(before3.length).toBe(n);
+
   flow.update(sim, false);
   expect(flow.group.visible).toBe(false);
+});
+
+test('a plate that catches less power gets MORE ions, each carrying less heat (two-point model, fixed n_u)', () => {
+  // A share shift (η 0.3, a DC island shift) makes D3 catch least, so the relation can be checked.
+  const shifted: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
+  shifted.model.parameters.shareShift.value = 0.3;
+  const art = fiveTargetScenario(shifted);
+  const sim = startupSimulation(art);
+  const flow = buildFlowArrows(THREE, art);
+  sim.advance(Math.round(1 / sim.model.params.dt));
+  sim.setCoil(2, true);
+  sim.advance(sim.responseSteps + 2);
+  flow.update(sim, true);
+  const legs = flow.paths();
+  const d3 = legs.filter((l) => l.divertor === 2);
+  expect(d3[0]!.weight).toBe(Math.max(...legs.map((l) => l.weight)));
+  expect(d3[0]!.energy).toBe(Math.min(...legs.map((l) => l.energy)));
+  const power = (l: (typeof legs)[number]) => l.weight * l.energy;
+  expect(power(d3[0]!)).toBeCloseTo(Math.min(...legs.map(power)), 12);
+  const shares = sim.model.edge(sim.state.n, sim.coils).shares;
+  expect(shares[2]).toBe(Math.min(...shares));
+});
+
+test('the drawn ion density along a leg is the isothermal SOL fluid density, n ∝ x/M = 1 + √(1 − x²)', () => {
+  // Sample every slot over many clocks; bin the live ions on [0.1, 1] and compare with the fluid density there.
+  const bins = new Array<number>(9).fill(0);
+  for (let slot = 0; slot < SLOTS; slot++)
+    for (let c = 0; c < 4000; c += 0.37) {
+      const ion = ionAt(7, slot, c);
+      if (ion.alive && ion.x >= 0.1) bins[Math.min(8, Math.floor((ion.x - 0.1) / 0.1))]!++;
+    }
+  const total = bins.reduce((a, b) => a + b, 0);
+  const fluid = bins.map((_, i) => {
+    let s = 0;
+    for (let j = 0; j < 100; j++) {
+      const x = 0.1 + 0.1 * i + (0.1 * (j + 0.5)) / 100;
+      s += 1 + Math.sqrt(1 - x * x);
+    }
+    return s;
+  });
+  const fluidTotal = fluid.reduce((a, b) => a + b, 0);
+  bins.forEach((b, i) => expect(b / total).toBeCloseTo(fluid[i]! / fluidTotal, 2));
+  // Densest near stagnation (the slow middle), thinnest at the plate.
+  expect(bins[0]!).toBeGreaterThan(1.5 * bins[8]!);
 });

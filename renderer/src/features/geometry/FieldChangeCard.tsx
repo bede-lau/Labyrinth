@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Simulation } from '../heatfield/sim';
 
-const left = 47, right = 336, midline = 82, halfHeight = 45;
+const left = 60, right = 336, midline = 82, halfHeight = 45;
 const degrees = (radians: number) => radians * 180 / Math.PI;
 const x = (angle: number) => left + (right - left) * angle / 360;
-const signed = (value: number) => (value < 0 ? '−' : '+') + Math.abs(value).toFixed(4);
+/** A signed fraction in percent: the control coils change |B| by tenths of a percent (D-044). */
+const signed = (value: number) => (value < 0 ? '−' : '+') + (100 * Math.abs(value)).toFixed(3) + ' %';
 
 // Follow the edge at the poloidal grid point nearest the divertor strike centre.
 export function sampleFieldChange(sim: Simulation) {
@@ -60,7 +61,7 @@ export function FieldChangeCard({sim}: {sim: Simulation}) {
       </g>)}
       {[-bound, 0, bound].map(tick => <g key={tick}>
         <line className={tick === 0 ? 'field-change__zero' : 'field-change__guide'} x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
-        <text x={left - 6} y={y(tick) + 4} textAnchor="end">{tick === 0 ? '0' : (tick > 0 ? '+' : '−') + Math.abs(tick).toFixed(2)}</text>
+        <text x={left - 6} y={y(tick) + 4} textAnchor="end">{tick === 0 ? '0' : (tick > 0 ? '+' : '−') + (100 * Math.abs(tick)).toFixed(3) + ' %'}</text>
       </g>)}
       <polygon points={left + ',' + midline + ' ' + trace + ' ' + right + ',' + midline} />
       <polyline points={trace} />

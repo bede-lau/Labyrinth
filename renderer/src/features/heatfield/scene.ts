@@ -88,7 +88,7 @@ function outward(axis: HeatSurface, nTheta: number, nPhi: number, R: number, Z: 
 }
 
 /** A point of a surface at (θ, φ), lifted `lift` metres outward. */
-function liftedPoint(art: HeatfieldArtifact, surface: HeatSurface, theta: number, phi: number, lift: number): Vec3 {
+export function liftedPoint(art: HeatfieldArtifact, surface: HeatSurface, theta: number, phi: number, lift: number): Vec3 {
   const { nTheta, nPhi } = art.grid;
   const [R, Z] = sampleRZ(surface, nTheta, nPhi, theta, phi);
   const p = toXYZ(R, Z, phi);

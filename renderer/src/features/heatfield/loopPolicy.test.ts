@@ -9,6 +9,15 @@ import type { HeatfieldArtifact } from './types';
 
 const saved = (): HeatfieldArtifact => JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
 const HORIZON_S = 0.25;
+/** The policy's release mechanics need tiles that a sweep can cool well below the release temperature. The physical
+ * sweep (a few cm, D-046) cannot, so those tests run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %), as
+ * the transfer tests run with a share shift. The physical coils are pinned by their own test below. */
+const strongSweep = (): HeatfieldArtifact => {
+  const art = saved();
+  art.model.parameters.sweepAmplitude.value = 0.3;
+  art.model.parameters.epsilon.value = 0.03;
+  return art;
+};
 const seconds = (sim: Simulation, s: number) => sim.advance(Math.round(s / sim.model.params.dt));
 
 test('one diverter predicted hot switches every coil on; nothing is switched while none is', () => {
@@ -53,7 +62,7 @@ test('the forecast uses the coils as they are: a cool diverter with its coil on 
 }, 60_000);
 
 test('coils stay on, after the minimum on-time, while the heating that made them necessary persists', () => {
-  const model = modelFor(saved()); // unheated: the tiles idle at ~1080-1290 deg C with every coil off
+  const model = modelFor(strongSweep()); // unheated: the tiles idle at ~1000-1430 deg C with every coil off
   const sim = new Simulation(model, spunUpState(model), 0);
   sim.setCoils([1, 1, 1, 1]);
   const controller = new LoopController(sim, HORIZON_S);
@@ -64,7 +73,7 @@ test('coils stay on, after the minimum on-time, while the heating that made them
 }, 60_000);
 
 test('hysteresis: a coil that is on does not go off while the look-ahead without it passes the release temperature', () => {
-  const sim = startupSimulation(fiveTargetScenario(saved()));
+  const sim = startupSimulation(fiveTargetScenario(strongSweep()));
   const { tileLimit, dt } = sim.model.params;
   // Coils off until D1 is at about 1180 deg C: below the limit, above the release temperature (1000).
   while (sim.peakTileC(0) < tileLimit - 30) sim.advance(10);
@@ -146,4 +155,18 @@ test('the switch-on is yielded at the first hot sample, before the guard forecas
   expect(provisional).toHaveLength(1);
   expect(provisional[0]!.coils).toEqual([1, 1, 1, 1, 1]);
   expect(provisional[0]!.at).toBeLessThan(guardSteps(sim.model, request));
+}, 60_000);
+
+test('the physical coils (D-046) at the view heating: the sweep cannot cool the tiles, so a decision holds every coil on without a release look-ahead', () => {
+  const sim = startupSimulation(fiveTargetScenario(saved()));
+  const { tileLimit, dt } = sim.model.params;
+  while (sim.peakTileC(0) < tileLimit - 30) sim.advance(10);
+  sim.setCoils([1, 1, 1, 1, 1]);
+  seconds(sim, 6);
+  const controller = new LoopController(sim, HORIZON_S);
+  controller.memory.onSince.fill(sim.state.n - Math.round(DEFAULT_LOOP_CONFIG.minOnS / dt) - 1);
+  const outcome = decideLoop(sim.model, controller.request()); // the default config, unmodified
+  expect(outcome.coils).toEqual([1, 1, 1, 1, 1]);
+  expect(outcome.probed).toBe(false);
+  expect(Math.max(...outcome.peakTileC)).toBeGreaterThan(tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
 }, 60_000);

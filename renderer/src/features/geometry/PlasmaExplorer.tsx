@@ -173,16 +173,17 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     {layers.field && (
       <p className="heat-story" data-testid="field-story">
         <span className="heat-story__icon" style={storyIcons.field} aria-hidden="true" />
-        Field change (model, illustrative coil response): where a divertor's magnet (coil) is on, the edge field gets a little weaker (purple) or stronger
-        (orange) than the equilibrium's. The coils swing back and forth, so the patches pulse; grey means no change.
+        Field change (model; coil field estimated from its current, D-046): where a divertor's magnet (control coil) is on, the edge field gets a
+        little weaker (purple) or stronger (orange) than the equilibrium's, by under a tenth of a percent. The coils run on alternating current, so
+        the patches pulse; grey means no change.
       </p>
     )}
     {powered && layers.heat && (
       <ol className="heat-story" aria-label="How the heat moves">
         <li><span className="heat-story__icon" style={storyIcons.core} aria-hidden="true" />The middle of the plasma is the hottest part (red). The edge is the coolest (blue).</li>
-        <li><span className="heat-story__icon heat-story__icon--comet" style={storyIcons.comet} aria-hidden="true" />Glowing dots are heat. Heat leaks out of the hot middle, then slides along the edge (following the magnetic field) into the nearest of the {art.diverters.items.length} catchers, {art.diverters.items[0]!.id} to {art.diverters.items.at(-1)!.id} (the divertors).</li>
+        <li><span className="heat-story__icon heat-story__icon--comet" style={storyIcons.comet} aria-hidden="true" />Glowing dots are plasma ions carrying heat. Heat that leaks out of the hot middle reaches the thin layer just outside the edge. There the plasma streams along the magnetic field lines (the faint lines), from both sides, into the nearest of the {art.diverters.items.length} catchers, {art.diverters.items[0]!.id} to {art.diverters.items.at(-1)!.id} (the divertors). It starts at rest halfway between two catchers and speeds up to the speed of sound at the plate, so the dots crowd in the slow middle and race into the plate. Each dot glows with the heat it brings. Shown in slow motion: along the model's ~200 m connection length the trip takes a few milliseconds.</li>
         <li><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />A catcher glows brighter when it catches more heat.</li>
-        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, its magnet switches on and pushes heat round the ring to the others (dots with an arrow).</li>
+        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. No heat is sent to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on. W7-X then makes the edge radiate its heat away (a "detached" edge), which this model does not include yet.</li>
       </ol>
     )}
     <div className="reactor-controls">
@@ -202,7 +203,9 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     <p className="plasma-scenario" data-testid="heating-scenario">
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic
-      divertors; chosen so the field coils are needed. The edge receives what leaks from the core: dW/dt = P − W/τ<sub>E</sub>,
+      divertors; chosen so that with the coils off every divertor passes the tile limit. The coils' physical sweep (a few cm, D-046)
+      lowers the peaks by only a few percent and cannot hold them; that needs a radiating, detached edge, which this model does not
+      include. The edge receives what leaks from the core: dW/dt = P − W/τ<sub>E</sub>,
       τ<sub>E</sub> = {heating.tauE.toFixed(2)} s (ISS04).
     </p>
     <div className="plasma-transport">

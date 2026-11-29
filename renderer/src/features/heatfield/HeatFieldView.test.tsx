@@ -293,7 +293,7 @@ test('H10 H16 with a field adjustment on, |B| in the read-outs, the slice summar
 
   const bSummary = () => within(screen.getByTestId('slice-summary')).getByRole('row', { name: /^\|B\| \(T\)/ });
   expect(bSummary().querySelector('[data-status="model"]')).toHaveTextContent('Model (coil perturbation)');
-  expect(screen.getByTestId('scene-summary')).toHaveTextContent('|B| (VMEC with the illustrative coil perturbation of D2 (model)) runs from');
+  expect(screen.getByTestId('scene-summary')).toHaveTextContent('|B| (VMEC with the estimated coil perturbation of D2 (model)) runs from');
   const lcfsB = screen.getByTestId('lcfs-table').querySelectorAll('thead th')[2]!;
   expect(lcfsB).toHaveTextContent(/^\|B\| \(T\)/);
   expect(lcfsB.querySelector('[data-status="model"]')).toHaveTextContent('Model (coil perturbation)');
@@ -733,9 +733,10 @@ test('H14 while playing, the |B| curve is redrawn on every frame of a 60 Hz disp
   await user.click(screen.getByRole('radio', { name: '2 times model speed' }));
   await user.click(screen.getByRole('button', { name: 'Play' }));
   raf.run(1000);
-  // One coil sweep period (1/f of model time) at the fastest speed, in 60 Hz frames.
-  const nFrames = Math.floor(1000 / P.sweepFrequency / 2 / frameMs);
+  // Two coil sweep periods (2/f of model time) at the fastest speed, in 60 Hz frames.
+  const nFrames = Math.floor((2 * 1000) / P.sweepFrequency / 2 / frameMs);
   const drawn: string[] = [];
+  const steps: number[] = [];
   const layout = lastChart().layout;
   for (let f = 1; f <= nFrames; f++) {
     raf.run(1000 + f * frameMs);
@@ -746,6 +747,7 @@ test('H14 while playing, the |B| curve is redrawn on every frame of a 60 Hz disp
     expect(c.summary).toContain(`at t = ${formatNumber((n - start.n) * P.dt, 2)} s`);
     expect(now.y[18]).toBe(model.field([0, 1, 0, 0], n)[18 * 48 + iD]);
     drawn.push(JSON.stringify(now.y));
+    steps.push(n);
     // … under the same layout object and legend name: per frame only the traces change, so Plotly keeps the user's
     // zoom and pan (one uirevision) and the legend does not re-lay out (HF3-1).
     expect(c.layout).toBe(layout);
@@ -757,9 +759,14 @@ test('H14 while playing, the |B| curve is redrawn on every frame of a 60 Hz disp
       expect(modelTime()).toHaveTextContent('t = 0.000 s');
     }
   }
-  // A new curve on every frame: at least a dozen drawings per sweep period (the 10 Hz refresh gave 2.5 at 2×).
+  // A new curve on every frame: at least a dozen drawings over two sweep periods (the 10 Hz refresh gives one at 2×).
   expect(nFrames).toBeGreaterThanOrEqual(12);
-  expect(new Set(drawn).size).toBe(nFrames);
+  // The model advances every frame and every frame draws a curve different from the one before. (Curves two frames apart
+  // can coincide to the last bit at mirror-image phases of the cosine sweep, so only neighbours are compared.)
+  for (let f = 1; f < nFrames; f++) {
+    expect(steps[f]!).toBeGreaterThan(steps[f - 1]!);
+    expect(drawn[f]).not.toBe(drawn[f - 1]);
+  }
 
   // Freeze snapshot keeps exactly the curve on screen at that moment, not the last 10 Hz refresh.
   const shown = (lastChart().data[0] as { y: number[] }).y;
