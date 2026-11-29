@@ -1,14 +1,38 @@
-# Labyrinth
+<p align="center">
+  <img src="renderer/public/labyrinth-mark.png" width="88" alt="Labyrinth mark">
+</p>
 
-Labyrinth is a desktop-browser tool for one question in W7-X turbulence work: **is this heat-flux estimate accurate
-enough to justify a longer simulation?** It puts the field line a gyrokinetic run samples, the solver's heat-flux
-trace and an independent reference trace side by side, and states what the evidence does and does not support.
+<h1 align="center">Labyrinth</h1>
+
+<p align="center">
+  <strong>Is this heat-flux estimate reliable enough to justify a longer simulation?</strong><br>
+  <sub>A desktop-browser workbench for comparing Wendelstein 7-X field lines, heat-flux traces, and independent benchmarks.</sub>
+</p>
+
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-science-0b0f0e?style=flat-square&amp;logo=python">
+  <img alt="React" src="https://img.shields.io/badge/React-TypeScript-0b0f0e?style=flat-square&amp;logo=react">
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-geometry-0b0f0e?style=flat-square&amp;logo=threedotjs">
+  <img alt="Plotly" src="https://img.shields.io/badge/Plotly-traces-0b0f0e?style=flat-square&amp;logo=plotly">
+</p>
+
+<p align="center">
+  <a href="#views">Explore the views</a> · <a href="#what-is-validated">Read the validation</a> · <a href="#run-it">Run it locally</a>
+</p>
+
+---
+
+## ▍The problem
+
+A longer turbulence run takes compute. Labyrinth brings the field line sampled by a gyrokinetic run, its heat-flux trace, and an independent reference trace into one workspace. It shows which comparisons the evidence supports and where the data is still too limited.
 
 It is built on public data: the W7-X high-mirror ("KJM") VMEC equilibrium and the stella/GENE benchmark archive of
 González-Jerez et al. 2022 ([doi:10.1017/S0022377822000393](https://doi.org/10.1017/S0022377822000393)), pinned by
 sha256 in [`data/raw/README.md`](data/raw/README.md).
 
-## What is validated
+<a name="what-is-validated"></a>
+
+## ▍What is validated
 
 Each number below is recomputed from pinned inputs by `main/` on every build, checked by the test suite and
 re-derived by an independent verifier (see `tasks/*/VERIFY.md`).
@@ -54,7 +78,7 @@ Method and rationale: [`architecture.md`](architecture.md) § Science pipeline, 
 > GENE traces with ±1σ bands, the window statistics and the PRD fixtures (claimed vs recomputed) is on the
 > `control-loop-hysteresis` branch and not merged yet.
 
-## What is illustrative: the divertor model
+## ▍What is illustrative: the divertor model
 
 The heating, divertor and tile temperatures in the W7-X Model view are **a teaching model, not a W7-X simulation**.
 Its provenance is labelled `model` throughout.
@@ -72,7 +96,9 @@ Its provenance is labelled `model` throughout.
 Do not read divertor temperatures, heat loads or control-loop timings as predictions for W7-X. The full model and its
 caveats: [`tasks/10-heat-field/MODEL.md`](tasks/10-heat-field/MODEL.md), decisions D-031 to D-037.
 
-## Views
+<a name="views"></a>
+
+## ▍Views
 
 - **W7-X Model:** the flux surface, traced field lines, the bean-tube cross-section and the illustrative heat model.
 - **Forecast replay:** persistence vs frozen forecasts of the heat-flux trace on 50-unit windows, with error statistics.
@@ -82,18 +108,20 @@ caveats: [`tasks/10-heat-field/MODEL.md`](tasks/10-heat-field/MODEL.md), decisio
 qualified rehearsal run, and every launch is gated by a budget guard against a $40 ceiling. Everything else is replay
 and costs nothing.
 
-## Run it
+<a name="run-it"></a>
+
+## ▍Run it
 
 ```bash
 pip install -r main/requirements.txt && npm --prefix renderer ci
-cd main && python3 -m labyrinth_main.build_artifacts   # recompute artifacts/ from data/raw/
+(cd main && python3 -m labyrinth_main.build_artifacts) # recompute artifacts/ from data/raw/
 npm --prefix renderer run dev                          # UI on http://localhost:5173 (replay, no backend needed)
 bash scripts/verify.sh                                 # all checks: tests, schemas, boundaries, artifact freshness
 ```
 
 The checks are bash scripts and CI runs on Ubuntu; on Windows run them inside WSL (see [`CLAUDE.md`](CLAUDE.md)).
 
-## Repository map
+## ▍Repository map
 
 | Path | Contents |
 |---|---|
