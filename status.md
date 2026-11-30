@@ -7,6 +7,15 @@
 
 ## Current state
 
+### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048, in progress)
+- Verifiers at 1595603: 08 PASS; 01, 03, 05, 09 FAIL because 6c4b092 / 899359b / ceb0689 (the owner's redesign)
+  removed features their TASK.md still required. Honesty labels are restored: the W7-X Model nav reads "illustrative model",
+  the forecast PRD claimed-vs-computed mismatches are shown again, the spatial "not W7-X" label, timings source and
+  badge are back, and a G10 test was added. The other removals are accepted and TASK.md is amended (D-048 lists each).
+- **Owner decision open:** BudgetView (task 04), LiveView (task 06) and HeatFieldView (task 10's view outcomes) are
+  mounted nowhere since 6c4b092. Their tests stay green on the components, but users cannot reach them. Re-mount or
+  retire each.
+
 ### 2026-11-30: radiative edge actuator, attached — MODEL.md version 9 (D-047): reviewed APPROVED, verified PASS
 - Sources (primary abstracts): Effenberg et al., Nucl. Fusion 2019 (f_rad ≥ 80 % cut divertor loads by 2/3; ≥ 15 %
   stored-energy cost); IAEA TM Divertor 2025 #37601 (radiated-power feedback rise < 200 ms; detachment f_rad ≈ 85 %).

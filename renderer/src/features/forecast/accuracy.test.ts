@@ -6,12 +6,12 @@ import { INITIAL, completeState, type ForecastArtifact } from './model';
 
 const art: ForecastArtifact = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/forecast.json'), 'utf8'));
 
-test('Student t helpers match the table', () => {
+test('F5 Student t helpers match the table', () => {
   expect(tCritical(7)).toBeCloseTo(2.365, 3);
   expect(tPValue(2.365, 7)).toBeCloseTo(0.05, 3);
 });
 
-test('percentage errors and their statistics come from the revealed window means only', async () => {
+test('F5 percentage errors and their statistics come from the revealed window means only', async () => {
   expect(accuracy(art.steps, INITIAL)).toBeNull();
   const all = completeState(art.steps.length);
   const p = percentErrors(art.steps, all).persistence[0]!;

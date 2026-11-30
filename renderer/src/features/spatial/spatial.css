@@ -150,3 +150,5 @@
   .sp-deck button:active:enabled { transform: none; }
 }
 .sp-feedback path { fill: none; stroke: var(--work-a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* D-048: the timings' source line and provenance badge under the runtime comparison. */
+.sp-foot { margin-top: var(--lab-space-2); font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); line-height: 1.5; }

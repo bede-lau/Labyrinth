@@ -46,3 +46,6 @@
 .fc-accuracy__body .fc-chart { height: 280px; }
 .fc-accuracy__meaning { margin: 0; padding-left: var(--lab-space-5); display: flex; flex-direction: column; gap: var(--lab-space-2); font-size: var(--lab-font-size-sm); line-height: 1.5; color: var(--lab-color-text); }
 @media (max-width: 760px) { .fc-accuracy__body { grid-template-columns: 1fr; } }
+
+.fc-accuracy__fixtures { display: flex; flex-direction: column; gap: var(--lab-space-2); }
+.fc-accuracy__fixtures h4 { margin: 0; font-size: var(--lab-font-size-sm); }

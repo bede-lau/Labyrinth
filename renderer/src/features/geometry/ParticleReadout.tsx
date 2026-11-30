@@ -26,7 +26,7 @@ export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulat
         is the load on the divertor each tracer is passing.
       </p>;
     })()}
-    <table><thead><tr><th>Tracer</th><th>Near</th><th>Divertor peak flux<br/>MW/m²</th><th>|B| (T)</th><th>T (keV)</th></tr></thead>
+    <table><thead><tr><th>Tracer</th><th>Near</th><th>Divertor peak flux<br/>MW/m² (model)</th><th>|B| (T)</th><th>T (keV, model)</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><button type="button" className="tracer-pick" aria-label={'Follow particle P'+row.id}
           title={'Follow particle P'+row.id} aria-pressed={followed === row.id}

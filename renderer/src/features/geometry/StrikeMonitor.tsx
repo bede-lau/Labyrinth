@@ -52,7 +52,7 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
   return (
     <figure className="geo-strike">
       <figcaption>
-        Divertor heat footprint <span>Peak · MW/m²</span>
+        Divertor heat footprint <span>Peak · MW/m² (model)</span>
       </figcaption>
       <div ref={group} className="geo-strike__targets">
         {Array.from({ length: nDiverters }, (_, k) => (

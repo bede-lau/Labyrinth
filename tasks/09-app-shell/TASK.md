@@ -4,17 +4,17 @@
 frontend-engineer (`renderer/src/shell/`, `renderer/src/lib/`)
 
 ## Expected outcome
-- A1. Navigation across the seven views (Locate the tubes, Advance plasma, Check transport, Forecast replay, Spatial parallelism, Budget, Heat & field), keyboard accessible, URL hash reflects the view; the Heat & field link names its source as an illustrative model, not replay (D-027).
-- A2. Global mode indicator: REPLAY ($0) vs LIVE, driven by `/api/live/status`; with no backend reachable the app runs fully in replay.
+- A1. (Amended D-048: the owner's redesign 6c4b092 and ceb0689 reduced the navigation to four views.) Navigation across the four views (W7-X Model, Validation, Forecast replay, Spatial parallelism), keyboard accessible, URL hash reflects the view; W7-X Model names its source as an illustrative model under its label (D-027), the others are replays.
+- A2. (Amended D-048: the owner's redesign removed the global REPLAY/LIVE pill.) The live status from `/api/live/status` drives a session alert: a running Modal session or a billing danger is shown above every view with Terminate; with no backend reachable the app runs fully in replay, with nothing marked live.
 - A3. Typed artifact loader (`src/lib/artifacts.ts`) with loading / error / data states; a missing or invalid artifact shows an error panel naming the file, never a blank screen.
-- A4. Header states the user decision: "Is this W7-X heat-flux estimate accurate enough to justify a longer simulation?" and a global provenance legend.
+- A4. (Amended D-048: the owner's redesign moved the user decision out of the header, to the design gallery and DESIGN.md, and removed the global provenance legend.) The user decision "Is this W7-X heat-flux estimate accurate enough to justify a longer simulation?" is stated in the design gallery.
 - A5. Static build (`npm run build`) contains `dist/artifacts/*.json` so replay works with no backend.
-- A6. The global provenance legend explains the `model` kind (D-027) next to the other kinds, read from the schema enum.
+- A6. (Amended D-048: no global legend.) Every route declares its data source (`replay`, `model` or `live`) and the nav prints any non-replay source under the view's label, so the illustrative model (the `model` kind, D-027) is named as such.
 
 ## Tests
 | # | Test |
 |---|---|
-| A1–A6 | `renderer/src/shell/*.test.tsx`, `renderer/src/lib/*.test.ts` |
+| A1–A6 | `renderer/src/shell/*.test.tsx`, `renderer/src/lib/*.test.ts`; A4 also `renderer/src/design/Gallery.test.tsx` (the decision question lives in the gallery since 6c4b092, D-048) |
 
 ## Status
 DONE

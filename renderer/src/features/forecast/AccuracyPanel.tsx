@@ -1,10 +1,10 @@
-// Accuracy summary of the forecast replay: mean percentage error of each forecaster with its 95% confidence
+// Accuracy summary of the forecast replay: MAPE (mean absolute percentage error) of each forecaster with its 95% confidence
 // interval as an error bar, every scored window as a dot, a few stat tiles and what the numbers mean.
 import { useMemo } from 'react';
-import { plotLayout, themes, useResolvedTheme, type ThemeName } from '../../design';
+import { FixtureCheck, plotLayout, themes, useResolvedTheme, type ThemeName } from '../../design';
 import { accuracy, percentErrors, significance, type Accuracy } from './accuracy';
 import { forecasterColor, type ForecastChartSpec } from './chart';
-import { FORECASTERS, FORECASTER_LABEL, completeState, type ForecastArtifact, type ReplayState } from './model';
+import { FLUX_UNIT, FORECASTERS, FORECASTER_LABEL, completeState, type ForecastArtifact, type ReplayState } from './model';
 import { PlotlyChart } from './PlotlyChart';
 
 export function accuracyChartSpec(a: ForecastArtifact, s: ReplayState, acc: Accuracy, theme: ThemeName): ForecastChartSpec {
@@ -77,12 +77,25 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
+/** The PRD's own scores of the two forecasters beside the values recomputed here, at the PRD's printed precision (mismatches shown). */
+function PrdFixtures({ artifact }: { artifact: ForecastArtifact }) {
+  if (!artifact.fixtures.length) return null;
+  return (
+    <div className="fc-accuracy__fixtures" role="group" aria-label="PRD mean absolute errors: claimed versus recomputed">
+      <h4>Mean absolute error, PRD claimed vs recomputed (all {artifact.steps.length} windows)</h4>
+      {artifact.fixtures.map((f) => (
+        <FixtureCheck key={f.id} fixture={f} unit={FLUX_UNIT} />
+      ))}
+    </div>
+  );
+}
+
 export function AccuracyPanel({ artifact, replay }: { artifact: ForecastArtifact; replay: ReplayState | null }) {
   const theme = useResolvedTheme();
   const state = replay ?? completeState(artifact.steps.length);
   const acc = useMemo(() => accuracy(artifact.steps, state), [artifact, state]);
   const spec = useMemo(() => (acc ? accuracyChartSpec(artifact, state, acc, theme) : null), [artifact, state, acc, theme]);
-  if (!acc || !spec) return <section className="fc-accuracy"><h3>Forecast accuracy</h3><p className="fc-accuracy__empty">Reveal a window to score the forecasts.</p></section>;
+  if (!acc || !spec) return <section className="fc-accuracy"><h3>Forecast accuracy</h3><p className="fc-accuracy__empty">Reveal a window to score the forecasts.</p><PrdFixtures artifact={artifact} /></section>;
   const { persistence: P, frozen: F } = acc.forecasters;
   const ci = (c: [number, number] | null) => (c ? `95% CI ${c[0].toFixed(2)}–${c[1].toFixed(2)}%` : 'needs 2+ windows');
   return (
@@ -103,6 +116,7 @@ export function AccuracyPanel({ artifact, replay }: { artifact: ForecastArtifact
           {significance(acc).map((line) => <li key={line}>{line}</li>)}
         </ul>
       </div>
+      <PrdFixtures artifact={artifact} />
     </section>
   );
 }

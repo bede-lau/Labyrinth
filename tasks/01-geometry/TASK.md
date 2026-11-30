@@ -29,7 +29,7 @@ Frontend:
 | G4 | `main/tests/test_geometry.py::test_artifact_tubes_129_samples_centered` |
 | G5 | `main/tests/test_geometry.py::test_surface_and_bean_outboard_midplane` |
 | G6 | `main/tests/test_geometry.py::test_acceptance129_matches_saved_modal_bean_samples` |
-| G7–G10 | `renderer/src/features/geometry/*.test.tsx` (one `test()` per outcome, named `G7 …` … `G10 …`) |
+| G7–G10 | `renderer/src/features/geometry/*.test.tsx`, and for G10 `renderer/src/features/validation/ValidationView.test.tsx` since the panel moved to the Validation route (ceb0689) (one or more `test()` per outcome, named `G7 …` … `G10 …`) |
 
 ## Status
 DONE

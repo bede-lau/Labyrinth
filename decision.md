@@ -877,3 +877,81 @@ unphysical to be fixed.
   - Seeding is released before the coils, with hysteresis.
   - The view shows f_rad and its target.
   - The loop tests move back from the strong-sweep copies onto the physical artifact where seeding now holds the tiles.
+
+## D-048 · Re-verification after the owner's redesign: restore the honesty labels, accept the rest (maintainer, 2026-11-30)
+**Context.** The owner asked for the five stale tasks to be re-verified. At 1595603 task 08 passed. Tasks 01, 03, 05
+and 09 failed: their TASK.md outcomes still described features that later commits removed, and some tests had been
+rewritten to assert the removals. The commits are:
+- **6c4b092** (2026-11-22, "Finalize Labyrinth replay and W7-X model", 76 files), authored by the repository owner;
+- **899359b** (2026-11-24, forecast accuracy statistics);
+- **ceb0689** (2026-11-26, the Validation route).
+
+No decision recorded them.
+
+**Rule applied (per removed item, on evidence).**
+- **Owner's choice:** a removal made by the owner's redesign is accepted, and TASK.md is amended to what ships.
+- **Honesty exception:** where the screen now shows a number or a geometry whose source would be misread, or a PRD
+  mismatch that is no longer displayed, the label comes back. CLAUDE.md's honesty rules are non-negotiable, and no
+  owner waiver of them is recorded.
+- **What was checked:** the views as they render now. A second review found two cases the first pass missed (the
+  W7-X Model label and the forecast PRD mismatch); both are restored below.
+
+**Restored (honesty).**
+- **The W7-X Model view (task 09):**
+  - **Why:** it shows the illustrative heat model's numbers (heatfield.json, provenance kind `model`). Its route was
+    declared `replay`, so the nav printed nothing, and the old "Heat & field · illustrative model" label and the
+    global legend that explained `model` were both gone.
+  - **What:** the route is now `source: 'model'`, so the nav prints "illustrative model" under "W7-X Model", and it
+    names heatfield.json among its files. The divertor footprint and the tracer table, which had no label, are
+    labelled as model output.
+- **The forecast PRD scores (task 03, F5):** the artifact's fixtures are shown again in the accuracy panel, claimed vs
+  computed at printed precision, with each mismatch flagged:
+  - mae-persistence: claimed 0.0444, computed 0.0440;
+  - mae-frozen: claimed 0.0423, computed 0.0418.
+
+  The claimed-versus-recomputed panel had been their only display.
+- **The spatial view (task 05):**
+  - **Why:** it showed CPU and GPU runtimes and a speedup with no source at all, and a Dommaschk-geometry ring with no
+    visible "not W7-X".
+  - **What, from 41a506b:** the subtitle "GENE-X · Dommaschk geometry — not W7-X", the timings footer (recorded or
+    reported means, with human words for the other backings, and the run tally), and the timings' provenance badge.
+  - **Tests:** S5 and S6 assert them again; they had been inverted.
+- **Task 01, G10:** the validation panel ships on the Validation route (ceb0689), but its G10 test was deleted with the
+  move. New G10 tests in `renderer/src/features/validation/ValidationView.test.tsx` cover:
+  - the stella reference: samples, max |Δ|, max relative Δ, a Verified pill, and a Failed pill for a failing
+    reference;
+  - acceptance-129, read from validation.acceptance129 and not from the provenance record, including a blocked case.
+
+**Accepted and amended in TASK.md (the owner's redesign; nothing left on screen is misread).**
+- **Task 03, forecast** (6c4b092, 899359b):
+  - **F4:** removed "Show all windows" (and the focus move to "Start replay") and "Run to end" disabling at
+    completion. The view still opens on all saved windows and "Start replay" still begins the sequence. Run to end now
+    pauses, resumes, and restarts at completion.
+  - **F5:** the MAE display was removed and replaced by MAPE (mean absolute percentage error) with 95 % CIs and a
+    paired t-test, labelled as computed from the archived window means. The PRD fixtures are restored (above).
+  - **F7:** removed the forecaster selector, the "Absolute error" toggle with signed error ranges, and the steps table.
+    Replaced by a percentage-error view.
+  - **F8:** MSE, RMSE and ranges are no longer displayed. They are still computed, and tested against errorStats.
+- **Task 09, app shell** (6c4b092, ceb0689):
+  - **A1:** seven views became four (W7-X Model, Validation, Forecast replay, Spatial parallelism).
+  - **A2:** the global REPLAY/LIVE pill was removed. The session alert driven by /api/live/status remains, and the
+    Validation view's transport panel still shows its live comparison when a session is live (task 02 T13).
+  - **A4:** the decision question left the header; it is in the design gallery and DESIGN.md.
+  - **A6:** the global provenance legend was removed. Each route declares its data source and the nav prints the
+    non-replay one.
+- **Task 05:** the "$0 replay" and "Saved run" captions named by the verifier are not TASK.md outcomes; their removal
+  is accepted.
+- **Task 08, D6:** the wording is updated to the 11-stop heat ramp of D-038 (the code, DESIGN.md and test already
+  agreed).
+
+**Not resolved here (owner decision).** Since 6c4b092 three views are mounted nowhere in the app:
+- BudgetView (task 04, for example B7 scenario cards);
+- LiveView (task 06, for example L9 live panel and L10 launch confirmation);
+- HeatFieldView (task 10's view outcomes H7–H16; the W7-X Model view now carries the heat model).
+
+Their outcomes are still tested on the components, so those tasks stay green, but a user cannot reach them. Re-mount
+or retire each view: the owner's call. It is recorded in status.md.
+
+**Consequences.**
+- The owner can reverse any accepted removal: restore it from 9e017b6 or 628d997 and revert its TASK.md amendment.
+- A verifier round re-checks tasks 01, 03, 05, 08 and 09 after this commit.

@@ -1,7 +1,7 @@
 import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
-import { ROUTES } from './routes';
+import { ROUTES, sourceLabel } from './routes';
 import type { LiveStatus } from '../lib/liveStatus';
 
 // The shell is tested on its own: each view is replaced by a marker so the shell's routing, the live-session bar
@@ -81,7 +81,7 @@ test('an unknown route opens geometry', async () => {
   expect(screen.queryByRole('contentinfo')).toBeNull();
 });
 
-test('A1 three keyboard-accessible views, current page and route announcements', async () => {
+test('A1 four keyboard-accessible views, current page and route announcements', async () => {
   const user = userEvent.setup();
   render(<App />);
   const links = within(screen.getByRole('navigation', {name: 'Views'})).getAllByRole('link');
@@ -99,7 +99,16 @@ test('A1 three keyboard-accessible views, current page and route announcements',
   expect(screen.getByRole('main')).toHaveFocus();
 });
 
-test('A1 navigation reaches all three views by keyboard and the URL hash names the view', async () => {
+test('A6 every route declares its data source and the nav prints the non-replay ones', () => {
+  expect(ROUTES.map((r) => [r.id, r.source])).toEqual([['locate', 'model'], ['validation', 'replay'], ['forecast', 'replay'], ['spatial', 'replay']]);
+  render(<App />);
+  const sources = navLinks().map((l) => l.querySelector('.shell-nav__source')?.textContent ?? null);
+  expect(sources).toEqual([sourceLabel('model'), null, null, null]);
+  expect(sources[0]).toBe('illustrative model');
+  expect(screen.queryByText('replay', { selector: '.shell-nav__source' })).toBeNull();
+});
+
+test('A1 navigation reaches all four views by keyboard and the URL hash names the view', async () => {
   const user = userEvent.setup();
   render(<App />);
 
@@ -151,13 +160,13 @@ test('visited tabs retain their mounted view until the shell is reloaded', async
   const markers = new Map<string, HTMLElement>();
 
   for (const { id, label } of ROUTES) {
-    await user.click(screen.getByRole('link', { name: label }));
+    await user.click(screen.getByRole('link', { name: new RegExp('^' + label) }));
     const view = await screen.findByText('view:' + id);
     expect(view).toBeVisible();
     markers.set(id, view);
   }
   for (const { id, label } of ROUTES) {
-    await user.click(screen.getByRole('link', { name: label }));
+    await user.click(screen.getByRole('link', { name: new RegExp('^' + label) }));
     await waitFor(() => expect(markers.get(id)).toBeVisible());
     expect(screen.getByText('view:' + id)).toBe(markers.get(id));
     for (const [other, view] of markers) {
@@ -473,7 +482,7 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
   boom.spatial = true;
   history.replaceState(null, '', '#/locate');
   render(<App pollMs={60_000} />);
-  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json, artifacts/heatfield.json' })).toBeInTheDocument();
   expect(screen.getByText('geometry unavailable')).toBeInTheDocument();
   // The shell survives: nav and view title are still there.
   expect(navLinks()).toHaveLength(ROUTES.length);
@@ -492,7 +501,7 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Could not load artifacts/spatial.json' })).toBeInTheDocument());
   // Every route names the file its view reads.
   expect(ROUTES.map((r) => [r.id, r.files])).toEqual([
-    ['locate', ['artifacts/geometry.json']],
+    ['locate', ['artifacts/geometry.json', 'artifacts/heatfield.json']],
     ['validation', ['artifacts/geometry.json', 'artifacts/transport.json']],
     ['forecast', ['artifacts/forecast.json']],
     ['spatial', ['artifacts/spatial.json']],
@@ -521,7 +530,7 @@ test('FE2-1 a view that fails to render during a billing risk leaves the Termina
   history.replaceState(null, '', '#/locate');
   render(<App pollMs={60_000} />);
   const alert = await screen.findByRole('alert', { name: 'Danger: TERMINATE FAILED — GPUs may still be billing' });
-  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json, artifacts/heatfield.json' })).toBeInTheDocument();
   // The alert sits above the view, outside it: the failed view cannot take the control away.
   expect(screen.getByRole('main').contains(alert)).toBe(false);
   const retry = within(alert).getByRole('button', { name: 'Retry terminate' });

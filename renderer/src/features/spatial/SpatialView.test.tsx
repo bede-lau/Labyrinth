@@ -49,8 +49,9 @@ test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, 
   expect(screen.getByRole('status')).toHaveTextContent('Predict where heat will reach the wall');
   await userEvent.click(screen.getByRole('button', { name: 'GPU exchange' }));
   const ring = await screen.findByRole('img', { name: /Ring of 6 toroidal planes on the Dommaschk geometry, coloured by MPI rank/ });
-  expect(screen.queryByText('GENE-X · Dommaschk geometry — not W7-X')).toBeNull();
-  expect(screen.queryByRole('button', { name: /Provenance of Dommaschk benchmark timings/ })).toBeNull();
+  // D-048: the Dommaschk ring sits in a W7-X app, so it says on screen that it is not W7-X.
+  expect(screen.getByText('GENE-X · Dommaschk geometry — not W7-X')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Provenance of Dommaschk benchmark timings/ })).toBeInTheDocument(); // D-048
   const planes = ring.querySelectorAll('[data-plane]');
   expect(planes).toHaveLength(6);
   expect([...planes].map((p) => `${p.getAttribute('data-plane')}:${p.getAttribute('class')}`)).toEqual([
@@ -86,14 +87,33 @@ test('FB-4 backing(): most cautious first, from fixtureOutcome and basis', () =>
   expect(artifact.fixtures.map(fixtureUnit)).toEqual(['dimensionless', 'dimensionless', 's', 's']);
 });
 
-test('S6 recorded checkpoints and timings keep the chart compact', async () => {
+test('S6 recorded checkpoints and timings, with their source, a run tally and a provenance badge', async () => {
   serve(recorded);
   render(<SpatialView />);
   const section = await screen.findByRole('region', {name: 'Runtime comparison'});
   for (const value of ['1.27×','184.69 s','145.44 s','39.25 s']) expect(section).toHaveTextContent(value);
-  expect(within(section).queryByRole('button', { name: /Provenance/ })).toBeNull();
-  expect(section).not.toHaveTextContent(/recorded means|matched the reference/i);
+  // D-048: the timings say where they come from: recorded (derived) means, the runs that matched, and a provenance badge.
+  expect(section).toHaveTextContent(/Recorded means · \d+\/\d+ runs matched the reference/);
+  expect(within(section).getByRole('button', { name: /Provenance/ })).toBeInTheDocument();
   expect(screen.getByText(/Proposed control loop/)).toBeInTheDocument();
+  // The recorded outcome is on the badge (its accessible name), not only that a badge exists.
+  const badge = within(section).getByRole('button', { name: /Provenance/ });
+  expect(recorded.provenance.verification.outcome).toBe('passed');
+  expect(badge).toHaveAccessibleName(/Verified/);
+  await userEvent.click(badge);
+  expect(section).toHaveTextContent(recorded.provenance.verification.details);
+});
+
+test('S6 the PRD-reported artifact says Reported means, its tally as reported, and the blocked verification on the badge', async () => {
+  serve(artifact);
+  render(<SpatialView />);
+  const section = await screen.findByRole('region', {name: 'Runtime comparison'});
+  expect(section).toHaveTextContent(/Reported means · \d+\/\d+ runs matched the reference \(tally as reported, not recomputed\)/);
+  expect(section).not.toHaveTextContent('Recorded means');
+  const badge = within(section).getByRole('button', { name: /Provenance/ });
+  expect(badge).toHaveAccessibleName(/blocked/i);
+  await userEvent.click(badge);
+  expect(section).toHaveTextContent('Saved GENE-X checkpoints and timing logs are not in this repo.');
 });
 
 test('replay pauses within a stage, moves from the recorded layout to the proposed loop, and can restart offline', () => {

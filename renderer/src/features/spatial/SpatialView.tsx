@@ -1,14 +1,30 @@
 import { useEffect, useId, useState } from 'react';
-import { Panel } from '../../design';
+import { Panel, ProvenanceBadge } from '../../design';
 import { SpatialReplay } from './SpatialReplay';
 import { ScaleComparison } from './ScaleComparison';
 import { useArtifact } from '../../lib/artifacts';
 import { ArtifactGate } from '../../shell/ArtifactGate';
 import { planeRange, ringLayout } from './ring';
 import { checkSpatial, type SpatialArtifact } from './types';
+import { spatialBacking, type Backing } from './model';
 import './spatial.css';
 
 const VIEW = 'Spatial parallelism';
+/** The timings' backing in words (D-048): recorded means are recomputed here; the rest say why they are not. */
+const MEANS_WORDS: Record<Backing['status'], string> = {
+  derived: 'Recorded means',
+  'prd-reported': 'Reported means',
+  mismatch: 'Means differ from the reference',
+  unverified: 'Unverified means',
+};
+/** The run tally has its own backing: it is stated plainly only when it was recomputed. */
+const RUNS_NOTE: Record<Backing['status'], string> = {
+  derived: '',
+  'prd-reported': ' (tally as reported, not recomputed)',
+  mismatch: ' (tally differs from the reference)',
+  unverified: ' (tally unverified)',
+};
+
 export function SpatialView() {
   const state = useArtifact<SpatialArtifact>('spatial');
   return (
@@ -44,11 +60,13 @@ export function SpatialContent({ a }: { a: SpatialArtifact }) {
     if (!boundaries.has(key)) boundaries.set(key, { x: ar.labelX, y: ar.labelY, planes: [ar.fromPlane, ar.toPlane] });
   }
   const { cpuMeanS, gpuMeanS } = a.timing;
+  const { timing, runs } = spatialBacking(a);
+  const backing = timing.status;
   const saved = cpuMeanS - gpuMeanS;
   const longest = Math.max(cpuMeanS, gpuMeanS);
   return (
     <div className="sp-atlas">
-      <Panel title="One ring, two GPUs" className="sp-ring-panel">
+      <Panel title="One ring, two GPUs" className="sp-ring-panel" subtitle={`${a.code} · ${a.geometry} geometry — not W7-X`}>
         <SpatialReplay>{(phase) => (
           <figure data-ring-phase={phase} className={compact ? 'sp-ring sp-ring--compact' : 'sp-ring'}>
             <svg viewBox={`0 0 ${L.width} ${L.height}`} className="sp-ring__svg" role="img" aria-labelledby={ids.t} aria-describedby={ids.d}>
@@ -138,6 +156,9 @@ export function SpatialContent({ a }: { a: SpatialArtifact }) {
             </div>)}
         </div>
         <p className="sp-delta"><strong>{Math.abs(saved).toFixed(2)} s</strong> {saved >= 0 ? 'saved' : 'longer'} per run</p>
+        {/* D-048: where the timings come from (honesty rules: recorded or reported, and how many runs matched). */}
+        <p className="sp-foot">{MEANS_WORDS[backing]} · {a.runs.passedReference}/{a.runs.controlled} runs matched the reference{RUNS_NOTE[runs.status]}</p>
+        <ProvenanceBadge provenance={a.provenance} subject="Dommaschk benchmark timings" align="start" className="sp-foot" />
       </section>
       <ScaleComparison />
     </div>

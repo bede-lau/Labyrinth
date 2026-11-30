@@ -51,6 +51,11 @@ const FORECAST_FIGURE = /^Specimen forecast chart: synthetic Predicted .* and Ac
 
 beforeEach(() => plotly.react.mockClear());
 
+test('A4 the gallery shows the decision question the whole app answers', () => {
+  render(<Gallery />);
+  expect(screen.getByRole('heading', { level: 1, name: 'Is this W7-X heat-flux estimate accurate enough to justify a longer simulation?' })).toBeInTheDocument();
+});
+
 test('DS-21: the theme switch uses the app’s words — Auto / Light / Dark', () => {
   render(<Gallery />);
   const group = screen.getByRole('radiogroup', { name: 'Theme' });

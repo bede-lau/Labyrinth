@@ -19,7 +19,7 @@ export interface RouteDef {
 const artifactFile = (id: ArtifactId) => `artifacts/${id}.json`;
 
 export const ROUTES: readonly RouteDef[] = [
-  { id: 'locate', label: 'W7-X Model', source: 'replay', files: [artifactFile('geometry')] },
+  { id: 'locate', label: 'W7-X Model', source: 'model', files: [artifactFile('geometry'), artifactFile('heatfield')] },
   { id: 'validation', label: 'Validation', source: 'replay', files: [artifactFile('geometry'), artifactFile('transport')] },
   { id: 'forecast', label: 'Forecast replay', source: 'replay', files: [artifactFile('forecast')] },
   { id: 'spatial', label: 'Spatial parallelism', source: 'replay', files: [artifactFile('spatial')] },
