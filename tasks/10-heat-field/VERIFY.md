@@ -475,3 +475,67 @@ check 0.6 ok 0.5189028910303929
 - This run is on a dirty tree at 14b1595 and is stale until repeated at the commit.
 
 Verdict: PASS
+
+
+## Run 5 — whole task
+Verifier run: 2026-11-30, commit 1e19c75
+
+Clean tree: `git status --short` printed nothing at commit 1e19c75 (branch control-loop-hysteresis) before the run began. Native checks only (no WSL), no code changed, nothing committed. verify.sh, check_boundaries.py, check_docs.py and lint were not run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_heatfield.py `test_H1_*` | rebuilt artifact byte-identical to the committed one | PASS |
+| H2 | Eight LCFS field lines, on LCFS, B-magnitude equals reader | test_heatfield.py `test_H2_*` | as H1 | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_heatfield.py `test_H3_*` | as H1 | PASS |
+| H4 | Reference model implements MODEL.md v9 and its named properties | test_heatfield.py `test_H4_*` (literal one-step transcription, energy, two-point, LCFS, ISS04, tile, stability) | rebuilt artifact byte-identical (the golden values are model output) | PASS |
+| H5 | Four golden scenarios incl. seeding-at-1s; regime requirements | test_heatfield.py `test_H5_*` | renderer model reproduces the goldens (H8 tests) | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_heatfield.py `test_H6_*` | sha256 rebuilt = artifact = manifest (9d4ac25f...) | PASS |
+| H7 | Artifact gate and validator, error names the file | renderer heatfield tests `H7 ...` | tsc clean | PASS |
+| H8 | TS model reads artifact, reproduces goldens | renderer `model.test.ts` `H8 ...` | rebuilt artifact equals the one the tests read | PASS |
+| H9 | 3D scene, colour bars, WebGL fallback | renderer scene tests `H9 ...` | none beyond test (no visual check) | PASS |
+| H10 | Hover and keyboard read-outs | renderer `H10 ...` | none beyond test | PASS |
+| H11 | Cross-section slider, 5 deg steps, jump buttons | renderer `H11 ...` | none beyond test | PASS |
+| H12 | Diverter panel, status text+icon, aria-pressed, all off | renderer `H12 ...` | none beyond test | PASS |
+| H13 | Playback, reduced motion, snapshot | renderer `H13 ...` | none beyond test | PASS |
+| H14 | B-magnitude graph, markers, freeze snapshot | renderer `H14 ...` | none beyond test | PASS |
+| H15 | Control loop with predicted vs achieved | renderer `H15 ...`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, model/illustrative statements | renderer `H16 ...` | none beyond test | PASS |
+| H17 | Radiative edge actuator (lag, clamp, refusal, golden, loop policy, readout) | backend `test_H4_the_radiated_fraction_*`, `test_H4_the_seeding_target_*`, `test_H4_the_build_refuses_*`, `test_H5_seeding_golden_*`; renderer `loopPolicy.test.ts`, `scenarioRegime.test.ts`, `ControlLoop.test.tsx` | in Run 4 my model probe gave f 0.5988 at 1.5 s, 200 ms rise, 0.8 refused; the seeding code is unchanged in outcome since (artifact rebuilt identically) | PASS |
+
+### Real output
+```
+$ git status --short
+(no output)
+$ git rev-parse --short HEAD
+1e19c75
+
+$ cd main; <scratchpad>/venv/Scripts/python -m pytest -q tests/test_heatfield.py
+..................................                                       [100%]
+34 passed in 63.74s (0:01:03)
+PYTEST=0
+
+$ cd main; <scratchpad>/venv/Scripts/python -m labyrinth_main.build_artifacts --only heatfield --out <scratchpad>/r5
+wrote heatfield.json 9d4ac25fb1a6
+BUILD=0
+sha256 rebuilt             9D4AC25FB1A6F49785906D77C0F2C111A4125F797D15CC44529AFE328AC65359
+sha256 artifacts/heatfield.json  9D4AC25FB1A6F49785906D77C0F2C111A4125F797D15CC44529AFE328AC65359
+manifest.json heatfield sha256   9d4ac25fb1a6f49785906d77c0f2c111a4125f797d15cc44529afe328ac65359
+
+$ cd renderer; npx tsc --noEmit -p .
+TSC=0
+
+$ cd renderer; npx vitest run src/features/heatfield src/features/geometry
+ Test Files  25 passed (25)
+      Tests  143 passed (143)
+   Duration  539.11s (tests 98%, import 1%)
+VITEST=0
+```
+
+### Findings
+- All four native checks exit 0 and the rebuilt artifact is byte-identical to artifacts/heatfield.json and the manifest entry. The hash differs from Run 4 (dbcb50bc...) as expected, because the tauRad/limitations wording changed and the artifact was rebuilt.
+- I did not re-read the tests or mutate this run. Per-outcome test mapping rests on the passing named tests and my Run 4 inspection. The edits since Run 4 are text, a comment and one assertion, and the full suites still pass.
+- Vitest prints "Not implemented: HTMLCanvasElement getContext" noise from jsdom. It is harmless and exit is 0. The renderer suite took 539 s on this machine.
+- The H17 claim about the W7-X view at 1.1x rests on the renderer tests, not a visual check.
+
+Verdict: PASS
