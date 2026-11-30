@@ -7,6 +7,12 @@
 
 ## Current state
 
+### 2026-11-30: Validation, Budget and Heat & field removed from the nav (D-050, the owner's decision)
+- The owner judged them not important. The nav has four views: W7-X Model, Advance plasma, Forecast replay, Spatial
+  parallelism. Their old hashes open W7-X Model. The components and their tests stay, so tasks 01 (G10), 02 (transport
+  view), 04 and 10 (H7–H16) stay green on the components but are not reachable in the app (as D-048 recorded before
+  D-049). Task 09 A1 amended. Renderer 1800/1800, tsc clean.
+
 ### 2026-11-30: Advance plasma, Budget and Heat & field re-mounted (D-049, the owner's decision)
 - The owner chose to re-mount the three views that 6c4b092 left mounted nowhere. The nav now has seven views:
   W7-X Model, Validation, Advance plasma (LiveView, `#/advance`, "GX run · gated"), Forecast replay, Spatial

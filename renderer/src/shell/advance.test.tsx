@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 test('the billing-alert cases cover every route in the nav', () => {
-  expect(ROUTES.map((r) => r.id)).toEqual(['locate', 'validation', 'advance', 'forecast', 'spatial', 'budget', 'heat']);
+  expect(ROUTES.map((r) => r.id)).toEqual(['locate', 'advance', 'forecast', 'spatial']);
 });
 
 test.each(ROUTES.map((r) => r.id))('existing billing alert offers Terminate on %s', async route => {

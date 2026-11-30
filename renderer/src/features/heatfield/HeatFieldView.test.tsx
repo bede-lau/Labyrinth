@@ -122,20 +122,13 @@ afterEach(() => {
 
 // ---------------------------------------------------------------------------------------------- H7
 
-test('H7 the route #/heat renders the view (re-mounted, D-049), which loads artifacts/heatfield.json through the artifact gate', async () => {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-    String(input) === '/artifacts/heatfield.json' ? new Response(RAW, { status: 200 }) : new Response('', { status: 404 }),
-  );
-  vi.stubGlobal('fetch', fetchMock);
+test('the #/heat route is retired (D-050): it opens the W7-X model, which runs the same heat model', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
   history.replaceState(null, '', '#/heat');
   render(<App pollMs={60_000} />);
-  expect(screen.getByRole('main')).toHaveAccessibleName('Heat & field');
-  expect(screen.getByText('Loading artifacts/heatfield.json…')).toBeInTheDocument();
-  expect(await screen.findByRole('heading', { name: 'W7-X last closed flux surface: model temperature and |B|' })).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith('/artifacts/heatfield.json');
-  const link = within(screen.getByRole('navigation', { name: 'Views' })).getByRole('link', { name: /Heat & field/ });
-  expect(link).toHaveAttribute('aria-current', 'page');
-  expect(link).toHaveTextContent('illustrative model');
+  await waitFor(() => expect(location.hash).toBe('#/locate'));
+  expect(screen.getByRole('main')).toHaveAccessibleName('W7-X Model');
+  expect(screen.queryByRole('link', {name: /Heat & field/})).toBeNull();
   history.replaceState(null, '', '/');
 });
 

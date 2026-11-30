@@ -980,3 +980,23 @@ or retire each view: the owner's call. It is recorded in status.md.
 - Live GX spend is still gated: LiveView launches only after its cost confirmation and the budget guard.
 - The verifiers re-check tasks 04, 06, 09 and 10 at the commit that re-mounts them.
 
+## D-050 · Remove Validation, Budget and Heat & field from the nav (maintainer, on the owner's decision, 2026-11-30)
+**Context.** After D-049 the owner looked at the seven views and asked to remove Budget, Heat & field and Validation
+("not important"). Heat & field duplicates the heat model that W7-X Model already runs, with four schematic divertors
+against W7-X Model's five.
+
+**Decision.**
+- `routes.ts` and `App.tsx` keep four views: W7-X Model, Advance plasma, Forecast replay, Spatial parallelism. The
+  hashes #/validation, #/budget and #/heat open W7-X Model, like #/transport.
+- The components and their tests are kept. Task 01's G10 panel and task 02's transport view (both on the Validation
+  route), task 04's BudgetView and task 10's HeatFieldView outcomes are tested on the components but cannot be reached
+  in the app. Task 09 A1 is amended.
+
+**Honesty.**
+- The transport PRD fixtures (task 02 T10, claimed vs computed) are no longer displayed anywhere.
+- Nothing left on screen shows a PRD number without its comparison, so the rule "mismatches are displayed" is not
+  broken. It is narrowed: the evidence is in the artifacts and tests, not in the app.
+- The live GX spend gate is unchanged: Advance plasma still launches only after its cost confirmation.
+
+**Consequences.** The owner can restore any of the three by re-adding its route (D-049 lists them).
+
