@@ -14,6 +14,8 @@ Frontend:
 - B6. Ledger bar to the $40 ceiling: posted, planned, remaining.
 - B7. Scenario cards with headline, derivation and interpretation; prd-reported vs derived distinguished.
 
+> **D-050:** BudgetView is not reachable in the app since D-050 (the owner's decision of 2026-11-30); its outcomes are tested on the component.
+
 ## Tests
 | # | Test |
 |---|---|

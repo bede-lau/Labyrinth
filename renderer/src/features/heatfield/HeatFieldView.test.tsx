@@ -122,7 +122,18 @@ afterEach(() => {
 
 // ---------------------------------------------------------------------------------------------- H7
 
-test('the #/heat route is retired (D-050): it opens the W7-X model, which runs the same heat model', async () => {
+test('H7 the view loads artifacts/heatfield.json through the artifact gate and renders (its #/heat route is retired, D-050)', async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/artifacts/heatfield.json' ? new Response(RAW, { status: 200 }) : new Response('', { status: 404 }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  render(<HeatFieldView />);
+  expect(screen.getByText('Loading artifacts/heatfield.json…')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'W7-X last closed flux surface: model temperature and |B|' })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith('/artifacts/heatfield.json');
+});
+
+test('the retired #/heat route opens W7-X Model and the nav has no Heat & field link (D-050)', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
   history.replaceState(null, '', '#/heat');
   render(<App pollMs={60_000} />);

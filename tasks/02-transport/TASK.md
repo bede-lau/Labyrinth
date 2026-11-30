@@ -22,6 +22,8 @@ Frontend:
 - T12. When the live API reports GX samples, they overlay in archive units with a LIVE label; otherwise no GX series is drawn.
 - T13. Live comparison (D-024): only when a valid, fresh live-status snapshot has mode `live` and carries `comparison`, a "Live comparison" section shows per window (200–300, 300–400) the live coverage, mean ± stderr (approximate marked as a lower bound, "—" for null), N_eff vs the gate 20, stationarity ("Undecidable" for null), the live trace's own claim gate, and for stella and GENE the archive mean, the signed Δ and the verdict (Agree / Disagree / Inconclusive / No claim); "Saturated agreement: claim allowed" only when the backend flag is true **and** an `agree` verdict is present (a flag without one is shown as an inconsistency); empty `windows` shows "could not be computed" with the reason; nothing in any other state.
 
+> **D-050:** The transport view (Check transport, on the Validation route since ceb0689) is not reachable in the app since D-050 (the owner's decision of 2026-11-30); its outcomes are tested on the components. T13's live comparison is also shown in the Advance plasma view (task 06).
+
 ## Tests
 | # | Test |
 |---|---|

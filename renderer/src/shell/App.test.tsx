@@ -185,6 +185,7 @@ test('visited tabs retain their mounted view until the shell is reloaded', async
   expect(screen.getByText('view:spatial')).not.toBe(markers.get('spatial'));
   expect(screen.queryByText('view:locate')).toBeNull();
   expect(screen.queryByText('view:forecast')).toBeNull();
+  expect(screen.queryByText('view:advance')).toBeNull();
 });
 
 test('A1 a route change is announced and moves focus to the view, unless the keyboard is in the nav (FE-12)', async () => {
@@ -239,6 +240,9 @@ test('DS-5 the active nav tab is centred inside the nav scroller (the page is ne
   // The edge cue is state set from the scroll effect: it lands one render after the view (waited for, not raced).
   await go('advance'); // 122 − (215 − 122) / 2
   expect(scroller.scrollLeft).toBe(76);
+  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
+  await go('forecast'); // 244 − (215 − 122) / 2 = 197.5, rounded
+  expect(scroller.scrollLeft).toBe(198);
   await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
   await go('spatial'); // 366 − (215 − 122) / 2, clamped to 488 − 215
   expect(scroller.scrollLeft).toBe(273);

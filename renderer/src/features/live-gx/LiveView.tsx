@@ -47,6 +47,7 @@ import {
   type TerminateAnswer,
 } from '../../lib/liveStatus';
 import { comparisonSummary, liveComparison } from '../transport/model';
+import { LiveComparisonPanel } from '../transport/LiveComparison';
 import { PlotlyChart } from '../transport/PlotlyChart';
 import type { TransportArtifact } from '../transport/types';
 import { TIME_UNIT, FLUX_UNIT, playFigure } from './chart';
@@ -620,17 +621,22 @@ function LiveChart({ workers, comparison }: { workers: LiveWorker[]; comparison:
   );
   const fig = useMemo(() => playFigure(series, null, theme), [series, theme]);
   return (
+    <>
     <Panel eyebrow="Advance plasma" title="New GX flux samples (live, archive units)" status={<StatusPill status="live">LIVE</StatusPill>} headingLevel={3}>
       <PlotlyChart data={fig.data} layout={fig.layout} ariaLabel="Live chart: new GX ion heat flux samples for both tubes versus time, archive units" summary={fig.summary} />
       <p className="lg-note">
-        Q in <Unit unit={FLUX_UNIT} />, t in <Unit unit={TIME_UNIT} />; compare with the archives on the Check transport view.
+        Q in <Unit unit={FLUX_UNIT} />, t in <Unit unit={TIME_UNIT} />.
       </p>
       {comparison && (
         <p className="lg-note" data-testid="comparison-summary">
-          {comparisonSummary(comparison)} — see <a href="#/transport">Check transport</a>.
+          {comparisonSummary(comparison)} — the window-by-window comparison is below.
         </p>
       )}
     </Panel>
+    {/* D-050: the Validation route that held Check transport is gone, so the live comparison (T13, D-024) is shown here,
+        with the archive table's honesty rules (including the inconsistency warning). */}
+    {comparison && <LiveComparisonPanel comparison={comparison} />}
+    </>
   );
 }
 

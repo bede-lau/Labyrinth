@@ -993,10 +993,18 @@ against W7-X Model's five.
   in the app. Task 09 A1 is amended.
 
 **Honesty.**
-- The transport PRD fixtures (task 02 T10, claimed vs computed) are no longer displayed anywhere.
-- Nothing left on screen shows a PRD number without its comparison, so the rule "mismatches are displayed" is not
-  broken. It is narrowed: the evidence is in the artifacts and tests, not in the app.
+- The transport PRD fixtures (task 02 T10, claimed vs computed) are no longer displayed anywhere; they stay in the
+  artifact and its tests.
+- No PRD number is left on screen without a label: Forecast shows its PRD fixtures claimed vs computed, and Spatial's
+  timings stay labelled as reported (D-048).
+- **The live comparison (task 02 T13, D-024) moves to Advance plasma.** Validation held the only full display of it.
+  Advance plasma linked to the retired #/transport, and its one-line summary dropped the "flag without an agree"
+  inconsistency. The review caught this. The full LiveComparisonPanel now renders under the live chart whenever a
+  live snapshot carries `comparison`, inconsistency warning included, and the dead link is gone.
 - The live GX spend gate is unchanged: Advance plasma still launches only after its cost confirmation.
 
-**Consequences.** The owner can restore any of the three by re-adding its route (D-049 lists them).
+**Consequences.**
+- The owner can restore any of the three by re-adding its route (D-049 lists them).
+- Tasks 01, 02, 04 and 10 carry a one-line D-050 note in TASK.md.
+- Tasks 02, 06, 09 and 10 are re-verified at the commit that completes D-050.
 

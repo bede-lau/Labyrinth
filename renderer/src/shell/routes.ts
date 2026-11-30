@@ -5,7 +5,7 @@ export type RouteId = 'locate' | 'advance' | 'forecast' | 'spatial';
 
 export interface RouteDef {
   id: RouteId;
-  /** Nav label, as named in the PRD (Heat & field: the owner's requirement of 2026-11-21, D-027). */
+  /** Nav label, as named in the PRD (W7-X Model: the owner's redesign, 6c4b092). */
   label: string;
   /**
    * How the view's data arrives. Replay of saved evidence is the default and is not repeated in the nav; any other

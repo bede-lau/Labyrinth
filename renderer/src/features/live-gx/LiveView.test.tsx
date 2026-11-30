@@ -512,25 +512,28 @@ const COMPARISON: LiveComparison = {
   ],
 };
 
-test('L9 T13 the live chart carries a one-line archive comparison summary linking to Check transport, only when live with the field', async () => {
+test('L9 T13 the live chart carries a one-line archive comparison summary and the full live comparison below it, only when live with the field (D-050)', async () => {
   // Live with the comparison: the claim verdict in one line, by Check transport's rule.
   server.status = liveNow({ comparison: COMPARISON });
   const a = render(<LiveView pollMs={60_000} autoPlay={false} />);
   const line = await screen.findByTestId('comparison-summary');
-  expect(line.textContent).toBe('Archive comparison: saturated-agreement claim not allowed — see Check transport.');
-  expect(within(line).getByRole('link', { name: 'Check transport' })).toHaveAttribute('href', '#/transport');
+  expect(line.textContent).toBe('Archive comparison: saturated-agreement claim not allowed — the window-by-window comparison is below.');
+  expect(within(line).queryByRole('link')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Live comparison: new GX bean samples vs the stella and GENE archives' })).toBeInTheDocument();
   a.unmount();
 
   // A flag without an "agree" verdict is not a claim here either.
   server.status = liveNow({ comparison: { ...COMPARISON, saturatedClaimAllowed: true } });
   const b = render(<LiveView pollMs={60_000} autoPlay={false} />);
-  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: saturated-agreement claim not allowed — see Check transport.');
+  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: saturated-agreement claim not allowed — the window-by-window comparison is below.');
+  // The contradiction between the flag and the verdicts is displayed, not dropped.
+  expect(screen.getByTestId('comparison-inconsistency')).toBeInTheDocument();
   b.unmount();
 
   // Not computed: said so.
   server.status = liveNow({ comparison: { ...COMPARISON, windows: [], reason: "Live comparison could not be computed: KeyError: 'GENE'" } });
   const c = render(<LiveView pollMs={60_000} autoPlay={false} />);
-  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: could not be computed — see Check transport.');
+  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: could not be computed — the window-by-window comparison is below.');
   c.unmount();
 
   // Live without the field: the chart, no line.
@@ -538,6 +541,7 @@ test('L9 T13 the live chart carries a one-line archive comparison summary linkin
   const d = render(<LiveView pollMs={60_000} autoPlay={false} />);
   expect(await screen.findByText('New GX flux samples (live, archive units)')).toBeInTheDocument();
   expect(screen.queryByTestId('comparison-summary')).toBeNull();
+  expect(screen.queryByRole('heading', { name: /^Live comparison:/ })).toBeNull();
   d.unmount();
 
   // A fallback snapshot that still carries the comparison: no line (and no live chart).

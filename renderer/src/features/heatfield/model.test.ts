@@ -17,7 +17,8 @@ const ALL_ON = [1, 1, 1, 1];
 /** Relative error, with a tiny absolute floor only for exact zeros. */
 const relErr = (got: number, want: number) => Math.abs(got - want) / Math.max(Math.abs(want), 1e-300);
 
-test('H8 the port reproduces every golden checkpoint of the Python reference to relativeTolerance', () => {
+// Runs the full model to every golden checkpoint (~5–8 s alone): the 5 s default timed out under load (Run 6/7 findings).
+test('H8 the port reproduces every golden checkpoint of the Python reference to relativeTolerance', { timeout: 60_000 }, () => {
   const tol = ART.model.golden.relativeTolerance;
   expect(tol).toBe(2e-6);
   expect(ART.model.golden.scenarios.map((s) => s.id)).toEqual(['coils-off', 'coils-D1-D3', 'switch-at-1s', 'seeding-at-1s']);

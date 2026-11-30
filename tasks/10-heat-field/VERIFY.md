@@ -610,3 +610,69 @@ npx vitest run src/features/heatfield/HeatFieldView.test.tsx -t "H7 the route"
 - Vitest prints harmless jsdom "HTMLCanvasElement getContext" noise.
 
 Verdict: PASS
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit b6115d2
+
+Tree state: `git status --short` printed only ` M tasks/09-app-shell/VERIFY.md`, which is not owned by task 10 (no heatfield-owned path was dirty). Native checks from Git Bash stand in for verify.sh (WSL not available); verify.sh, check_docs.py and lint were not run. No code changed, nothing committed. `git diff 3d477f0 b6115d2 --stat` touches heatfield-owned files only in `renderer/src/features/heatfield/HeatFieldView.test.tsx` (the H7 route test, D-050); routes.ts, App.tsx and the shell tests changed for the nav removal. Backend heatfield code, artifact and contract are unchanged since Run 6 (carried forward: 34 passed, sha256 9d4ac25f... rebuilt equal to artifact and manifest in Run 6; not re-run).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_heatfield.py `test_H1_*` | carried forward from Run 6 (backend unchanged) | PASS |
+| H2 | Eight LCFS field lines | test_heatfield.py `test_H2_*` | carried forward | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_heatfield.py `test_H3_*` | carried forward | PASS |
+| H4 | Reference model implements MODEL.md v9 | test_heatfield.py `test_H4_*` | carried forward | PASS |
+| H5 | Four golden scenarios, regime requirements | test_heatfield.py `test_H5_*` | renderer H8 test reproduces the goldens (passed on re-runs) | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_heatfield.py `test_H6_*` | carried forward (sha256 equal in Run 6) | PASS |
+| H7 | Artifact gate and validator, error names the file | HeatFieldView.test.tsx `H7 a broken or missing artifact ...` (renders HeatFieldView directly, passes) | the route clause is superseded: see Findings | PASS (view-level wording met; route and nav wording superseded by D-050, see Findings) |
+| H8 | TS model reads artifact, reproduces goldens | model.test.ts `H8 ...` | passed 15 of 15 on two later runs, 12 s | PASS (see Findings: 5 s timeout flake under load) |
+| H9 | 3D scene, colour bars, WebGL fallback | renderer `H9 ...` in the 17-file run, 176 of 177 passed | none beyond test | PASS |
+| H10 | Hover and keyboard read-outs | renderer `H10 ...` | none beyond test | PASS |
+| H11 | Cross-section slider, 5 deg steps, jump buttons | renderer `H11 ...` | none beyond test | PASS |
+| H12 | Diverter panel, status text and icon, aria-pressed, all off | renderer `H12 ...` | none beyond test | PASS |
+| H13 | Playback, reduced motion, snapshot | renderer `H13 ...` | none beyond test | PASS |
+| H14 | B-magnitude graph, markers, freeze snapshot | renderer `H14 ...` | none beyond test | PASS |
+| H15 | Control loop, predicted vs achieved | renderer `H15 ...`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, model statements | renderer `H16 ...` | none beyond test | PASS |
+| H17 | Radiative edge actuator | backend seeding tests (carried forward); renderer `loopPolicy.test.ts`, `scenarioRegime.test.ts`, `ControlLoop.test.tsx` (passed in the run) | none beyond test | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD
+b6115d2
+
+$ cd renderer; npx vitest run src/features/heatfield src/shell      (machine heavily loaded: other node processes at 600+ CPU seconds)
+ FAIL  src/features/heatfield/model.test.ts > H8 the port reproduces every golden checkpoint ...
+TestTimeoutError: Test timed out in 5000ms.
+ Test Files  1 failed | 16 passed (17)
+      Tests  1 failed | 176 passed (177)
+   Duration  617.16s
+VITEST=1
+
+$ npx vitest run src/features/heatfield/model.test.ts      (first re-run)
+ Test Files  1 failed (1)
+      Tests  1 failed | 14 passed (15)
+$ npx vitest run src/features/heatfield/model.test.ts      (second re-run)
+      Tests  15 passed (15)   Duration 12.20s
+$ npx vitest run src/features/heatfield/model.test.ts --testTimeout=60000
+      Tests  15 passed (15)   Duration 12.13s
+
+$ npx vitest run src/features/heatfield/HeatFieldView.test.tsx -t "retired|H7"
+ Test Files  1 passed (1)
+      Tests  3 passed | 23 skipped (26)
+
+$ npx tsc --noEmit -p .
+TSC=0
+
+$ python -I scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+```
+
+### Findings
+- H7 as written. The outcome sentence ("The view loads artifacts/heatfield.json through the artifact gate with a validator ...; a broken artifact shows an error naming the file") is still met and tested at component level, because the test renders HeatFieldView directly. The surrounding header "Frontend (route `#/heat`, nav label "Heat & field")" is no longer true: `#/heat` now redirects to `#/locate` (W7-X Model) and the nav has no Heat & field link. The route test was rewritten to assert exactly that (HeatFieldView.test.tsx:125), so it no longer checks that the view is reachable. HeatFieldView is unreachable in the app. Amendment needed in TASK.md: change the header to "Frontend (view `HeatFieldView`, not routed: `#/heat` opens W7-X Model and the nav label was removed, D-050)" and add to H7 that the route test asserts the retirement. H8 to H17 are tested at component level and are unaffected, but they describe a view users cannot open (the heat model itself runs inside W7-X Model per the test title).
+- H8 flake (carried from Run 6): model.test.ts:20 has no explicit timeout. It failed at about 5.2 s in the loaded combined run and in one isolated re-run while the machine was busy, and passed 15 of 15 in two later runs (12 s file time). The value is not wrong, the test is load-sensitive.
+- Native checks, not verify.sh; H9 to H16 rest on passing named tests with no visual check.
+- Stale-tree caveat: while this run was in progress, uncommitted edits appeared in HeatFieldView.test.tsx, routes.ts and TASK.md (the maintainer working concurrently). The vitest runs may have read some of them, so the run is only valid for b6115d2 if those edits are discarded or re-verified after they are committed.
+
+Verdict: PASS

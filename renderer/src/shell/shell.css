@@ -71,7 +71,7 @@
 .shell-nav__link:focus-visible { outline-offset: -2px; }
 .shell-nav__label { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); font-weight: var(--lab-font-weight-medium); }
 .shell-nav__link[aria-current='page'] .shell-nav__label { font-weight: var(--lab-font-weight-semibold); }
-/* The label, with the source under it for a view that is not a replay (Heat & field: "illustrative model", D-027). */
+/* The label, with the source under it for a view that is not a replay (W7-X Model: "illustrative model", D-027). */
 .shell-nav__text { display: flex; flex-direction: column; min-width: 0; }
 .shell-nav__source { font-size: var(--lab-font-size-2xs); line-height: var(--lab-line-height-2xs); color: var(--lab-color-text-subtle); }
 .shell-nav__link[aria-current='page'] .shell-nav__source { color: var(--lab-color-accent-text); }
