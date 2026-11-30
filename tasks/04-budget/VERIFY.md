@@ -779,3 +779,40 @@ tasks/06-live-gx/TASK.md changed only; no task 04 owner path changed.
 The earlier layout finding is covered by the offline Chromium viewport probes above.
 
 Verdict: PASS
+
+## Run 5 — whole task
+Verifier run: 2026-11-30, commit 3d477f0
+
+Native checks (Git Bash, no WSL) stand in for `verify.sh`; verify.sh was not run. Python deps are installed natively only partly (pytest present, jsonschema absent), so the budget tests ran but the full backend suite did not.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| B1 | Live-demo ledger arithmetic | `test_B1_*` (13 passed) | `artifacts/budget.json` contains 1.53, 13.73, 21.83, 18.17 | PASS |
+| B2 | Published stella CPU-hours | `test_B2_published_stella_cpu_hours` | 161 x 288 = 46368, present in artifact | PASS |
+| B3 | Full-grid estimates in printed ranges | `test_B3_*` | no owned file changed since a9b12b2, artifact unchanged | PASS |
+| B4 | GX benchmark is PRD-reported context | `test_B4_gx_benchmark_is_prd_reported_context_only` | same test file, passing | PASS |
+| B5 | Pricing constants exported for guard | `test_B5_pricing_constants_exported_for_budget_guard` | same test file, passing | PASS |
+| B6 | Ledger bar posted, planned, remaining | `BudgetView.test.tsx` | view reachable: `routes.ts:28` entry `budget`, `App.tsx:26` maps BudgetView, nav test `App.test.tsx:129` expects `#/budget` link | PASS |
+| B7 | Scenario cards, PRD vs derived | `BudgetView.test.tsx` | `App.test.tsx:523` asserts route names `artifacts/budget.json` and `/api/live/status` | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/budget src/shell
+Test Files  7 passed (7)
+Tests  112 passed (112)
+$ npx tsc --noEmit -p .
+(no output, exit 0)
+$ python -m pytest -q main/tests/test_budget.py
+13 passed in 0.22s
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+$ git diff --stat a9b12b2 3d477f0 -- main/labyrinth_main/features/budget renderer/src/features/budget artifacts/budget.json
+(empty: no change to budget owned files or artifact)
+```
+
+### Findings
+1. The shell test mocks BudgetView (`App.test.tsx:32`), so reachability is proven for nav link, route table and route-to-file mapping, not a real render inside the shell. BudgetView itself is covered by its own test file.
+2. Not run: verify.sh, the full backend suite, browser screenshots, live API.
+
+Verdict: PASS

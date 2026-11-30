@@ -1334,3 +1334,49 @@ tasks/06-live-gx/TASK.md changed only; final docs gate passed and no owner sourc
 Real Modal deployment, GPU execution, cancellation latency and billing remain unverified. This run used local fakes, saved data and isolated state only.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit 3d477f0
+
+Native checks (Git Bash on Windows) stand in for `verify.sh`; WSL is not available. Native Python lacks `jsonschema`, so `main/tests/test_live_gx.py` cannot be collected here. Backend outcomes rest on the unchanged source and on the earlier run (see Findings).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Guard enforces prices, ceiling and reconciliation | `test_L1_*` | Not re-run natively (jsonschema missing). `git diff 9e017b6 3d477f0` shows no change under features/live_gx, transport or live-status schema. | PASS (carried from run 5, source unchanged) |
+| L2 | Workers overlap on assigned GPUs and archive units | `test_L2_*` | Same diff probe, no source change. | PASS (carried from run 5, source unchanged) |
+| L3 | Worker failures create labelled fallback and stop peers | `test_L3_*` | Same diff probe. | PASS (carried from run 5, source unchanged) |
+| L4 | Missing Modal access is unavailable without network calls | `test_L4_*` | Same diff probe. | PASS (carried from run 5, source unchanged) |
+| L5 | Restart resumes at checkpoint time | `test_L5_*` | Same diff probe. | PASS (carried from run 5, source unchanged) |
+| L6 | Workers terminate after retrieval and exceptions | `test_L6_*` | Same diff probe. | PASS (carried from run 5, source unchanged) |
+| L7 | Status snapshots validate | `test_L7_every_status_snapshot_validates` | Same diff probe; contracts diff touches only heatfield.schema.json. | PASS (carried from run 5, source unchanged) |
+| L8 | Modal declaration isolated, invalid qualification blocks launch | `test_L8_*` | grep: no `import modal` outside lazy function bodies in modal_backend.py, no import of modal_app by server code. | PASS (carried from run 5, source unchanged) |
+| L11 | Live comparison remains conservative | `test_L11_*` | Same diff probe; transport feature unchanged. | PASS (carried from run 5, source unchanged) |
+| L9 | Live panel communicates unavailable/fallback/live | `LiveView.test.tsx`, `Playback.test.tsx` | Ran live-gx and shell suites natively. Playback diff reviewed: interval only runs when `playing && active`, new test asserts clock advances when shown and holds when hidden. Shell mounts `<LiveView shellAnnouncesDanger />` as advance. | PASS |
+| L10 | Launch needs eligible status and exact-cost confirmation | `LiveView.test.tsx` | Only POST to /api/live/launch is `sendLaunch(confirmCostUsd)` in liveStatus.ts:343, called from LiveView after the dialog (LiveView.tsx:249); nothing launches on mount or navigation. Suite passed. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/live-gx src/shell
+ Test Files  8 passed (8)
+      Tests  155 passed (155)
+$ cd renderer && npx tsc --noEmit -p .
+(no output, exit 0)
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+$ python -m pytest -q main/tests/test_live_gx.py
+E   ModuleNotFoundError: No module named 'jsonschema'
+1 error in 2.16s   (environment gap, not a code failure)
+$ git diff --stat 9e017b6 HEAD -- main/labyrinth_main/features/live_gx renderer/src/features/live-gx main/tests/test_live_gx.py
+ renderer/src/features/live-gx/Playback.test.tsx | 35 +++
+ renderer/src/features/live-gx/Playback.tsx      |  7 +-
+$ python scripts/check_docs.py   (before this run was written)
+DOCS ERROR: tasks/06-live-gx/TASK.md ... changed after the verified commit a9b12b2: Playback.test.tsx, Playback.tsx
+```
+
+### Findings
+- The only owned-file change since the last verified commit is Playback.tsx/Playback.test.tsx (D-049 hold-while-hidden). It is small, tested and correct. The docs gate error above is the expected staleness this run resolves.
+- Backend outcomes L1-L8 and L11 were not re-executed: native Python has no `jsonschema`. The backend live_gx source, the transport source and live-status schema are byte-identical to the commit of run 5 (231 tests passed there). This is a carry-forward, not a fresh run.
+- Real Modal, GPU execution and billing remain unverified (fakes only).
+
+Verdict: PASS

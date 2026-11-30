@@ -539,3 +539,74 @@ VITEST=0
 - The H17 claim about the W7-X view at 1.1x rests on the renderer tests, not a visual check.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit 3d477f0
+
+Clean tree: `git status --short` printed nothing at commit 3d477f0 (branch control-loop-hysteresis) before the run began. Native checks from Git Bash stand in for verify.sh (WSL not available); verify.sh, check_boundaries.py, check_docs.py and lint were not run. No code changed, nothing committed. Python deps were not installed natively, so I made a venv in the scratchpad and installed main/requirements.txt.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_heatfield.py `test_H1_*` | rebuilt artifact byte-identical to the committed one | PASS |
+| H2 | Eight LCFS field lines, on LCFS, B-magnitude equals reader | test_heatfield.py `test_H2_*` | as H1 | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_heatfield.py `test_H3_*` | as H1 | PASS |
+| H4 | Reference model implements MODEL.md v9 and its named properties | test_heatfield.py `test_H4_*` | rebuilt artifact byte-identical (golden values are model output) | PASS |
+| H5 | Four golden scenarios incl. seeding-at-1s; regime requirements | test_heatfield.py `test_H5_*` | renderer reproduces the goldens (H8 test passes alone) | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_heatfield.py `test_H6_*` | sha256 rebuilt = artifact = manifest (9d4ac25f...) | PASS |
+| H7 | Artifact gate and validator, error names the file; route #/heat renders again (D-049) | HeatFieldView.test.tsx `H7 the route #/heat renders the view ...` and `H7 a broken or missing artifact ...` | mutation in a throwaway copy: commented out the heat entry in routes.ts, the route test failed at the main accessible name assertion | PASS |
+| H8 | TS model reads artifact, reproduces goldens | model.test.ts `H8 ...` | rebuilt artifact equals the one the tests read | PASS (see Findings: 5 s timeout under load) |
+| H9 | 3D scene, colour bars, WebGL fallback | renderer scene tests `H9 ...` | none beyond test (no visual check) | PASS |
+| H10 | Hover and keyboard read-outs | renderer `H10 ...` | none beyond test | PASS |
+| H11 | Cross-section slider, 5 deg steps, jump buttons | renderer `H11 ...` | none beyond test | PASS |
+| H12 | Diverter panel, status text+icon, aria-pressed, all off | renderer `H12 ...` | none beyond test | PASS |
+| H13 | Playback, reduced motion, snapshot | renderer `H13 ...` | none beyond test | PASS |
+| H14 | B-magnitude graph, markers, freeze snapshot | renderer `H14 ...` | none beyond test | PASS |
+| H15 | Control loop with predicted vs achieved | renderer `H15 ...`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, model/illustrative statements | renderer `H16 ...` | none beyond test | PASS |
+| H17 | Radiative edge actuator (lag, clamp, refusal, golden, loop policy, readout) | backend seeding tests in test_heatfield.py; renderer `loopPolicy.test.ts`, `scenarioRegime.test.ts`, `ControlLoop.test.tsx` | artifact rebuilt identically to Run 5, whose model probe covered the seeding numbers | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD
+3d477f0
+
+$ cd main; <scratchpad>/venv6/Scripts/python -m pytest -q tests/test_heatfield.py
+..................................                                       [100%]
+34 passed in 49.65s
+PYTEST=0
+
+$ cd main; <scratchpad>/venv6/Scripts/python -m labyrinth_main.build_artifacts --only heatfield --out <scratchpad>/r6
+wrote heatfield.json 9d4ac25fb1a6
+BUILD=0
+sha256 rebuilt             9d4ac25fb1a6f49785906d77c0f2c111a4125f797d15cc44529afe328ac65359
+sha256 artifacts/heatfield.json  9d4ac25fb1a6f49785906d77c0f2c111a4125f797d15cc44529afe328ac65359
+manifest.json heatfield sha256   9d4ac25fb1a6f49785906d77c0f2c111a4125f797d15cc44529afe328ac65359
+
+$ cd renderer; npx tsc --noEmit -p .
+TSC=0
+
+$ cd renderer; npx vitest run src/features/heatfield src/features/geometry src/shell      (run concurrently with pytest, tsc and a probe)
+ FAIL  src/features/heatfield/model.test.ts > H8 the port reproduces every golden checkpoint ...
+TestTimeoutError: Test timed out in 5000ms.
+ Test Files  1 failed | 30 passed (31)
+      Tests  1 failed | 233 passed (234)
+VITEST=1
+
+$ cd renderer; npx vitest run src/features/heatfield/model.test.ts      (alone)
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+
+$ mutation probe (copy, routes.ts heat entry commented out):
+npx vitest run src/features/heatfield/HeatFieldView.test.tsx -t "H7 the route"
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 skipped (25)
+```
+
+### Findings
+- Since Run 5 (1e19c75) the only heatfield-owned change is the H7 route test in HeatFieldView.test.tsx, which now asserts the re-mounted route (main name "Heat & field", loading text, heading, fetch of /artifacts/heatfield.json, nav link aria-current and "illustrative model"). routes.ts and App.tsx changes are the D-049 re-mount. The artifact and manifest are unchanged (same sha256 as Run 5).
+- The combined vitest run showed one failure: the H8 golden test hit vitest's default 5000 ms timeout (5071 ms) while pytest, tsc and a probe ran at the same time. Alone it passes (15 of 15, 7.9 s total). This is a load-sensitive timeout, not a wrong value, but the test has no explicit timeout and may flake on a busy machine (renderer/src/features/heatfield/model.test.ts:20).
+- Backend tests ran natively from a scratchpad venv, not via verify.sh. H9 to H16 rest on the passing named tests with no visual check.
+- Vitest prints harmless jsdom "HTMLCanvasElement getContext" noise.
+
+Verdict: PASS

@@ -15,7 +15,9 @@
 - Shell tests updated (seven views, sources, files, nav scroll, shellAnnouncesDanger); H7 asserts #/heat again.
   LiveView's replay clock holds while its tab is hidden. Opened #/advance, #/budget and #/heat in the Vite dev server:
   each view rendered (the live API was not running, so its panels showed "not reachable").
-- Reviewer: APPROVED (minors fixed). Pending: verifier re-checks of tasks 04, 06, 09 and 10 at the re-mount commit.
+- Reviewer: APPROVED (minors fixed). Verifiers at 3d477f0: 04, 06, 09, 10 all Verdict PASS (native checks; 06's backend
+  carried forward, source unchanged; jsonschema is not installed natively). Finding: H8's golden test in
+  `heatfield/model.test.ts` has no explicit timeout and hit vitest's 5 s default once under load (passes alone, ~8 s).
 
 ### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048): all PASS at cd3d7e7
 - Verifiers at 1595603: 08 PASS; 01, 03, 05, 09 FAIL because 6c4b092 / 899359b / ceb0689 (the owner's redesign)

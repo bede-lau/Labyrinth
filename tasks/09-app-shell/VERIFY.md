@@ -1019,3 +1019,27 @@ Method: no WSL; vitest and tsc run natively from `renderer`. verify.sh, a native
 3. Not run: full suite, boundary check, verify.sh, browser.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-11-30, commit 3d477f0
+Tree state: `git status --short` was empty at the start and the end of the run.
+Method: no WSL on this machine; native checks from Git Bash stand in for `verify.sh` (vitest, tsc, check_boundaries.py, a real `npm run build`). TASK.md was read as amended by D-048 and D-049 (seven views).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Seven views, keyboard accessible, hash in URL, non-replay source named under the label | `App.test.tsx:89` (seven views, aria-current), `:120` (keyboard reaches all seven; hrefs `#/locate #/validation #/advance #/forecast #/spatial #/budget #/heat`) | `routes.ts` ROUTES has seven entries in that order, `parseHash` accepts each | PASS |
+| A2 | Live status drives a session alert with Terminate above every view; no backend means replay with nothing marked live | `App.test.tsx:269` (no backend), `:320` (danger cases cover every route), `:345`, `:403`, `:469`, `:528`, `:584` (Advance mounts with shellAnnouncesDanger so danger is announced once); `advance.test.tsx:42` | all in the 157 passing tests; ModeAlert sits above the views | PASS |
+| A3 | Typed loader with loading, error, data; error panel names the file | `ArtifactGate.test.tsx`, `lib` tests, `App.test.tsx:492` and `:518` (per-route file lists incl. advance, budget, heat) | `routes.ts` files lists match those asserted | PASS |
+| A4 | Decision question stated in the design gallery | `Gallery.test.tsx` asserts the heading; `App.test.tsx:573` asserts it is absent from the shell | `Gallery.tsx` renders it | PASS |
+| A5 | Static build contains `dist/artifacts/*.json` | `build.test.ts` A5 | real `npm --prefix renderer run build` succeeded; `ls dist/artifacts` lists budget, forecast, geometry, heatfield, manifest, spatial, transport (.json); `cmp dist/artifacts/budget.json artifacts/budget.json` identical | PASS |
+| A6 | Every route declares replay, model or live; nav prints non-replay source | `App.test.tsx:107` expects locate model, validation replay, advance live, forecast replay, spatial replay, budget replay, heat model | `routes.ts` `sourceLabel`: live "GX run · gated", model "illustrative model", replay not printed | PASS |
+### Real output
+`cd renderer && npx vitest run src/shell src/lib src/design/Gallery.test.tsx`: `Test Files  11 passed (11)`, `Tests  157 passed (157)`.
+`npx tsc --noEmit -p .`: no output, `tsc=0`.
+`python scripts/check_boundaries.py`: `boundary: OK (260 files scanned)`, exit 0.
+`npm run build` tail: `✓ built in 2.89s`; `ls dist/artifacts`: `budget.json forecast.json geometry.json heatfield.json manifest.json spatial.json transport.json`.
+### Findings
+1. The seven-view shell matches the amended A1, A2 and A6. The shell tests mock the three re-mounted views, so they prove routing, source labels and alert wiring, not the views' own rendering (covered by other tasks).
+2. Not run: full verify.sh (no WSL), browser probe, mutation probe.
+
+Verdict: PASS
