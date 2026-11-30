@@ -18,7 +18,7 @@ export function CoreSlice({ art, sim, plane, range }: {
     const paths = layout.cells.map(c => new Path2D(c.d));
     const lut = Array.from({ length: 256 }, (_, i) => rgbToHex(rampColor(plasmaMaterials.temperature, i / 255)));
     const draw = () => {
-      const xs = sim.model.crossSection(sim.state, sim.coils, plane);
+      const xs = sim.crossSection(plane);
       const values = xs.T;
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, 160, 140);

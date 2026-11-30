@@ -91,7 +91,7 @@
     },
     "model": {
       "type": "object",
-      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "limitations"],
+      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "shareFixtures", "limitations"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -120,7 +120,9 @@
             "sigmaCoilPhi", "sigmaCoilTheta", "shareShift", "Pheat", "fRad", "fRadMax", "tauRad", "wettedArea", "connectionLength", "kappa0", "conductionExponent",
             "twoPointIterations", "sheathGamma", "nSep", "ionMass", "incidence", "keV", "amu", "MW",
             "tileThickness", "tileCells", "tileDensity", "kRef", "kScale", "cpRef",
-            "cpHigh", "cpScale", "Tref", "sinkResistance", "Tcool", "tileLimit", "dt", "spinup"
+            "cpHigh", "cpScale", "Tref", "sinkResistance", "Tcool", "tileLimit", "dt", "spinup",
+            "errorFieldB1", "errorFieldB2", "shareKappa1", "shareKappa2", "errorFieldPhase1", "errorFieldPhase2",
+            "unitPhaseOffset", "trimCurrent", "controlCurrent", "tTargetMin"
           ],
           "additionalProperties": false,
           "properties": {
@@ -176,7 +178,17 @@
             "Tcool": { "$ref": "#/$defs/parameter" },
             "tileLimit": { "$ref": "#/$defs/parameter" },
             "dt": { "$ref": "#/$defs/parameter" },
-            "spinup": { "$ref": "#/$defs/parameter" }
+            "spinup": { "$ref": "#/$defs/parameter" },
+            "errorFieldB1": { "$ref": "#/$defs/parameter" },
+            "errorFieldB2": { "$ref": "#/$defs/parameter" },
+            "shareKappa1": { "$ref": "#/$defs/parameter" },
+            "shareKappa2": { "$ref": "#/$defs/parameter" },
+            "errorFieldPhase1": { "$ref": "#/$defs/parameter" },
+            "errorFieldPhase2": { "$ref": "#/$defs/parameter" },
+            "unitPhaseOffset": { "$ref": "#/$defs/parameter" },
+            "trimCurrent": { "$ref": "#/$defs/parameter" },
+            "controlCurrent": { "$ref": "#/$defs/parameter" },
+            "tTargetMin": { "$ref": "#/$defs/parameter" }
           }
         },
         "probes": {
@@ -218,7 +230,8 @@
                       "properties": {
                         "fromStep": { "type": "integer", "minimum": 0 },
                         "coils": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 4, "maxItems": 4 },
-                        "seeding": { "type": "number", "minimum": 0, "maximum": 1, "description": "Radiated-fraction target r from fromStep on (D-047), in [parameters.fRad, parameters.fRadMax]; omitted: parameters.fRad (no seeding)" }
+                        "seeding": { "type": "number", "minimum": 0, "maximum": 1, "description": "Radiated-fraction target r from fromStep on (D-047), in [parameters.fRad, parameters.fRadMax]; omitted: parameters.fRad (no seeding)" },
+                        "errorFieldCorrection": { "enum": ["full", "trim", "none"], "description": "Error-field correction from fromStep on (version 10, D-051): full = trim coils and the n = 2 control-coil pattern (e = 1), trim = n = 1 only, none = uncorrected; omitted: full (not inherited from an earlier entry)" }
                       }
                     }
                   },
@@ -242,6 +255,24 @@
                   }
                 }
               }
+            }
+          }
+        },
+        "shareFixtures": {
+          "description": "Version 10 (D-051): the error-field power sharing compared with Gao et al., Nucl. Fusion 66 (2026) 076015. claimed = the published relative standard deviation (Rstd) of the five units' power; computed = the model's Rstd from its five unit weights; matches = equal at the claim's printed precision (2 significant figures). Mismatches are displayed.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "description", "claimed", "computed", "matches", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "description": { "type": "string" },
+              "claimed": { "type": "number" },
+              "computed": { "type": "number" },
+              "matches": { "type": "boolean" },
+              "source": { "type": "string" }
             }
           }
         },

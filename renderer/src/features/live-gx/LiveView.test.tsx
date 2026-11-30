@@ -519,7 +519,7 @@ test('L9 T13 the live chart carries a one-line archive comparison summary and th
   const line = await screen.findByTestId('comparison-summary');
   expect(line.textContent).toBe('Archive comparison: saturated-agreement claim not allowed — the window-by-window comparison is below.');
   expect(within(line).queryByRole('link')).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Live comparison: new GX bean samples vs the stella and GENE archives' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 3, name: 'Live comparison: new GX bean samples vs the stella and GENE archives' })).toBeInTheDocument();
   a.unmount();
 
   // A flag without an "agree" verdict is not a claim here either.
@@ -533,7 +533,7 @@ test('L9 T13 the live chart carries a one-line archive comparison summary and th
   // Not computed: said so.
   server.status = liveNow({ comparison: { ...COMPARISON, windows: [], reason: "Live comparison could not be computed: KeyError: 'GENE'" } });
   const c = render(<LiveView pollMs={60_000} autoPlay={false} />);
-  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: could not be computed — the window-by-window comparison is below.');
+  expect((await screen.findByTestId('comparison-summary')).textContent).toBe('Archive comparison: could not be computed — the reason is below.');
   c.unmount();
 
   // Live without the field: the chart, no line.

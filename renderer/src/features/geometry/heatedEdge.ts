@@ -1,4 +1,4 @@
-import { createModel, paramsOf } from '../heatfield/model';
+import { createModel, paramsOf, type HeatModel } from '../heatfield/model';
 import { colourRanges } from '../heatfield/scene';
 import { Simulation } from '../heatfield/sim';
 import type { Diverter, HeatfieldArtifact } from '../heatfield/types';
@@ -123,7 +123,9 @@ export function startupSimulation(art: HeatfieldArtifact) {
  * (`scenarioHeating`): with every coil off every divertor passes the tile limit (at 1.0× none does). The physical coil
  * sweep (±1.5 cm at 5 Hz, D-046) lowers each peak by a few percent and cannot hold them under the limit; impurity
  * seeding at fRadMax (a radiating, attached edge, MODEL.md version 9, D-047) with every coil on does. Detachment is not
- * modelled. Pinned by scenarioRegime.test.ts.
+ * modelled. All of this with the error field fully corrected (MODEL.md version 10, D-051, the default); with no
+ * correction the power is shared unevenly and one divertor falls outside the attached model. Pinned by
+ * scenarioRegime.test.ts.
  */
 export const SCENARIO_POWER = 1.1;
 
@@ -151,4 +153,23 @@ export function heatedEdge(art: HeatfieldArtifact) {
     weight.fill(core.lossPower(time) / p.Pheat);
     return weight;
   }, (time) => core.coreAt(time));
+}
+
+const meanModels = new WeakMap<HeatfieldArtifact, HeatModel>();
+/**
+ * The scenario held at its mean heating, steady (the power crossing the LCFS equals the heating once the core has
+ * filled): what the divertors take before the reactor is started, so the power split and the error field's effect can be
+ * read without running anything. One instance per artifact.
+ */
+export function meanPowerModel(art: HeatfieldArtifact): HeatModel {
+  let m = meanModels.get(art);
+  if (!m) {
+    const { nTheta, nPhi } = art.grid;
+    const p = paramsOf(art);
+    const core = scenarioCoreEnergy(art);
+    const weight = new Float64Array(nTheta * nPhi).fill(core.mean / p.Pheat);
+    m = createModel(art, () => weight, () => core.steadyCore(core.mean));
+    meanModels.set(art, m);
+  }
+  return m;
 }

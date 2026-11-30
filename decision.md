@@ -1008,3 +1008,55 @@ against W7-X Model's five.
 - Tasks 01, 02, 04 and 10 carry a one-line D-050 note in TASK.md.
 - Tasks 02, 06, 09 and 10 are re-verified at the commit that completes D-050.
 
+
+## D-051 · Heat model v10: the error field and its correction move power between divertors (maintainer, 2026-11-30)
+**Context.** The owner: "i want to see the heat transfer from 1 divertor to another, and change unphysical things
+still".
+- **Why nothing moved:** the power panel showed 0.00 MW moved. Since D-045 the coils' AC sweep moves no power on
+  average (η = 0), and nothing else in the model moved power between divertors.
+- **Physics:** heat never passes from one plate to another. What decides each W7-X divertor unit's share of the edge
+  power is the non-axisymmetric error field (n = 1 and n = 2) and how well the trim and control coils correct it.
+
+**Sources (primary, read in full text).**
+- **Gao et al., Nucl. Fusion 66 (2026) 076015** (doi:10.1088/1741-4326/ae738e), standard configuration, 1.8 MW, all ten
+  units by IR:
+  - intrinsic |b11| ≈ |b22| ≈ 0.5·10⁻⁴;
+  - trim coils at 109 A and an n = 2 control-coil pattern at 480 A correct it;
+  - the relative standard deviation of unit power was 0.27 with the best trim phase, 0.75 with the worst, and 0.067
+    with trim plus control coils;
+  - in an EMC3-Lite example, A1/a0 ≈ 0.36 and A2/a0 ≈ 0.35 at 0.5·10⁻⁴, with the cosine fit failing above 10⁻⁴;
+  - in the worst reversed-field case, two units took more than 500 kW each against about 50 kW for the other eight.
+- **Lazerson et al., PPCF 60 (2018) 124002:** uncorrected, the module-2 upper unit was the hottest, and the trim coils
+  brought the largest thermocouple ratio from about 4 to below 2.
+
+**Decision (MODEL.md version 10).**
+- **Weights:** step 6a gives each divertor e_k = max(0, 1 + Σₙ κₙ(βₙ/10⁻⁴)cos(n(φ_k + δ) − ψₙ)), where βₙ is the field
+  left after correction. Step 6 renormalises, so the total power is unchanged.
+- **Correction setting:** each schedule entry has a correction, not inherited, defaulting to "full":
+  - **full:** e ≡ 1, so every version-9 golden is bit-identical;
+  - **trim:** n = 2 is left;
+  - **none:** both modes are left.
+- **Parameters:**
+  - κ₁ = 0.72 and κ₂ = 0.70 per 10⁻⁴, from the EMC3-Lite example;
+  - ψ₁ = 117°, from the intrinsic b11 phase and the example's offset. It puts the most power on the module-2 upper unit,
+    as measured;
+  - ψ₂ = 84°, illustrative;
+  - δ = 15°: each target stands for a module's upper unit, an inference.
+- **Fixtures,** claimed vs computed:
+  - Rstd best trim: 0.27 vs 0.25;
+  - worst trim: 0.75 vs 0.54, at the edge of the linear range; κ was not tuned to hit it;
+  - full: 0.067 vs 0. The model has no residual.
+
+  The view shows all three with a Mismatch flag. No forward-field uncorrected measurement exists.
+- **Validity floor:** `tTargetMin` (8 eV) is now in the artifact. Uncorrected, the coldest divertor's target falls to
+  about 2–8 eV, outside the attached two-point model. It is labelled, never clamped.
+- **The view:** an "Error-field correction" control (Full / Trim only / None) sits in the W7-X Model view. The power
+  panel measures change against the symmetric split and shows who sends power to whom, through the plasma edge.
+
+**Still not physical (stated in the limitations).**
+- **Transfer to 8 MW is an assumption:** the asymmetry was measured at 1.8 MW and low density.
+- **Half the units:** five targets stand for one half of the ten units, and the drift asymmetry between upper and lower
+  is not modelled.
+- **No upper/lower power split:** the sources give no integrated split.
+- **Unchanged from before:** the strip width σ_θ, the one-to-one mapping from target to LCFS, and detachment still need
+  a field-line or momentum-loss code.

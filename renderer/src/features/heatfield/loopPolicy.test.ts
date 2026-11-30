@@ -247,3 +247,30 @@ test('release order (physical artifact): with the heating gone, seeding is relea
   expect(second.seeding).toBe(fRad);
   expect(controller.apply(second)).toBe(4);
 }, 60_000);
+
+test('D-051 the loop forecasts with the error-field correction in force and never changes it', () => {
+  const art = saved();
+  const model = modelFor(art);
+  const run = (correction: 'full' | 'none') => {
+    const sim = new Simulation(model, spunUpState(model), 0);
+    sim.setCorrection(correction);
+    const controller = new LoopController(sim, HORIZON_S);
+    const req = controller.request();
+    expect(req.correction).toBe(correction);
+    expect(req.target.correction).toBe(correction);
+    const outcome = decideLoop(model, req);
+    // The guard forecast equals a plain run of the model with that correction.
+    const ahead = model.advance(sim.state, sim.coils, guardSteps(model, req), undefined, sim.seeding, correction);
+    for (let k = 0; k < model.nDiverters; k++) expect(outcome.peakTileC[k]).toBeGreaterThanOrEqual(sim.peakTileC(k));
+    controller.apply(outcome);
+    expect(sim.correction).toBe(correction); // a loop decision never touches the correction
+    return { outcome, ahead };
+  };
+  const full = run('full');
+  const none = run('none');
+  // D4 loses power with no correction (e ≈ 0.44): its forecast peak is lower than with full correction.
+  expect(none.outcome.peakTileC[3]).toBeLessThan(full.outcome.peakTileC[3]!);
+  expect(Math.max(...Array.from(none.ahead.tiles.subarray(3 * model.nTheta, 4 * model.nTheta)))).toBeLessThan(
+    Math.max(...Array.from(full.ahead.tiles.subarray(3 * model.nTheta, 4 * model.nTheta))),
+  );
+}, 60_000);

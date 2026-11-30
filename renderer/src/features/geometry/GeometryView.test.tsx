@@ -313,7 +313,7 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   const h = scenarioHeating(fiveTargetScenario(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'))));
   expect(h.factor).toBe(1.1);
   const text = line.textContent!.replace(/\s+/g, ' ');
-  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off every divertor passes the tile limit.`);
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off and the error field fully corrected every divertor passes the tile limit.`);
   expect(text).toContain('lowers the peaks by only a few percent and cannot hold them');
   // D-047: seeding is included, attached only; detachment and its stored-energy cost are not.
   expect(text).toContain('impurity seeding does (D-047): the radiated fraction frad follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s, attached only (detachment, frad ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).');
@@ -334,4 +334,21 @@ test('the heat story says what the loop does when the magnets are not enough: se
   expect(text).toContain('radiating up to 60 % of the heat');
   expect(text).toContain('a fully detached edge at about 85 %, which this model does not include');
   await user.click(screen.getByRole('button', { name: 'Power off' }));
+});
+
+test('D-051 the error-field correction and the power panel are reachable before Start reactor, default Full; the heat story names the error field', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  const group = await screen.findByRole('radiogroup', { name: 'Error-field correction (model)' });
+  expect(screen.getByRole('button', { name: 'Start reactor' })).toBeInTheDocument();
+  expect(group.closest('details')).toBeNull(); // not inside a collapsed section
+  expect(screen.getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('figure', { name: /Power between divertors/ })).toBeInTheDocument();
+  expect(screen.getByTestId('flow-preview')).toBeInTheDocument();
+  await user.click(screen.getByRole('radio', { name: 'None' }));
+  expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('img', { name: /Top view of the torus/ })).toHaveAccessibleName(/Arrows round the plasma edge: D\d to D\d/);
+  await user.click(screen.getByRole('button', { name: 'Start reactor' }));
+  expect(screen.getByTestId('error-field-story')).toHaveTextContent(/never from one plate to another/);
 });

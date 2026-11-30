@@ -260,7 +260,7 @@ def test_H3_four_schematic_diverters_at_quarter_turns():
 
 
 # ---- H4: the reference model ----------------------------------------------------------------------------------------
-MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 9 (Pheat and wettedArea set the operating point)
+MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 10 (Pheat and wettedArea set the operating point)
     "Tcore0": (3.381326, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
@@ -273,6 +273,11 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 9 (Phea
     "tileDensity": (1900.0, "kg m⁻³"), "kRef": (350.0, "W m⁻¹ K⁻¹"), "kScale": (700.0, "°C"),
     "cpRef": (710.0, "J kg⁻¹ K⁻¹"), "cpHigh": (2000.0, "J kg⁻¹ K⁻¹"), "cpScale": (670.0, "°C"), "Tref": (20.0, "°C"),
     "sinkResistance": (4.5e-5, "m² K W⁻¹"), "Tcool": (30.0, "°C"), "tileLimit": (1200.0, "°C"), "dt": (0.001, "s"), "spinup": (3.0, "s"),
+    # version 10 (D-051): the error field and its correction
+    "errorFieldB1": (5e-5, "–"), "errorFieldB2": (5e-5, "–"), "shareKappa1": (0.72, "per 1e-4"),
+    "shareKappa2": (0.70, "per 1e-4"), "errorFieldPhase1": (2.042035, "rad"), "errorFieldPhase2": (1.466077, "rad"),
+    "unitPhaseOffset": (0.2617994, "rad"), "trimCurrent": (109.0, "A"), "controlCurrent": (480.0, "A"),
+    "tTargetMin": (0.008, "keV"),
 }
 
 
@@ -682,7 +687,7 @@ def test_H5_golden_scenarios_as_model_md_specifies():
     golden = m["golden"]
     assert golden["relativeTolerance"] == 2e-6
     sc = {s["id"]: s for s in golden["scenarios"]}
-    assert list(sc) == ["coils-off", "coils-D1-D3", "switch-at-1s", "seeding-at-1s"]
+    assert list(sc) == ["coils-off", "coils-D1-D3", "switch-at-1s", "seeding-at-1s", "uncorrected-at-1s"]
     assert sc["coils-off"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]}]
     assert sc["coils-D1-D3"]["coilSchedule"] == [{"fromStep": 0, "coils": [1, 0, 1, 0]}]
     assert sc["switch-at-1s"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]},
@@ -690,8 +695,10 @@ def test_H5_golden_scenarios_as_model_md_specifies():
     f_max = m["parameters"]["fRadMax"]["value"]
     assert sc["seeding-at-1s"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]},
                                                    {"fromStep": 1000, "coils": [0, 0, 0, 0], "seeding": f_max}]
+    assert sc["uncorrected-at-1s"]["coilSchedule"] == [
+        {"fromStep": 0, "coils": [0, 0, 0, 0]}, {"fromStep": 1000, "coils": [0, 0, 0, 0], "errorFieldCorrection": "none"}]
     steps = {"coils-off": [250, 1000, 3000], "coils-D1-D3": [250, 1000, 3000], "switch-at-1s": [1000, 1500, 3000],
-             "seeding-at-1s": [1000, 1500, 3000]}
+             "seeding-at-1s": [1000, 1500, 3000], "uncorrected-at-1s": [1000, 1500, 3000]}
     for sid, s in sc.items():
         assert [c["step"] for c in s["checkpoints"]] == steps[sid]
         for c in s["checkpoints"]:
@@ -757,16 +764,18 @@ def test_H5_regime_requirements_hold():
 
 def test_H5_model_text_states_what_the_model_is():
     m = built()["model"]
-    assert m["version"] == 9 and "version 9" in m["name"] and m["summary"]
+    assert m["version"] == 10 and "version 10" in m["name"] and m["summary"]
     ids = [e["id"] for e in m["equations"]]
-    assert ids == ["power", "target-load", "two-point", "lcfs-map", "field", "strike-line", "core", "tiles", "radiation"]
+    assert ids == ["power", "error-field", "target-load", "two-point", "lcfs-map", "field", "strike-line", "core", "tiles",
+                   "radiation"]
     assert m["equations"][-1]["text"].startswith("f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))")
     assert all(e["text"] and e["meaning"] for e in m["equations"])
     assert m["equations"][0]["text"].startswith("P_k = P_heat·(1 − f_rad)")
     for phrase in ("wrap(x) = x − 2π·floor(x/(2π) + 0.5)", "quasi-steady", "largest fromStep ≤ n",
                    "φ_k = diverters.items[k].phi", "θ_d = diverters.thetaCentre", "B_s = surfaces[last].B",
                    "T_u = (T_t^ν + X)^(1/ν)", "N_2pt times", "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))",
-                   "f = f_(n+1)", "the coils of step n and f = f_n", "fRad = f_n", "not inherited"):
+                   "f = f_(n+1)", "the coils and correction of step n and f = f_n", "fRad = f_n", "not inherited",
+                   "e_k = max(0, (1 + t_1) + t_2)", "errorFieldCorrection"):
         assert phrase in m["discretization"], phrase
     lim = m["limitations"]
     for phrase in ("Reduced model, not a simulation of W7-X", "not fitted to measurements", "schematic",
@@ -822,7 +831,11 @@ def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
     for bad in (lambda x: x.pop("model"), lambda x: x["diverters"]["items"].pop(),
                 lambda x: x["provenance"].update(kind="measured"), lambda x: x.update(extra=1),
                 lambda x: x["model"]["parameters"].pop("kRef"), lambda x: x["surfaces"][0]["B"].__setitem__(0, 0.0),
-                lambda x: x["model"]["golden"]["scenarios"][0]["coilSchedule"][0]["coils"].append(1)):
+                lambda x: x["model"]["golden"]["scenarios"][0]["coilSchedule"][0]["coils"].append(1),
+                lambda x: x["model"]["golden"]["scenarios"][0]["coilSchedule"][0].update(errorFieldCorrection="half"),
+                lambda x: x["model"]["parameters"].pop("shareKappa1"),
+                lambda x: x["model"]["parameters"].pop("tTargetMin"), lambda x: x["model"].pop("shareFixtures"),
+                lambda x: x["model"]["shareFixtures"][0].pop("matches")):
         doc = copy.deepcopy(a)
         bad(doc)
         assert not v.is_valid(doc)
@@ -983,7 +996,7 @@ def test_H4_the_build_refuses_a_seeding_ceiling_beyond_the_attached_model():
     m = model.Model(inp)
     assert m.check_stability() > 0
     cold = m.solve(0, (0, 0, 0, 0), p["fRadMax"])["Tt"]
-    assert cold.min() >= model.T_T_MIN == 0.008  # ~9 eV at the 0.6 ceiling (D-047's table: 9-14 eV)
+    assert cold.min() >= model.T_T_MIN == p["tTargetMin"] == 0.008  # ~9 eV at the 0.6 ceiling (D-047's table: 9-14 eV)
     assert 0.008 < cold.min() < 0.011 and 0.012 < cold.max() < 0.016
     # 0.8 takes T_t to ~2 eV: where W7-X detaches; the attached two-point model is refused
     with pytest.raises(ValueError, match="leaves the attached two-point model"):
@@ -1038,3 +1051,165 @@ def test_H5_seeding_golden_and_the_lag_in_the_run():
     assert s3000["meanT"] < off3000["meanT"] and s1500["meanT"] < _golden("coils-off", 1000)["meanT"]
     # once the load drops the tiles cool from their 1 s state
     assert all(a < b for a, b in zip(s1500["peakTileC"], s1000["peakTileC"], strict=True))
+
+
+# ---- version 10 (D-051): the error field and its correction share the power between the divertors -------------------
+def _closed_form_e(phi_deg: float, b1: float, b2: float) -> float:
+    """MODEL.md step 6a from the spec's degrees (independent of model.error_field_weights)."""
+    d = math.radians
+    return max(0.0, 1 + 0.72 * (b1 / 1e-4) * math.cos(d(phi_deg + 15) - d(117))
+               + 0.70 * (b2 / 1e-4) * math.cos(2 * d(phi_deg + 15) - d(84)))
+
+
+def test_H4_full_correction_is_exactly_version_9():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    assert model.DEFAULT_CORRECTION == "full"
+    assert m.error_weights("full") == [1.0, 1.0, 1.0, 1.0]  # exactly, not approximately
+    assert m.error_weights() == [1.0] * 4
+    # the shares are bit for bit version 9's formula (no e_k) for any coils and radiated fraction
+    for f in (p["fRad"], 0.47, p["fRadMax"]):
+        for coils in ((0, 0, 0, 0), (1, 0, 1, 0), (1, 1, 1, 1)):
+            for eta in (0.0, 0.3):
+                mm = model.Model(inp.with_params(shareShift=eta))
+                u = [float(mm.sector[k].mean()) for k in range(4)]
+                fk = [1 - eta * float(coils[k]) for k in range(4)]
+                total, weighted = u[0], u[0] * fk[0]
+                for k in range(1, 4):
+                    total, weighted = total + u[k], weighted + u[k] * fk[k]
+                v9 = [p["Pheat"] * (1 - f) * u[k] * fk[k] * total / weighted for k in range(4)]
+                assert mm.power_shares(coils, f, "full").tolist() == v9
+    # a fresh run of the four version-9 scenarios is the written golden, and none of them names a correction
+    for sc in built()["model"]["golden"]["scenarios"][:4]:
+        assert all("errorFieldCorrection" not in e for e in sc["coilSchedule"])
+        assert all(model.correction_at(sc["coilSchedule"], n) == "full" for n in (0, 999, 1000, 3000))
+
+
+def test_H4_power_is_conserved_under_every_correction():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    for correction in ("full", "trim", "none"):
+        e = m.error_weights(correction)
+        assert sum(e) / 4 == pytest.approx(1.0, abs=1e-6)  # four equally spaced divertors: the modes average out
+        for f in (p["fRad"], p["fRadMax"]):
+            for coils in ((0, 0, 0, 0), (1, 0, 1, 0), (1, 1, 1, 1)):
+                shares = m.power_shares(coils, f, correction)
+                assert shares.sum() == pytest.approx(p["Pheat"] * (1 - f), rel=1e-12)
+                # with eta 0 each share follows its weight: P_k / P_mean = e_k / e_mean (the u_k of the written phi_k)
+                np.testing.assert_allclose(shares / shares.mean(), np.array(e) / np.mean(e), rtol=1e-6)  # u_k equal to ~1e-7
+                sol = m.solve(42, coils, f, correction)
+                np.testing.assert_allclose(sol["q_t"] * p["wettedArea"] * sol["w"] / sol["b"], shares, rtol=1e-12)
+    # the cache tells the settings apart
+    assert not np.array_equal(m.solve(0, (0, 0, 0, 0), None, "none")["q_t"], m.solve(0, (0, 0, 0, 0))["q_t"])
+    with pytest.raises(ValueError, match="errorFieldCorrection must be one of"):
+        m.power_shares((0, 0, 0, 0), None, "half")
+
+
+def test_H4_no_correction_moves_power_as_the_closed_form_says():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    b = 0.5e-4
+    # the four schematic divertors (phi 0, 90, 180, 270 deg): the weights are the closed form of step 6a
+    none = m.error_weights("none")
+    trim = m.error_weights("trim")
+    np.testing.assert_allclose(none, [_closed_form_e(90 * k, b, b) for k in range(4)], rtol=2e-6)
+    np.testing.assert_allclose(trim, [_closed_form_e(90 * k, 0, b) for k in range(4)], rtol=2e-6)
+    np.testing.assert_allclose(none, [1.130877, 1.146409, 1.280573, 0.442142], rtol=1e-5)
+    # the n = 2 term with the illustrative psi_2 puts the most power on D3 (180 deg), not on D2 (90 deg), the divertor
+    # nearest the n = 1 peak at psi_1 - delta = 102 deg; D4 (270 deg) gets least
+    assert int(np.argmax(none)) == 2 and int(np.argmin(none)) == 3
+    shares = m.power_shares((0, 0, 0, 0), None, "none")
+    assert int(np.argmax(shares)) == 2 and shares[3] / shares.mean() == pytest.approx(0.442142, rel=1e-5)
+    # the n = 1 term alone peaks at the divertor nearest 102 deg (D2)
+    n1 = model.error_field_weights(p, inp.phi_k, (b, 0.0))
+    assert int(np.argmax(n1)) == 1
+    assert math.degrees(p["errorFieldPhase1"] - p["unitPhaseOffset"]) == pytest.approx(102, abs=1e-4)
+    # on the five-unit ring (phi = 72 deg * m, the upper units at 72 m + 15 deg) no correction puts the most power on
+    # the unit nearest 102 deg: module 2's upper unit (m = 1, 87 deg), as measured (LAZ18, GAO26); the coldest unit
+    # (m = 4) gets ~0.31 of the mean
+    ring = [model.TWO_PI * k / 5 for k in range(5)]
+    w5 = model.error_field_weights(p, ring, model.residual_field(p, "none"))
+    np.testing.assert_allclose(w5, [_closed_form_e(72 * k, b, b) for k in range(5)], rtol=2e-6)
+    assert int(np.argmax(w5)) == 1 and int(np.argmin(w5)) == 4
+    assert min(w5) / np.mean(w5) == pytest.approx(0.309, abs=0.001)
+
+
+def test_H5_share_fixtures_claimed_against_computed():
+    p = written_inputs().params
+    fx = {f["id"]: f for f in built()["model"]["shareFixtures"]}
+    assert list(fx) == ["rstd-trim-best", "rstd-trim-worst", "rstd-full"]
+    assert [fx[i]["claimed"] for i in fx] == [0.27, 0.75, 0.067]  # GAO26, forward field, 1.8 MW
+    # trim only: b22 left, Rstd = kappa_2 beta_2/1e-4 / sqrt(2) on five equally spaced units
+    assert fx["rstd-trim-best"]["computed"] == pytest.approx(0.70 * 0.5 / math.sqrt(2), rel=1e-6)  # 0.2475
+    # worst trim phase: b11 doubled (1e-4); the coldest unit's weight clips at 0, so the Rstd of the five weights
+    # (0.543) falls below the unclipped closed form sqrt(0.72^2 + 0.35^2)/sqrt(2) = 0.566
+    worst = model.error_field_weights(p, [model.TWO_PI * k / 5 for k in range(5)], (1e-4, 0.5e-4))
+    assert worst[4] == 0.0
+    assert fx["rstd-trim-worst"]["computed"] == pytest.approx(0.542691, rel=1e-5)
+    assert fx["rstd-trim-worst"]["computed"] < math.hypot(0.72, 0.35) / math.sqrt(2)
+    assert fx["rstd-full"]["computed"] == 0.0  # the model has no residual field after full correction
+    # none matches at the claim's printed precision (2 significant figures), and the artifact says so
+    assert [fx[i]["matches"] for i in fx] == [False, False, False]
+    for f in fx.values():
+        assert "10.1088/1741-4326/ae738e" in f["source"] and f["description"]
+    assert model.share_fixtures(p) and [f["computed"] for f in model.share_fixtures(p)] == pytest.approx(
+        [fx[i]["computed"] for i in fx], rel=1e-6)
+    lim = built()["model"]["limitations"]
+    for phrase in ("rstd-trim-best: claimed 0.27, computed 0.25 (does not match)",
+                   "rstd-trim-worst: claimed 0.75, computed 0.54 (does not match)",
+                   "rstd-full: claimed 0.067, computed 0 (does not match)", "κ is not tuned",
+                   "the uncorrected setting has no fixture"):
+        assert phrase in lim, phrase
+
+
+def test_H4_the_correction_belongs_to_its_schedule_entry():
+    sch = ({"fromStep": 0, "coils": (0, 0, 0, 0)}, {"fromStep": 10, "coils": (0, 0, 0, 0), "errorFieldCorrection": "none"},
+           {"fromStep": 20, "coils": (1, 1, 1, 1)}, {"fromStep": 30, "coils": (0, 0, 0, 0), "errorFieldCorrection": "trim"})
+    # omitted means full, and it is not inherited from an earlier entry
+    assert [model.correction_at(sch, n) for n in (0, 9, 10, 19, 20, 29, 30, 99)] == [
+        "full", "full", "none", "none", "full", "full", "trim", "trim"]
+    with pytest.raises(ValueError, match="errorFieldCorrection must be one of"):
+        model.correction_at(({"fromStep": 0, "coils": (0, 0, 0, 0), "errorFieldCorrection": "off"},), 0)
+    # the run uses it: the loads of step n use step n's correction
+    m = model.Model(written_inputs())
+    out, _ = model.run(m, sch, [9, 10, 20, 30])
+    assert out[0]["peakHeatFlux"] == model.run(m, model.ALL_OFF, [9])[0][0]["peakHeatFlux"]
+    assert out[1]["peakHeatFlux"] != out[0]["peakHeatFlux"]
+    assert out[1]["peakHeatFlux"][2] > out[0]["peakHeatFlux"][2] and out[1]["peakHeatFlux"][3] < out[0]["peakHeatFlux"][3]
+
+
+def test_H5_uncorrected_golden_and_the_attached_validity():
+    p = built()["model"]["parameters"]
+    u1000, u1500, u3000 = (_golden("uncorrected-at-1s", n) for n in (1000, 1500, 3000))
+    off1000, off3000 = _golden("coils-off", 1000), _golden("coils-off", 3000)
+    # state 1000 is coils-off's (the correction of step 1000 first acts on the tiles of 1001), but its heat flux is
+    # evaluated with step 1000's correction, as switch-at-1s does for the coils
+    assert u1000["probesT"] == off1000["probesT"] and u1000["peakTileC"] == off1000["peakTileC"]
+    assert u1000["peakHeatFlux"] != off1000["peakHeatFlux"]
+    # power moved from D4 to D1-D3: D4 cools, the others heat; the total on the targets is unchanged
+    assert u3000["peakTileC"][3] < off3000["peakTileC"][3]
+    assert all(u3000["peakTileC"][k] > off3000["peakTileC"][k] for k in range(3))
+    assert u3000["fRad"] == p["fRad"]["value"] and u1500["peakTileC"][3] > u3000["peakTileC"][3]
+    # the coldest divertor leaves the attached model with no correction: measured and labelled, not clamped
+    m = model.Model(written_inputs())
+    unc = model.uncorrected(m, built()["model"]["golden"]["scenarios"])
+    assert unc["ttOff"][3] < model.T_T_MIN and unc["ttOnSeeded"][3] < model.T_T_MIN
+    assert unc["ttOff"][3] == pytest.approx(m.solve(3000, (0, 0, 0, 0), None, "none")["Tt"][3], rel=1e-12)
+    assert unc["offFromOneSecond"] == u3000["peakTileC"]
+    lim = built()["model"]["limitations"]
+    assert "OUTSIDE THE ATTACHED MODEL" in lim and "not clamped" in lim
+    assert f"D4 {1000 * unc['ttOff'][3]:.2f} eV" in lim and f"D4 {1000 * unc['ttOnSeeded'][3]:.2f} eV" in lim
+    assert "the n = 2 term puts the most power on D3, not on D2" in lim
+    for phrase in ("never plate to plate", "1.8 MW", "χ⊥ reduces it", "ψ_2 is illustrative", "δ = 15° is an inference",
+                   "per-discharge DC setting", "not part of the fast control loop", "upper/lower drift asymmetry",
+                   "doi:10.1088/1741-4326/ae738e", "doi:10.1088/1361-6587/aae96b", "Plasma Phys. Control. Fusion 60 (2018) 124002"):
+        assert phrase in lim, phrase
+    urls = [s["url"] for s in built()["provenance"]["sources"]]
+    assert "https://doi.org/10.1088/1741-4326/ae738e" in urls and "https://doi.org/10.1088/1361-6587/aae96b" in urls
+    # the build's attached-validity guard stays on the operating point (full correction) and rejects bad parameters
+    assert m.check_stability() > 0
+    with pytest.raises(ValueError, match="must not be negative"):
+        model.Model(written_inputs().with_params(shareKappa1=-0.1)).check_stability()

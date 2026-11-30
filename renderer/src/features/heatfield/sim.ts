@@ -2,7 +2,8 @@
 // and listeners (the 3D scene redraws on every change; React refreshes at ~10 Hz). Pure TypeScript; the playback
 // loop lives in usePlayback.
 import { controlRamp, type AppliedControls, type RampSpec } from './controlRamp';
-import { cloneState, type Diagnostics, type HeatModel, type ModelState } from './model';
+import { checkCorrection, cloneState, type Diagnostics, type EdgeSolution, type HeatModel, type ModelState } from './model';
+import { DEFAULT_CORRECTION, type Correction } from './types';
 
 export class Simulation {
   readonly model: HeatModel;
@@ -14,15 +15,20 @@ export class Simulation {
   private target: AppliedControls;
   /** The seeding target r (clamped to [fRad, fRadMax]): a step target, never cross-faded (D-047). */
   private seed: number;
+  /**
+   * The error-field correction in force (MODEL.md version 10, D-051): a per-discharge DC setting on W7-X, not part of the
+   * control loop. Changing it applies from the current step, as a schedule entry would.
+   */
+  private corr: Correction = DEFAULT_CORRECTION;
   private ramp?: (step: number) => AppliedControls;
   private rampSpec?: RampSpec;
   private endStep = 0;
   controlTime = 0;
   get commandedCoils() { return this.target.coils; }
   /** What is applied at the current solver step (mid-ramp the coils lie between the old and the commanded levels). */
-  get appliedControls(): AppliedControls { return { coils: this.applied.coils, seeding: this.seed }; }
-  /** What was last commanded: the controls the model is heading for. */
-  get commandedControls(): AppliedControls { return { coils: this.target.coils, seeding: this.seed }; }
+  get appliedControls(): AppliedControls { return { coils: this.applied.coils, seeding: this.seed, correction: this.corr }; }
+  /** What was last commanded: the controls the model is heading for (with the error-field correction in force). */
+  get commandedControls(): AppliedControls { return { coils: this.target.coils, seeding: this.seed, correction: this.corr }; }
   /** The coil cross-fade still running toward the commanded coils, if any. */
   get ongoingRamp(): RampSpec | undefined { return this.rampSpec; }
   /** Solver steps one change of coils takes to apply in full. */
@@ -54,6 +60,22 @@ export class Simulation {
     return this.seed;
   }
 
+  /** The error-field correction in force: "full" (default), "trim" or "none". */
+  get correction(): Correction {
+    return this.corr;
+  }
+
+  /**
+   * Set the error-field correction (version 10): it applies from the current step, to the loads, the tiles and the LCFS
+   * map, as the schedule's errorFieldCorrection does. Not a control-loop action: the loop reads it, never sets it.
+   */
+  setCorrection(mode: Correction): void {
+    const c = checkCorrection(mode);
+    if (c === this.corr) return;
+    this.corr = c;
+    this.changed();
+  }
+
   /** The radiated fraction f_n of the current state. */
   get f(): number {
     return this.st.f;
@@ -76,7 +98,7 @@ export class Simulation {
 
   advance(steps: number): void {
     if (steps <= 0) return;
-    this.st = this.model.advance(this.st, this.coils, steps, this.ramp, this.seed);
+    this.st = this.model.advance(this.st, this.coils, steps, this.ramp, this.seed, this.corr);
     if (this.ramp) {
       this.applied = this.ramp(this.st.n);
       if (this.st.n >= this.endStep) this.ramp = this.rampSpec = undefined;
@@ -119,11 +141,12 @@ export class Simulation {
     this.changed();
   }
 
-  /** Back to the spun-up start with every coil off and no seeding (f back to the start's). */
+  /** Back to the spun-up start with every coil off, no seeding (f back to the start's) and full error-field correction. */
   reset(): void {
     this.st = cloneState(this.start);
     this.applied = this.target = {coils: this.coils.map(() => 0)};
     this.seed = this.model.seedingTarget();
+    this.corr = DEFAULT_CORRECTION;
     this.ramp = this.rampSpec = undefined;
     this.controlTime = 0;
     this.changed();
@@ -145,20 +168,35 @@ export class Simulation {
   }
 
   diagnostics(): Diagnostics {
-    return this.model.diagnostics(this.st, this.coils);
+    return this.model.diagnostics(this.st, this.coils, this.corr);
+  }
+
+  /** The edge now (steps 6a–10): each divertor's power, peak target load and two-point temperatures, with the coils, f and correction in force. */
+  edge(): EdgeSolution {
+    return this.model.edge(this.st.n, this.coils, this.st.f, this.corr);
+  }
+
+  /** The strip loads Q_k[i] now (MW/m²), with the coils, f and correction in force. */
+  stripLoads(): Float64Array {
+    return this.model.stripLoads(this.st, this.coils, this.corr);
+  }
+
+  /** The cross-section fields of plane j now, with the coils, f and correction in force. */
+  crossSection(j: number): ReturnType<HeatModel['crossSection']> {
+    return this.model.crossSection(this.st, this.coils, j, this.corr);
   }
 
   /**
    * Run a copy of the current state `steps` ahead with `coils` (default: unchanged, the cross-fade included) and the
-   * seeding target `seeding` (default: the current one); the running state is untouched.
+   * seeding target `seeding` (default: the current one), with the correction in force; the running state is untouched.
    */
   predict(steps: number, coils?: readonly number[], seeding: number = this.seed): Diagnostics {
     const ongoing = !coils || coils === this.coils;
     const controls = ongoing ? this.applied : {coils};
     const ramp = ongoing ? this.ramp : undefined;
-    const ahead = this.model.advance(this.st, controls.coils, steps, ramp, seeding);
+    const ahead = this.model.advance(this.st, controls.coils, steps, ramp, seeding, this.corr);
     const end = ramp?.(ahead.n) ?? controls;
-    return this.model.diagnostics(ahead, end.coils);
+    return this.model.diagnostics(ahead, end.coils, this.corr);
   }
 
   subscribe(fn: () => void): () => void {

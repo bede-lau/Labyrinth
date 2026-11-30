@@ -161,7 +161,7 @@ export function HeatFieldContent({ art, autoPlay }: HeatFieldContentProps) {
     }),
     [sim, model, tick],
   );
-  const xs = useMemo(() => model.crossSection(sim.state, sim.coils, sliceJ), [model, sim, sliceJ, frame]);
+  const xs = useMemo(() => sim.crossSection(sliceJ), [sim, sliceJ, frame]);
   const layout = useMemo(() => sliceLayout(art, sliceJ), [art, sliceJ]);
   // The LCFS row of the slice (ρ = 1 is the LCFS temperature itself) on the 3D surface's range (DZ3-3).
   const edge: EdgeStrip | null = useMemo(

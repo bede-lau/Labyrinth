@@ -221,7 +221,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
       temperature.array.set(frame.sim.state.T);
       temperature.needsUpdate = true;
       heatRange.value.set(...frame.ranges.lcfsT);
-      const xs = frame.model.crossSection(frame.sim.state, frame.sim.coils, j);
+      const xs = frame.sim.crossSection(j);
       if (core.visible) {
         const energy = three.MathUtils.clamp(xs.T[0]! / frame.ranges.sliceT[1], 0, 1);
         const gain = energy * (1 - fill);

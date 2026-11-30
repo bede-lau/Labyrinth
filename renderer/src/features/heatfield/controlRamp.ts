@@ -1,10 +1,14 @@
+import type { Correction } from './types';
+
 /**
- * The controls applied to the model: one coil amplitude in [0, 1] per diverter, and the seeding target (the
- * radiated-fraction setpoint r, D-047; undefined: no seeding, r = fRad).
+ * The controls applied to the model: one coil amplitude in [0, 1] per diverter, the seeding target (the
+ * radiated-fraction setpoint r, D-047; undefined: no seeding, r = fRad) and the error-field correction in force
+ * (version 10, D-051; undefined: "full"). The correction is a per-discharge setting the loop reads, never commands.
  */
 export interface AppliedControls {
   coils: readonly number[];
   seeding?: number;
+  correction?: Correction;
 }
 
 /** A cross-fade in progress: how to rebuild its `controlRamp` (the fields are plain data, so a worker can be sent them). */

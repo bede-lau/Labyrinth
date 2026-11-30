@@ -629,13 +629,13 @@ function LiveChart({ workers, comparison }: { workers: LiveWorker[]; comparison:
       </p>
       {comparison && (
         <p className="lg-note" data-testid="comparison-summary">
-          {comparisonSummary(comparison)} — the window-by-window comparison is below.
+          {comparisonSummary(comparison)} — {comparison.windows.length ? 'the window-by-window comparison is below' : 'the reason is below'}.
         </p>
       )}
     </Panel>
     {/* D-050: the Validation route that held Check transport is gone, so the live comparison (T13, D-024) is shown here,
         with the archive table's honesty rules (including the inconsistency warning). */}
-    {comparison && <LiveComparisonPanel comparison={comparison} />}
+    {comparison && <LiveComparisonPanel comparison={comparison} eyebrow="Advance plasma · live comparison" headingLevel={3} />}
     </>
   );
 }

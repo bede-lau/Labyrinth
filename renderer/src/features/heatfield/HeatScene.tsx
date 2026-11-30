@@ -550,7 +550,7 @@ export function HeatScene(props: HeatSceneProps) {
       ranges: p.ranges,
       theme: p.theme,
       showLines: p.showLines,
-      targetT: model.edge(p.sim.state.n, p.sim.coils, p.sim.f).Tt,
+      targetT: p.sim.edge().Tt,
       flow: p.showArrows ? model.heatFlow(p.sim.state, p.sim.coils) : null,
       sliceJ: p.sliceJ,
       metresPerPx: metresPerPx(distance, p.geom.extent, hh, h.camera.fov),

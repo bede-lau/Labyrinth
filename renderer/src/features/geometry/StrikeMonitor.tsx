@@ -4,6 +4,10 @@ import type { Simulation } from '../heatfield/sim';
 import { rampColor } from '../../design/sceneTheme';
 import { plasmaMaterials } from '../../design/tokens';
 import { rgbToHex } from '../heatfield/scene';
+import { sweepOutside } from '../heatfield/transfer';
+
+/** Divertors taking less than this (MW) carry no plasma to judge (the power panel's threshold). */
+const MIN_MW = 0.005;
 
 const colours = Array.from({ length: 128 }, (_, i) => rgbToHex(rampColor(plasmaMaterials.temperature, i / 127)));
 
@@ -30,7 +34,8 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
     const limit = (lo + hi) / 2;
     const samples = new Float64Array(indices.length);
     const render = () => {
-      const loads = sim.model.stripLoads(sim.state, sim.coils);
+      const loads = sim.stripLoads();
+      const { outside } = sweepOutside(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW);
       for (let k = 0; k < nDiverters; k++) {
         const row = rows[k]!;
         const bins = row.querySelectorAll<HTMLElement>('i');
@@ -44,6 +49,9 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
         row.querySelector('b')!.textContent = loads[k * nTheta + indices[peak]!]!.toFixed(1);
         row.querySelector<HTMLElement>('.geo-strike__cursor')!.style.left = (100 * (peak + peakOffset(samples, peak) + 0.5)) / indices.length + '%';
         row.setAttribute('data-coil', String(Boolean(sim.coils[k])));
+        // Version 10 (D-051): a target colder than tTargetMin is outside the attached model (shown, not clamped).
+        row.setAttribute('data-outside', String(outside[k]));
+        row.querySelector<HTMLElement>('.geo-strike__outside')!.hidden = !outside[k];
       }
     };
     render();
@@ -65,6 +73,9 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
               <span className="geo-strike__cursor" />
             </div>
             <b />
+            <small className="geo-strike__outside" hidden>
+              Outside the attached model: target below {(1000 * params.tTargetMin).toFixed(0)} eV
+            </small>
           </div>
         ))}
       </div>

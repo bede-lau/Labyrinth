@@ -1,11 +1,21 @@
 import { useEffect, useState } from 'react';
 import type { Simulation } from '../heatfield/sim';
+import { sweepOutside } from '../heatfield/transfer';
 import { particleColours, type ParticleTracks } from './particleTracks';
+
+/** Divertors taking less than this (MW) carry no plasma to judge (the power panel's threshold). */
+const MIN_MW = 0.005;
 
 export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulation; tracks: ParticleTracks; followed: number | null; onFollow: (id: number | null) => void}) {
   const [rows,setRows] = useState(() => tracks.read());
+  const judge = () => sweepOutside(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW).outside;
+  const [outside, setOutside] = useState(judge);
   useEffect(() => {
-    const refresh = () => setRows(tracks.read());
+    const refresh = () => {
+      setRows(tracks.read());
+      const next = judge();
+      setOutside((old) => (old.length === next.length && old.every((v, k) => v === next[k]) ? old : next));
+    };
     refresh();
     return sim.subscribe(refresh);
   }, [sim,tracks]);
@@ -26,16 +36,16 @@ export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulat
         is the load on the divertor each tracer is passing.
       </p>;
     })()}
-    <table><thead><tr><th>Tracer</th><th>Near</th><th>Divertor peak flux<br/>MW/m² (model)</th><th>|B| (T)</th><th>T (keV, model)</th></tr></thead>
+    <div className="particle-readout__scroll" tabIndex={0} role="region" aria-label="Plasma particles table"><table><thead><tr><th>Tracer</th><th>Near</th><th>Divertor peak flux<br/>MW/m² (model)</th><th>|B| (T)</th><th>T (keV, model)</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><button type="button" className="tracer-pick" aria-label={'Follow particle P'+row.id}
           title={'Follow particle P'+row.id} aria-pressed={followed === row.id}
           onClick={() => onFollow(followed === row.id ? null : row.id)}>
           <i style={{background: particleColours[row.id-1]}}/>P{row.id}
         </button></th>
-        <td>{'D'+(row.from+1)}</td><td>{row.flux.toFixed(2)}</td>
+        <td>{'D'+(row.from+1)}{outside[row.from] && <small className="geo-outside" data-testid={'tracer-outside-'+row.id}> outside the attached model</small>}</td><td>{row.flux.toFixed(2)}</td>
         <td>{row.field.toFixed(2)}</td><td>{row.temperature.toFixed(3)}</td>
       </tr>)}</tbody>
-    </table>
+    </table></div>
   </section>;
 }

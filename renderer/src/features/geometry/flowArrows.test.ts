@@ -193,3 +193,32 @@ test('the SOL flow reads the edge at the simulation\'s radiated fraction: seedin
     expect((flow.clock(k) - c0[k]!) / (dt / UNIT_SECONDS)).toBeCloseTo(cs(seeded[k]!) / cs(0.03), 6);
   }
 });
+
+test('D-051 with no error-field correction a divertor that gains power glows brighter and one that loses glows dimmer (scaled to the symmetric split)', () => {
+  const art = fiveTargetScenario(saved);
+  const glow = (correction: 'full' | 'none') => {
+    const sim = startupSimulation(art);
+    const flow = buildFlowArrows(THREE, art);
+    sim.advance(Math.round(1 / sim.model.params.dt));
+    sim.setCorrection(correction);
+    flow.update(sim, true);
+    const points = flow.catchers.children[0] as THREE.Points;
+    const col = points.geometry.getAttribute('color');
+    const legs = flow.paths();
+    const energy = Array.from({ length: sim.model.nDiverters }, (_, k) => legs.find((l) => l.divertor === k)?.energy ?? 0);
+    return { sim, red: Array.from({ length: sim.model.nDiverters }, (_, k) => col.getX(k)), energy, shares: Array.from(sim.edge().shares) };
+  };
+  const full = glow('full');
+  const none = glow('none');
+  // The catcher glow follows P_k against the symmetric split: every gainer brightens, every loser dims.
+  for (let k = 0; k < full.shares.length; k++) {
+    const gained = none.shares[k]! > full.shares[k]!;
+    if (gained) expect(none.red[k]!).toBeGreaterThan(full.red[k]!);
+    else expect(none.red[k]!).toBeLessThan(full.red[k]!);
+  }
+  // D5 loses most (e ≈ 0.30): its ions carry far less heat each than with full correction.
+  expect(none.energy[4]!).toBeLessThan(0.5 * full.energy[4]!);
+  // With full correction the scaling is the old one (largest plate now = largest of the symmetric split).
+  const e = full.sim.edge();
+  expect(full.energy[1]!).toBeCloseTo(e.Tt[1]! / Math.max(...Array.from(e.Tt)), 12);
+});

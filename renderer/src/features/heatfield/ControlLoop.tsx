@@ -3,6 +3,7 @@ import { formatNumber } from '../../design';
 import type { AppliedControls } from './controlRamp';
 import { decideSteps, LoopController, type LoopOutcome, type LoopProgress } from './loopPolicy';
 import type { Simulation } from './sim';
+import { DEFAULT_CORRECTION } from './types';
 
 /** Model steps a frame-paced decision advances between checks of its budget. */
 export const INCREMENTAL_CHUNK = 10;
@@ -14,9 +15,13 @@ export const INCREMENTAL_RATE = 3;
 /** The most of a frame's forecast budget a guard decision may take while a full decision is also running. */
 export const GUARD_SHARE = 2 / 3;
 
-/** The same coil switches and the same seeding target: a decision asked about other controls is stale. */
+/**
+ * The same coil switches, the same seeding target and the same error-field correction (version 10): a decision asked
+ * about other controls, or forecast with another correction, is stale.
+ */
 const sameControls = (a: AppliedControls, b: AppliedControls) =>
-  a.coils.length === b.coils.length && a.coils.every((v, i) => Boolean(v) === Boolean(b.coils[i])) && a.seeding === b.seeding;
+  a.coils.length === b.coils.length && a.coils.every((v, i) => Boolean(v) === Boolean(b.coils[i])) && a.seeding === b.seeding &&
+  (a.correction ?? DEFAULT_CORRECTION) === (b.correction ?? DEFAULT_CORRECTION);
 
 export interface LoopDecision {
   time: number;

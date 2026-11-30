@@ -9,7 +9,14 @@ import { Callout, Panel, StatusPill, Unit } from '../../design';
 import type { LiveComparison } from '../../lib/liveStatus';
 import { FLUX_UNIT, MIN_N_EFF, TIME_UNIT, comparisonClaim, liveWindowRows, marginText, spanText } from './model';
 
-export function LiveComparisonPanel({ comparison: c }: { comparison: LiveComparison }) {
+export interface LiveComparisonPanelProps {
+  comparison: LiveComparison;
+  /** The panel's eyebrow: the view it sits in (D-050: Advance plasma shows it since the Check transport route was retired). */
+  eyebrow?: string;
+  headingLevel?: 2 | 3 | 4;
+}
+
+export function LiveComparisonPanel({ comparison: c, eyebrow = 'Check transport', headingLevel = 2 }: LiveComparisonPanelProps) {
   const id = useId();
   const claim = comparisonClaim(c);
   const rows = liveWindowRows(c);
@@ -18,7 +25,8 @@ export function LiveComparisonPanel({ comparison: c }: { comparison: LiveCompari
 
   return (
     <Panel
-      eyebrow="Check transport"
+      eyebrow={eyebrow}
+      headingLevel={headingLevel}
       title="Live comparison: new GX bean samples vs the stella and GENE archives"
       subtitle={`Computed by the backend from every bean sample of this session (archive units), with the archive table's window statistics plus a TOST equivalence test against each archive trace, on ${
         computed ? rows.map((r) => r.windowText).join(' and ') : 'the PRD windows 200–300 and 300–400'

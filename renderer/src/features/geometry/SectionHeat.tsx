@@ -48,7 +48,7 @@ export function SectionHeat({ frame, layout }: { frame: SectionFrame; layout: In
     const paint = () => {
       if (last === sim.state.n) return;
       last = sim.state.n;
-      const { T } = sim.model.crossSection(sim.state, sim.coils, plane);
+      const { T } = sim.crossSection(plane);
       for (let k = 0; k < nodes.length; k++) {
         const value = cellMean(T, Math.floor(k / n), k % n, n);
         const t = linearFraction(value, range);

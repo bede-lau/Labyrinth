@@ -836,10 +836,10 @@ test('H16 the equation, the parameter table and the honesty notes are shown; eve
     expect(dt, e.id).toBeDefined();
     expect(dt.textContent).toBe(e.text.replace(/_/g, ''));
   }
-  // Parameter table: symbol, value, unit and meaning of every parameter (53 in version 9), from the artifact.
+  // Parameter table: symbol, value, unit and meaning of every parameter (63 in version 10, D-051), from the artifact.
   const params = screen.getByRole('table', { name: /Parameters as written in artifacts\/heatfield.json/ });
   const rows = within(params).getAllByRole('row').slice(1);
-  expect(rows).toHaveLength(53);
+  expect(rows).toHaveLength(63);
   for (const [name, p] of Object.entries(ART.model.parameters)) {
     const row = params.querySelector<HTMLElement>(`tr[data-parameter="${name}"]`)!;
     expect(row.querySelector('th')!.textContent).toBe(p.symbol.replace('_', ''));
@@ -881,7 +881,7 @@ test('H16 the equations and notes typeset every X_abc as a subscript, and the go
   for (const el of document.querySelectorAll('.hf-eq__math, .hf-eq__meaning, .hf-eq__list dd, .hf-colorbar__note')) {
     expect(el.textContent, el.className).not.toContain('_');
   }
-  expect([...math.querySelectorAll('sub')].map((s) => s.textContent)).toEqual(['k', 'heat', 'rad', 'k', 'k', 'm', 'm', 'm', 'm', 'm', 'k', 'k', 'k', 'k', 'k', 'k', 'm', 'm', 'k', 'k', 'div']);
+  expect([...math.querySelectorAll('sub')].map((s) => s.textContent)).toEqual(['k', 'heat', 'rad', 'k', 'k', 'k', 'm', 'm', 'm', 'm', 'm', 'm', 'k', 'k', 'k', 'k', 'k', 'k', 'm', 'm', 'k', 'k', 'div']);
   const field = [...document.querySelectorAll('dt.hf-eq__math')].find((d) => d.getAttribute('aria-label')?.startsWith('B = '))!;
   expect([...field.querySelectorAll('sub')].map((s) => s.textContent)).toEqual(['VMEC', 'k', 'k', 'k', 'k', 'k', 'k', 'k', 'cφ', 'd', 'cθ']);
   const strike = [...document.querySelectorAll('dt.hf-eq__math')].find((d) => d.getAttribute('aria-label')?.startsWith('θ_s,k'))!;

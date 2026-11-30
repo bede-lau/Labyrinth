@@ -124,8 +124,8 @@ export function createParticleTracks(art: HeatfieldArtifact, sim: Simulation) {
     if (time < previous) tracks = initial();
     previous = time;
     const field = sim.field();
-    const loads = sim.model.stripLoads(sim.state, sim.coils);
-    const edgeSolution = sim.model.edge(sim.state.n, sim.coils, sim.f);
+    const loads = sim.stripLoads();
+    const edgeSolution = sim.edge();
     const p = sim.model.params;
     return tracks.map((track, k) => {
       const alpha = labels[k]!;

@@ -56,6 +56,17 @@ export const PARAMETER_NAMES = [
   'tileLimit',
   'dt',
   'spinup',
+  // Version 10 (D-051): the error field and its correction share the power between the divertors.
+  'errorFieldB1',
+  'errorFieldB2',
+  'shareKappa1',
+  'shareKappa2',
+  'errorFieldPhase1',
+  'errorFieldPhase2',
+  'unitPhaseOffset',
+  'trimCurrent',
+  'controlCurrent',
+  'tTargetMin',
 ] as const;
 export type ParameterName = (typeof PARAMETER_NAMES)[number];
 
@@ -103,11 +114,36 @@ export interface Diverter {
   label: string;
 }
 
+/**
+ * Error-field correction (MODEL.md version 10, D-051): "full" = trim coils (n = 1) and the n = 2 control-coil pattern
+ * (every e_k = 1), "trim" = n = 1 only, "none" = the uncorrected intrinsic error field.
+ */
+export const CORRECTIONS = ['full', 'trim', 'none'] as const;
+export type Correction = (typeof CORRECTIONS)[number];
+export const DEFAULT_CORRECTION: Correction = 'full';
+export const isCorrection = (v: unknown): v is Correction => (CORRECTIONS as readonly unknown[]).includes(v);
+
 export interface CoilScheduleEntry {
   fromStep: number;
   coils: number[];
   /** Radiated-fraction target from fromStep on (D-047), in [fRad, fRadMax]; omitted: fRad (no seeding, not inherited). */
   seeding?: number;
+  /** Error-field correction from fromStep on (version 10, D-051); omitted: "full" (not inherited). */
+  errorFieldCorrection?: Correction;
+}
+
+/**
+ * The error-field power sharing compared with Gao et al., Nucl. Fusion 66 (2026) 076015 (version 10): the published
+ * relative standard deviation of the five units' power (claimed) against the model's (computed); `matches` at the
+ * claim's printed precision (2 significant figures).
+ */
+export interface ShareFixture {
+  id: string;
+  description: string;
+  claimed: number;
+  computed: number;
+  matches: boolean;
+  source: string;
 }
 
 export interface Checkpoint {
@@ -150,10 +186,22 @@ export interface HeatfieldArtifact {
     parameters: Record<ParameterName, ModelParameter>;
     probes: [number, number][];
     golden: { relativeTolerance: number; scenarios: GoldenScenario[] };
+    /** Version 10 (D-051): claimed vs computed Rstd of the error-field power sharing. */
+    shareFixtures: ShareFixture[];
     limitations: string;
   };
   geometryProvenance: Provenance;
   provenance: Provenance;
+}
+
+/**
+ * The field normalisation of a modulation parameter's unit "per <field>" (κ is per 1e-4 of |b_nn|, MODEL.md step 6a),
+ * or NaN when the unit is not of that form.
+ */
+export function fieldNormalisation(unit: unknown): number {
+  const m = typeof unit === 'string' ? /^per\s+(\S+)$/.exec(unit.trim()) : null;
+  const v = m ? Number(m[1]) : Number.NaN;
+  return Number.isFinite(v) && v > 0 ? v : Number.NaN;
 }
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -227,6 +275,23 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
   if (!(0 <= fRad.value && fRad.value <= fRadMax.value && fRadMax.value < 1 && tauRad.value > 0)) {
     return 'the radiated fraction needs 0 ≤ fRad ≤ fRadMax < 1 and tauRad > 0 (D-047)';
   }
+  // Version 10 (D-051): the error field's amplitudes and modulations are non-negative, and κ's unit names its field
+  // normalisation ("per 1e-4"), which the model reads from there.
+  for (const name of ['errorFieldB1', 'errorFieldB2', 'shareKappa1', 'shareKappa2'] as const) {
+    if (!(m.parameters[name].value >= 0)) return `model.parameters.${name} must not be negative (D-051)`;
+  }
+  for (const name of ['shareKappa1', 'shareKappa2'] as const) {
+    if (!(fieldNormalisation(m.parameters[name].unit) > 0)) {
+      return `model.parameters.${name}.unit must be "per <field>" with a positive field, found "${String(m.parameters[name].unit)}"`;
+    }
+  }
+  if (!(m.parameters.tTargetMin.value > 0)) return 'model.parameters.tTargetMin must be positive (D-051)';
+  if (!Array.isArray(m.shareFixtures) || m.shareFixtures.length < 1) return 'model.shareFixtures is missing or empty (D-051)';
+  for (const f of m.shareFixtures) {
+    if (typeof f?.id !== 'string' || !isNum(f.claimed) || !isNum(f.computed) || typeof f.matches !== 'boolean' || typeof f.source !== 'string') {
+      return `model.shareFixtures entry ${String(f?.id)} needs id, claimed, computed, matches and source`;
+    }
+  }
   if (!Array.isArray(m.probes) || m.probes.length < 1) return 'model.probes is empty';
   for (const [k, p] of m.probes.entries()) {
     const [i, j] = Array.isArray(p) ? p : [];
@@ -251,6 +316,9 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
     for (const e of sc.coilSchedule ?? []) {
       if (e.seeding !== undefined && !(isNum(e.seeding) && e.seeding >= 0 && e.seeding <= 1)) {
         return `golden scenario ${sc.id}, fromStep ${e.fromStep}: seeding must be a number in [0, 1]`;
+      }
+      if (e.errorFieldCorrection !== undefined && !isCorrection(e.errorFieldCorrection)) {
+        return `golden scenario ${sc.id}, fromStep ${e.fromStep}: errorFieldCorrection must be one of ${CORRECTIONS.join(', ')}`;
       }
     }
   }

@@ -320,6 +320,9 @@
   padding: clamp(.65rem,1.5vw,1.25rem); background: var(--lab-color-surface);
   border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md);
 }
+/* A narrow column scrolls the table inside its card, never the page. */
+.particle-readout { min-width: 0; }
+.particle-readout__scroll { overflow-x: auto; max-width: 100%; }
 .particle-readout h2 { font-size: 1.05rem; margin: 0 0 .65rem; }
 .particle-readout table { width: 100%; border-collapse: collapse; font: .72rem/1.5 var(--lab-font-mono); }
 .particle-readout th, .particle-readout td { padding: .3rem .1rem; text-align: right; white-space: nowrap; }
@@ -420,6 +423,24 @@
 .geo-flow__table th, .geo-flow__table td { padding: .15rem .5rem; text-align: right; border-bottom: 1px solid var(--lab-color-border); }
 .geo-flow__table th[scope=row], .geo-flow__table thead th:first-child { text-align: left; }
 .geo-flow__note { margin: .5rem 0 0; font-size: .75rem; color: var(--lab-color-text-subtle); }
+.geo-flow__table sub { font-size: .7em; }
+/* Error-field correction (MODEL.md version 10, D-051): the control, its note, and the attached-validity marker. */
+.geo-correction { display: grid; gap: var(--lab-space-1); margin-top: var(--lab-space-2); }
+.geo-correction__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
+.geo-correction__model { color: var(--lab-color-text-subtle); }
+.geo-flow__preview { margin: var(--lab-space-2) 0 0; font-size: .75rem; color: var(--lab-color-text-muted); font-style: italic; }
+.geo-outside { color: var(--lab-status-mismatch-fg); font-family: var(--lab-font-sans); font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.geo-flow__outside { margin: .5rem 0 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: .75rem; color: var(--lab-status-mismatch-fg);
+  background: var(--lab-status-mismatch-bg); border: 1px solid var(--lab-status-mismatch-border); border-radius: var(--lab-radius-sm); }
+.geo-flow__node[data-outside=true] circle { stroke: var(--lab-status-mismatch-fg); }
+.geo-flow__fixtures { margin-top: var(--lab-space-3); container-type: inline-size; }
+.geo-flow__fixtures h3 { margin: 0; font-size: .8rem; font-weight: 600; display: flex; justify-content: space-between; gap: .5rem; }
+.geo-flow__fixtures h3 span { font-weight: 400; color: var(--lab-color-text-subtle); font-size: .75rem; }
+.geo-flow__fixture-list { display: grid; gap: var(--lab-space-2); margin-top: var(--lab-space-2); }
+.geo-flow__sources { margin-top: var(--lab-space-2); font-size: .75rem; color: var(--lab-color-text-muted); }
+.geo-flow__sources summary { min-height: 24px; cursor: pointer; }
+.geo-flow__sources ul { margin: var(--lab-space-1) 0 0; padding-left: 1.1rem; display: grid; gap: var(--lab-space-1); }
+.geo-strike__outside { grid-column: 1 / -1; color: var(--lab-status-mismatch-fg); font: 600 .7rem var(--lab-font-sans); }
 
 /* "How the heat moves" (D-039): the story of the 3D heat comets in plain words, each with the mark it explains. */
 .heat-story { list-style: none; margin: .25rem 0 0; padding: .6rem .8rem; display: grid; gap: .35rem; font-size: .82rem; line-height: 1.35;

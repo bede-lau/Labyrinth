@@ -3,7 +3,20 @@
 // reproduces every golden checkpoint of the Python reference to model.golden.relativeTolerance.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { coilsAt, createModel, gauss, paramsOf, seedingAt, spunUpState, stepsFor, wrap, type Diagnostics } from './model';
+import {
+  coilsAt,
+  correctionAt,
+  createModel,
+  errorFieldWeights,
+  gauss,
+  paramsOf,
+  residualField,
+  seedingAt,
+  spunUpState,
+  stepsFor,
+  wrap,
+  type Diagnostics,
+} from './model';
 import { Simulation } from './sim';
 import { PARAMETER_NAMES, type HeatfieldArtifact } from './types';
 
@@ -21,7 +34,7 @@ const relErr = (got: number, want: number) => Math.abs(got - want) / Math.max(Ma
 test('H8 the port reproduces every golden checkpoint of the Python reference to relativeTolerance', { timeout: 60_000 }, () => {
   const tol = ART.model.golden.relativeTolerance;
   expect(tol).toBe(2e-6);
-  expect(ART.model.golden.scenarios.map((s) => s.id)).toEqual(['coils-off', 'coils-D1-D3', 'switch-at-1s', 'seeding-at-1s']);
+  expect(ART.model.golden.scenarios.map((s) => s.id)).toEqual(['coils-off', 'coils-D1-D3', 'switch-at-1s', 'seeding-at-1s', 'uncorrected-at-1s']);
   let compared = 0;
   let worst = 0;
   for (const sc of ART.model.golden.scenarios) {
@@ -49,8 +62,11 @@ test('H8 the port reproduces every golden checkpoint of the Python reference to 
       }
     });
   }
-  // 4 scenarios × 3 checkpoints × (1 mean + 1 radiated fraction + 8 probes + 4 tiles + 4 fluxes).
-  expect(compared).toBe(4 * 3 * 18);
+  // 5 scenarios × 3 checkpoints × (1 mean + 1 radiated fraction + 8 probes + 4 tiles + 4 fluxes).
+  expect(compared).toBe(5 * 3 * 18);
+  // uncorrected-at-1s (version 10): the correction "none" of step 1000 is the same entry's, not inherited.
+  const unc = ART.model.golden.scenarios.find((s) => s.id === 'uncorrected-at-1s')!;
+  expect(unc.coilSchedule).toEqual([{ fromStep: 0, coils: OFF }, { fromStep: 1000, coils: OFF, errorFieldCorrection: 'none' }]);
   // seeding-at-1s: its state 1000 is coils-off's (the target of step 1000 first acts on f_1001), then f follows the lag.
   const seeded = ART.model.golden.scenarios.find((s) => s.id === 'seeding-at-1s')!;
   expect(seeded.coilSchedule[1]!.seeding).toBe(P.fRadMax);
@@ -411,4 +427,138 @@ test('seedingAt: the seeding of the same schedule entry as the coils, not inheri
   for (let n = 200; n < 250; n++) f = model.radiationStep(f, undefined);
   expect(checkpoints[3]!.fRad).toBeCloseTo(f, 12);
   expect(checkpoints[3]!.fRad).toBeLessThan(checkpoints[2]!.fRad);
+});
+
+// ---- version 10 (D-051): the error field and its correction share the power between the divertors -----------------
+
+/** Population standard deviation over the mean (Gao et al. 2026, eq. 7, one half: divide by N). */
+const rstd = (v: readonly number[]) => {
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  return Math.sqrt(v.reduce((a, x) => a + (x - mean) ** 2, 0) / v.length) / mean;
+};
+
+test('H8 version 10: with full correction every e_k is exactly 1 and the shares are the version-9 formula, bit for bit', () => {
+  expect(model.errorWeights('full')).toEqual([1, 1, 1, 1]);
+  // Version 9's share formula (no e_k), independently: u_k = mean_j s_k[j], P_k = P·(1 − f)·u_k·Σu/Σu.
+  const u = model.phiK.map((_, k) => {
+    let sum = 0;
+    for (let j = 0; j < model.nPhi; j++) {
+      const G = model.phiK.map((pk) => gauss(wrap(model.phi[j]! - pk), Math.PI / model.nDiverters));
+      let den = G[0]!;
+      for (let m = 1; m < model.nDiverters; m++) den = den + G[m]!;
+      sum += G[k]! / den;
+    }
+    return sum / model.nPhi;
+  });
+  let total = u[0]!;
+  for (let k = 1; k < 4; k++) total = total + u[k]!;
+  for (const f of [P.fRad, P.fRadMax]) {
+    const v9 = u.map((uk) => ((P.Pheat * (1 - f)) * uk * 1 * total) / total);
+    expect(Array.from(model.edge(7, OFF, f, 'full').shares)).toEqual(v9);
+    expect(Array.from(model.edge(7, OFF, f).shares)).toEqual(v9); // the default is full
+  }
+});
+
+test('H8 version 10: step 6a weights follow the closed form; power is conserved and moved, never made', () => {
+  const deg = Math.PI / 180;
+  const closed = (phiDeg: number, b1: number, b2: number) =>
+    Math.max(0, 1 + 0.72 * (b1 / 1e-4) * Math.cos((phiDeg + 15) * deg - 117 * deg) + 0.7 * (b2 / 1e-4) * Math.cos(2 * (phiDeg + 15) * deg - 84 * deg));
+  const none = model.errorWeights('none');
+  const trim = model.errorWeights('trim');
+  none.forEach((e, k) => expect(e).toBeCloseTo(closed(90 * k, 0.5e-4, 0.5e-4), 5));
+  trim.forEach((e, k) => expect(e).toBeCloseTo(closed(90 * k, 0, 0.5e-4), 5));
+  // MODEL.md version 10: no correction gives D1…D4 1.131, 1.146, 1.281, 0.442.
+  [1.130877, 1.146409, 1.280573, 0.442142].forEach((v, k) => expect(relErr(none[k]!, v)).toBeLessThan(1e-5));
+  expect(model.errorFieldNorm).toBe(1e-4); // read from κ's unit "per 1e-4"
+  for (const c of ['full', 'trim', 'none'] as const) {
+    for (const coils of [OFF, ALL_ON, [1, 0, 1, 0]]) {
+      const sh = model.edge(42, coils, P.fRad, c).shares;
+      const sum = sh.reduce((a, b) => a + b, 0);
+      expect(relErr(sum, P.Pheat * (1 - P.fRad))).toBeLessThan(1e-12);
+    }
+  }
+  const sym = model.edge(42, OFF, P.fRad, 'full').shares;
+  const unc = model.edge(42, OFF, P.fRad, 'none').shares;
+  // D3 gains most and D4 loses: the n = 2 term puts the most power on D3, not on D2 (MODEL.md version 10).
+  expect(unc.indexOf(Math.max(...unc))).toBe(2);
+  expect(unc[3]! / sym[3]!).toBeLessThan(0.5);
+  // The cache tells the settings apart, and an unknown setting is refused.
+  expect(unc[0]).not.toBe(sym[0]);
+  expect(() => model.edge(42, OFF, P.fRad, 'half' as never)).toThrow(/errorFieldCorrection must be one of/);
+});
+
+test('H8 version 10: the port reproduces model.shareFixtures from the five unit weights at φ = 72°·m (the clipped worst phase included)', () => {
+  const ring = Array.from({ length: 5 }, (_, m) => (2 * Math.PI * m) / 5);
+  const params = paramsOf(ART);
+  const fx = Object.fromEntries(ART.model.shareFixtures.map((f) => [f.id, f]));
+  expect(Object.keys(fx)).toEqual(['rstd-trim-best', 'rstd-trim-worst', 'rstd-full']);
+  const residual: Record<string, [number, number]> = {
+    'rstd-trim-best': [0, params.errorFieldB2],
+    'rstd-trim-worst': [2 * params.errorFieldB1, params.errorFieldB2],
+    'rstd-full': [0, 0],
+  };
+  for (const [id, beta] of Object.entries(residual)) {
+    const w = errorFieldWeights(params, model.errorFieldNorm, ring, beta);
+    const got = rstd(w);
+    const want = fx[id]!.computed;
+    expect(want === 0 ? Math.abs(got) : relErr(got, want), id).toBeLessThan(1e-6);
+    if (id === 'rstd-trim-worst') expect(Math.min(...w)).toBe(0); // the m = 4 weight clips at 0
+  }
+  expect(fx['rstd-trim-worst']!.computed).toBeCloseTo(0.5426909, 6);
+  // None matches at 2 significant figures: the artifact says so and the view shows it.
+  expect(ART.model.shareFixtures.map((f) => f.matches)).toEqual([false, false, false]);
+  expect(residualField(params, 'trim')).toEqual([0, params.errorFieldB2]);
+  expect(residualField(params, 'none')).toEqual([params.errorFieldB1, params.errorFieldB2]);
+});
+
+test('correctionAt: the correction of the same schedule entry as the coils, "full" when omitted, not inherited', () => {
+  const sched = [
+    { fromStep: 0, coils: OFF },
+    { fromStep: 10, coils: OFF, errorFieldCorrection: 'none' as const },
+    { fromStep: 20, coils: ALL_ON },
+    { fromStep: 30, coils: OFF, errorFieldCorrection: 'trim' as const },
+  ];
+  expect([0, 9, 10, 19, 20, 29, 30, 99].map((n) => correctionAt(sched, n))).toEqual(['full', 'full', 'none', 'none', 'full', 'full', 'trim', 'trim']);
+  expect(() => correctionAt([{ fromStep: 0, coils: OFF, errorFieldCorrection: 'off' as never }], 0)).toThrow(/errorFieldCorrection must be one of/);
+});
+
+test('H8 sim.setCorrection reproduces golden uncorrected-at-1s at every checkpoint; the getter reports it; reset returns to full', { timeout: 60_000 }, () => {
+  const tol = ART.model.golden.relativeTolerance;
+  const sc = ART.model.golden.scenarios.find((s) => s.id === 'uncorrected-at-1s')!;
+  const sim = new Simulation(model, model.initialState(), 0);
+  expect(sim.correction).toBe('full');
+  let notified = 0;
+  sim.subscribe(() => notified++);
+  const check = (want: (typeof sc.checkpoints)[number]) => {
+    const got = sim.diagnostics();
+    expect(got.step).toBe(want.step);
+    const pairs: [number, number][] = [
+      [got.meanT, want.meanT],
+      [got.fRad, want.fRad],
+      ...want.probesT.map((v, k): [number, number] => [got.probesT[k]!, v]),
+      ...want.peakTileC.map((v, k): [number, number] => [got.peakTileC[k]!, v]),
+      ...want.peakHeatFlux.map((v, k): [number, number] => [got.peakHeatFlux[k]!, v]),
+    ];
+    for (const [g, v] of pairs) expect(relErr(g, v), `step ${want.step}: got ${g}, golden ${v}`).toBeLessThanOrEqual(tol);
+  };
+  sim.advance(1000);
+  sim.setCorrection('none'); // from step 1000 on, as the schedule entry
+  expect(sim.correction).toBe('none');
+  expect(notified).toBe(2);
+  sim.setCorrection('none'); // no change, no notification
+  expect(notified).toBe(2);
+  check(sc.checkpoints[0]!);
+  // The heat flux at state 1000 already uses "none"; the tiles do not yet (they are coils-off's).
+  const off1000 = ART.model.golden.scenarios[0]!.checkpoints.find((c) => c.step === 1000)!;
+  expect(sim.diagnostics().peakTileC).toEqual(sim.model.diagnostics(sim.state, OFF, 'full').peakTileC);
+  expect(relErr(sim.diagnostics().peakHeatFlux[3]!, off1000.peakHeatFlux[3]!)).toBeGreaterThan(0.1);
+  sim.advance(500);
+  check(sc.checkpoints[1]!);
+  sim.advance(1500);
+  check(sc.checkpoints[2]!);
+  expect(sim.appliedControls.correction).toBe('none');
+  expect(sim.commandedControls.correction).toBe('none');
+  sim.reset();
+  expect(sim.correction).toBe('full');
+  expect(() => sim.setCorrection('half' as never)).toThrow(/errorFieldCorrection must be one of/);
 });

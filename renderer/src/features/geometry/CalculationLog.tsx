@@ -5,6 +5,8 @@ import { SubscriptText } from '../heatfield/SubscriptText';
 import { useLiveStatus } from '../../lib/liveStatus';
 import { openLogKernel } from './logKernel';
 import type { TubeField } from './tubeResponse';
+import { CORRECTION_WORDS } from './ErrorFieldControl';
+import type { Correction } from '../heatfield/types';
 
 type Kernel = NonNullable<Awaited<ReturnType<typeof openLogKernel>>>;
 type Result = Awaited<ReturnType<Kernel['read']>>;
@@ -116,7 +118,7 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
   }, [tubes]);
 
   const [live, setLive] = useState<(Pick<RecordEntry, 'values' | 'source'> & {
-    time: number; peaks: number[]; action: string; fRad: number; seeding: number;
+    time: number; peaks: number[]; action: string; fRad: number; seeding: number; correction: Correction;
   }) | null>(null);
   useEffect(() => {
     if (!enabled) { setLive(null); return; }
@@ -134,9 +136,10 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
       const action = routeText({coils: sim.commandedCoils, seeding: sim.seeding}, sim.model.params.fRad);
       const fRad = sim.f;
       const seeding = sim.seeding;
+      const correction = sim.correction;
       const drive = Float32Array.from(sim.model.drive(sim.coils, sim.absoluteTime));
       void calculate(drive).then(result => {
-        if (id === sequence) setLive({time, peaks, action, fRad, seeding, ...result});
+        if (id === sequence) setLive({time, peaks, action, fRad, seeding, correction, ...result});
       });
     };
     sample();
@@ -186,6 +189,8 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
         </div>
         <div className="calc-route"><small>Control action</small><strong><SubscriptText text={current ? current.action : latest ? routeText(latest.decision, sim.model.params.fRad) : '—'} /></strong></div>
         {current ? <RadiationLine f={current.fRad} target={current.seeding} /> : latest && <RadiationLine f={latest.decision.fRad} target={latest.decision.seeding} />}
+        {current && <div className="calc-route" data-testid="calc-correction"><small>Error-field correction (model; set per discharge, not by the loop)</small>
+          <strong>{CORRECTION_WORDS[current.correction]}</strong></div>}
         <div className="calc-fields">{values.map(({field,change,index},k) => {
           const tube = tubes[k]!.tube;
           return <div className="calc-field" key={tube.id} title={current?.source ?? latest?.source}>

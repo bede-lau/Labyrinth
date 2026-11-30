@@ -1,4 +1,5 @@
-"""Edge heat model, version 9: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032; D-047).
+"""Edge heat model, version 10: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032; D-047;
+D-051).
 
 This is NOT a simulation of W7-X. The scrape-off layer at each divertor is the textbook two-point model (Spitzer
 parallel conduction, sheath, pressure balance), fed by a fixed heating power, so the power that reaches the targets
@@ -24,7 +25,9 @@ artifact (`inputs_from_artifact` on the 7-significant-figure dict, see `artifact
   and the diagnostics of the state after n steps); the seeding target of step n is that same entry's "seeding"
   (omitted: fRad), clamped to [fRad, fRadMax];
 * the loads of step n use the state's f_n; after the tiles, f_(n+1) = f_n + (r_n - f_n)(1 - exp(-dt/tauRad)), and the
-  new state's LCFS temperature uses the coils of step n and f_(n+1).
+  new state's LCFS temperature uses the coils of step n and f_(n+1);
+* version 10 (D-051): the error-field correction of step n is that same entry's "errorFieldCorrection" (omitted:
+  "full", not inherited); it sets the error-field weights e_k of step 6a, which are exactly 1 with "full".
 """
 from __future__ import annotations
 
@@ -37,7 +40,7 @@ import numpy as np
 TWO_PI = 2 * math.pi
 N_DIVERTERS = 4
 
-# name: (value, unit, symbol, description). MODEL.md's table (version 9, D-032, D-047). The operating point (Pheat 6 MW,
+# name: (value, unit, symbol, description). MODEL.md's table (version 10, D-032, D-047, D-051). The operating point (Pheat 6 MW,
 # fRad 0.3, wettedArea 0.1 m^2) was chosen so that, with every coil off, the two diverters whose strike lines sit at
 # the higher |B| (D1, D4: field compression ~1.23) pass the tile limit and the other two (D2, D3: ~1.02) do not. The
 # four schematic diverters carry the power W7-X's ten units share. Spitzer's exponent and the fixed iteration count of
@@ -113,7 +116,50 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "tileLimit": (1200.0, "°C", "T_lim", "tile surface temperature limit (operational, illustrative)"),
     "dt": (0.001, "s", "Δt", "time step"),
     "spinup": (3.0, "s", "t_spin", "the view starts from the state after this time with every coil off"),
+    # version 10 (D-051): the intrinsic error field and its correction share the power between the divertors (step 6a)
+    "errorFieldB1": (0.5e-4, "–", "b₁₁", "intrinsic n = 1 error field |b11| at the LCFS, normalised to B: ≈ 0.5·10⁻⁴ "
+                     "(Gao et al., Nucl. Fusion 66 (2026) 076015, which also cites an earlier estimate of "
+                     "(0.8 ± 0.1)·10⁻⁴)"),
+    "errorFieldB2": (0.5e-4, "–", "b₂₂", "intrinsic n = 2 error field |b22| at the LCFS: ≈ 0.5·10⁻⁴ (Gao et al., "
+                     "Nucl. Fusion 66 (2026) 076015)"),
+    "shareKappa1": (0.72, "per 1e-4", "κ₁", "n = 1 modulation of the divertor power per 10⁻⁴ of |b11|: A1/a0 = 29/80 ≈ "
+                    "0.36 at 0.5·10⁻⁴ in Gao et al.'s EMC3-Lite example (Nucl. Fusion 66 (2026) 076015, 800 kW, "
+                    "χ⊥ = 1 m²/s), taken as linear; valid up to |b| ≈ 10⁻⁴ (above it Gao et al.'s cosine fit fails)"),
+    "shareKappa2": (0.70, "per 1e-4", "κ₂", "n = 2 modulation of the divertor power per 10⁻⁴ of |b22|: A2/a0 = 28/80 ≈ "
+                    "0.35 at 0.5·10⁻⁴ in the same EMC3-Lite example (Gao et al., Nucl. Fusion 66 (2026) 076015), "
+                    "linear, same validity"),
+    "errorFieldPhase1": (2.042035, "rad", "ψ₁", "angle of the n = 1 power peak (117°): Gao et al.'s simulated example "
+                         "(Nucl. Fusion 66 (2026) 076015) peaks at −45° for a b11 phase of 0, and the intrinsic b11 "
+                         "phase is 162°, so 117°. ASSUMPTION: the power pattern turns with the field phase (the sign "
+                         "convention is not stated). Check: it puts the most power on the upper unit of module 2, as "
+                         "measured (Lazerson et al., PPCF 60 (2018) 124002; Gao et al. 2026: 2u hottest)"),
+    "errorFieldPhase2": (1.466077, "rad", "ψ₂", "angle parameter of the n = 2 power pattern (84°): the intrinsic b22 "
+                         "phase −126° (Gao et al., Nucl. Fusion 66 (2026) 076015, forward field) plus the example's "
+                         "−150° offset, −276° ≡ 84°. ILLUSTRATIVE: no measured unit pattern for n = 2 alone"),
+    "unitPhaseOffset": (0.2617994, "rad", "δ", "each modelled divertor stands for the upper unit of a module, centred "
+                        "15° from the module centre (control coils at ±15°, Gao et al., Nucl. Fusion 66 (2026) 076015); "
+                        "which half-module holds the upper unit is an inference, not stated in the sources"),
+    "trimCurrent": (109.0, "A", "I_trim", "trim-coil amplitude that cancels b11 = 0.5·10⁻⁴ (Gao et al., Nucl. Fusion "
+                    "66 (2026) 076015; display only, the model reads the correction setting)"),
+    "controlCurrent": (480.0, "A", "I_cc,2", "n = 2 control-coil amplitude that cancels b22 = 0.5·10⁻⁴ (Gao et al., "
+                       "Nucl. Fusion 66 (2026) 076015; display only, the model reads the correction setting)"),
+    "tTargetMin": (0.008, "keV", "T_t,min", "attached two-point validity floor: below it volume losses and detachment "
+                   "dominate, and the model's numbers are outside its validity (D-047, D-051)"),
 }
+# version 10 (D-051): error-field correction settings -> (x_1, x_2), the corrected fraction of each mode
+CORRECTIONS: dict[str, tuple[int, int]] = {"full": (1, 1), "trim": (1, 0), "none": (0, 0)}
+DEFAULT_CORRECTION = "full"
+FIVE_UNITS = 5  # the fixtures' ring: five upper units at phi = 72 deg * m (GAO26's Rstd is per half, N = 5)
+# claimed (Gao et al. 2026, forward field, standard configuration, 1.8 MW ECRH): id, description, claimed, decimals,
+# residual (beta_1, beta_2) in units of the intrinsic |b11|, |b22|
+SHARE_FIXTURES: tuple[tuple[str, str, float, int, tuple[float, float]], ...] = (
+    ("rstd-trim-best", "Rstd of the five units' power, trim coils at their best phase (b11 cancelled, b22 left)",
+     0.27, 2, (0.0, 1.0)),
+    ("rstd-trim-worst", "Rstd of the five units' power, trim coils at their worst phase (b11 doubled, b22 left)",
+     0.75, 2, (2.0, 1.0)),
+    ("rstd-full", "Rstd of the five units' power, trim coils (109 A) and the n = 2 control-coil pattern (480 A)",
+     0.067, 3, (0.0, 0.0)),
+)
 MODEL_MD_START = {"Pheat": 7.5, "wettedArea": 0.1}  # MODEL.md's values of the two operating-point parameters
 TUNED = ("Pheat", "wettedArea")
 TUNING_RANGES = {"Pheat": (2.0, 8.0), "wettedArea": (0.1, 0.2)}
@@ -133,12 +179,17 @@ SCENARIOS: tuple[dict, ...] = (
      "coilSchedule": ({"fromStep": 0, "coils": (0, 0, 0, 0)},
                       {"fromStep": 1000, "coils": (0, 0, 0, 0), "seeding": PARAMETERS["fRadMax"][0]}),
      "checkpoints": (1000, 1500, 3000)},
+    {"id": "uncorrected-at-1s", "description": "Every coil off; the error-field correction switched off (\"none\") from "
+                                              "step 1000 (t = 1 s).",
+     "coilSchedule": ({"fromStep": 0, "coils": (0, 0, 0, 0)},
+                      {"fromStep": 1000, "coils": (0, 0, 0, 0), "errorFieldCorrection": "none"}),
+     "checkpoints": (1000, 1500, 3000)},
 )
-ALL_ON = ({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tuning"), not golden
+ALL_ON =({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tuning"), not golden
 ALL_OFF = SCENARIOS[0]["coilSchedule"]
 # D-047: every coil on with the seeding target at fRadMax from step 0 (regime check, not golden)
 ALL_ON_SEEDED = ({"fromStep": 0, "coils": (1, 1, 1, 1), "seeding": PARAMETERS["fRadMax"][0]},)
-T_T_MIN = 0.008  # keV: the build refuses an fRadMax whose coils-off target temperature falls below 8 eV (D-047: the
+T_T_MIN = PARAMETERS["tTargetMin"][0]  # keV (written as parameter tTargetMin): the build refuses an fRadMax whose coils-off target temperature falls below 8 eV (D-047: the
 # attached two-point model fails below ~10 eV; the 0.6 ceiling gives ~9 eV)
 REGIME_STEP = 3000
 
@@ -151,6 +202,53 @@ def wrap(x):
 def gauss(x, sigma: float):
     """g(x, sigma) = exp(-x^2/(2 sigma^2))."""
     return np.exp(-(x * x) / (2 * sigma * sigma))
+
+
+def check_correction(correction: str) -> str:
+    if correction not in CORRECTIONS:
+        raise ValueError(f"errorFieldCorrection must be one of {sorted(CORRECTIONS)}, got {correction!r}")
+    return correction
+
+
+def residual_field(params: Mapping[str, float], correction: str) -> tuple[float, float]:
+    """Step 6a: beta_n = b_n,int * (1 - x_n), the |b_nn| left after the correction (x_n = 1: mode n corrected)."""
+    x1, x2 = CORRECTIONS[check_correction(correction)]
+    return params["errorFieldB1"] * (1 - x1), params["errorFieldB2"] * (1 - x2)
+
+
+def error_field_weights(params: Mapping[str, float], phis: Sequence[float], beta: tuple[float, float]) -> list[float]:
+    """Step 6a (version 10, D-051): e_k = max(0, (1 + t_1) + t_2), t_n = kappa_n (beta_n/1e-4) cos(n (phi_k + delta) -
+    psi_n): the error field's n = 1 and n = 2 power modulation of divertor k (kappa per 1e-4 of |b_nn|). With beta = 0
+    every e_k is exactly 1."""
+    d = params["unitPhaseOffset"]
+    out = []
+    for phi in phis:
+        t1 = params["shareKappa1"] * (beta[0] / 1e-4) * math.cos(1 * (phi + d) - params["errorFieldPhase1"])
+        t2 = params["shareKappa2"] * (beta[1] / 1e-4) * math.cos(2 * (phi + d) - params["errorFieldPhase2"])
+        out.append(max(0.0, (1 + t1) + t2))
+    return out
+
+
+def relative_std(values: Sequence[float]) -> float:
+    """GAO26 eq. 7 for one half: population standard deviation (divide by N) over the mean."""
+    n = len(values)
+    mean = sum(values) / n
+    return math.sqrt(sum((v - mean) ** 2 for v in values) / n) / mean
+
+
+def share_fixtures(params: Mapping[str, float]) -> list[dict]:
+    """GAO26's Rstd (claimed) against the model's (computed from the five unit weights e_m at phi = 72 deg * m, the
+    unit offset delta added in step 6a). The power of unit m is proportional to e_m (equal sectors, no coil shift).
+    Compared at the claim's printed precision (2 significant figures)."""
+    phis = [TWO_PI * m / FIVE_UNITS for m in range(FIVE_UNITS)]
+    out = []
+    for fid, description, claimed, decimals, (r1, r2) in SHARE_FIXTURES:
+        beta = (r1 * params["errorFieldB1"], r2 * params["errorFieldB2"])
+        computed = relative_std(error_field_weights(params, phis, beta))
+        out.append({"id": fid, "description": description, "claimed": claimed, "computed": computed,
+                    "printedDecimals": decimals,
+                    "matches": bool(round(computed, decimals) == round(claimed, decimals))})
+    return out
 
 
 def parameter_records() -> dict[str, dict]:
@@ -268,23 +366,30 @@ class Model:
         """The radiated fraction to use: f, or the intrinsic fRad when None."""
         return self.inp.params["fRad"] if f is None else float(f)
 
-    def power_shares(self, coils: Sequence[float] = (0,) * N_DIVERTERS, f: float | None = None) -> np.ndarray:
+    def error_weights(self, correction: str = DEFAULT_CORRECTION) -> list[float]:
+        """Step 6a (version 10): the error-field weight e_k of each divertor for this correction setting."""
+        return error_field_weights(self.inp.params, self.inp.phi_k, residual_field(self.inp.params, correction))
+
+    def power_shares(self, coils: Sequence[float] = (0,) * N_DIVERTERS, f: float | None = None,
+                     correction: str = DEFAULT_CORRECTION) -> np.ndarray:
         """Step 6: u_k = mean_c(s_k[c]); a coil on lowers its divertor's weight by 1 - eta (renormalised below),
-        f_k = 1 - eta c_k, P_k = P_heat (1 - f_rad) u_k f_k (sum_m u_m) / (sum_m u_m f_m) (MW), uniform heating, with
-        f_rad the state's radiated fraction f_n (version 9; None: fRad). The sum over k is P_heat (1 - f_rad) whatever
-        the coils."""
+        f_k = 1 - eta c_k, e_k the error-field weight of step 6a (version 10; 1 with full correction),
+        P_k = P_heat (1 - f_rad) u_k e_k f_k (sum_m u_m) / (sum_m u_m e_m f_m) (MW), uniform heating, with f_rad the
+        state's radiated fraction f_n (version 9; None: fRad). The sum over k is P_heat (1 - f_rad) whatever the coils
+        and the correction."""
         p = self.inp.params
         f_rad = self.radiated(f)
+        e = self.error_weights(correction)
         u = [float(self.sector[k].mean()) for k in range(N_DIVERTERS)]
         f = [1 - p["shareShift"] * float(coils[k]) for k in range(N_DIVERTERS)]
         total = u[0]
-        weighted = u[0] * f[0]
+        weighted = u[0] * e[0] * f[0]
         for k in range(1, N_DIVERTERS):
             total = total + u[k]
-            weighted = weighted + u[k] * f[k]
+            weighted = weighted + u[k] * e[k] * f[k]
         if not weighted > 0:  # no heating reaches the edge: nothing to share
             return np.zeros(N_DIVERTERS)
-        return np.array([p["Pheat"] * (1 - f_rad) * u[k] * f[k] * total / weighted for k in range(N_DIVERTERS)])
+        return np.array([p["Pheat"] * (1 - f_rad) * u[k] * e[k] * f[k] * total / weighted for k in range(N_DIVERTERS)])
 
     def compression(self, B: np.ndarray, a: np.ndarray) -> np.ndarray:
         """Step 7: b_k = |B| at the strike line on plane j_k (linear in theta between grid nodes) / B_0."""
@@ -359,17 +464,19 @@ class Model:
             x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
         return q_t, t_u, t_t, w
 
-    def solve(self, n: int, coils: Sequence[int], f: float | None = None) -> dict:
-        """Steps 1-10 at t_n for these coils and radiated fraction f (None: fRad); cached per (n, coils, f)."""
+    def solve(self, n: int, coils: Sequence[int], f: float | None = None,
+              correction: str = DEFAULT_CORRECTION) -> dict:
+        """Steps 1-10 at t_n for these coils, radiated fraction f (None: fRad) and error-field correction (version 10);
+        cached per (n, coils, f, correction)."""
         f = self.radiated(f)
-        key = (n, tuple(float(c) for c in coils), f)
+        key = (n, tuple(float(c) for c in coils), f, check_correction(correction))
         hit = self._cache.get(key)
         if hit is not None:
             return hit
         a = self.coil_drive(coils, self.time(n))
         B = self.field(a)
         b = self.compression(B, a)
-        shares = self.power_shares(coils, f)
+        shares = self.power_shares(coils, f, correction)
         ep = [self.edge_point(float(shares[k] * b[k])) for k in range(N_DIVERTERS)]  # steps 8, 8b, 10
         out = {"a": a, "B": B, "b": b, "w": np.array([e[3] for e in ep]), "q_t": np.array([e[0] for e in ep]),
                "Tu": np.array([e[1] for e in ep]), "Tt": np.array([e[2] for e in ep])}
@@ -378,11 +485,12 @@ class Model:
         self._cache[key] = out
         return out
 
-    def lcfs_temperature(self, n: int, coils: Sequence[int], f: float | None = None) -> np.ndarray:
+    def lcfs_temperature(self, n: int, coils: Sequence[int], f: float | None = None,
+                         correction: str = DEFAULT_CORRECTION) -> np.ndarray:
         """Step 12 (version 7): the LCFS sits at its plane's upstream temperature, T[c] = T_u(phi_j) =
         sum_k s_k(phi_j) T_u,k. The island divertor's targets lie outside the LCFS: the two-point drop to T_t is in the
         scrape-off layer, at the targets, not on this surface."""
-        sol = self.solve(n, coils, f)
+        sol = self.solve(n, coils, f, correction)
         return (self.sector * sol["Tu"][:, None]).sum(axis=0)[:, None] * np.ones((1, self.inp.n_theta))
 
     # ---- core temperature from energy confinement (cross-sections) ----------------------------------------------------
@@ -424,15 +532,16 @@ class Model:
         p = self.inp.params
         return f + (self.seeding_target(seeding) - f) * (1 - math.exp(-p["dt"] / p["tauRad"]))
 
-    def step(self, st: State, coils: Sequence[int], seeding: float | None = None) -> State:
-        """One step n -> n+1: tiles from the loads at t_n with the coils of step n and f_n (step 11); the radiated
-        fraction f_(n+1) towards the seeding target of step n (step 13); T of the new state at t_(n+1) with the same
-        coils and f_(n+1) (step 12)."""
-        sol = self.solve(st.n, coils, st.f)
+    def step(self, st: State, coils: Sequence[int], seeding: float | None = None,
+             correction: str = DEFAULT_CORRECTION) -> State:
+        """One step n -> n+1: tiles from the loads at t_n with the coils and error-field correction of step n and f_n
+        (step 11); the radiated fraction f_(n+1) towards the seeding target of step n (step 13); T of the new state at
+        t_(n+1) with the same coils and correction and f_(n+1) (step 12)."""
+        sol = self.solve(st.n, coils, st.f, correction)
         loads = self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
         slab, tiles = self.conduct(st.slab, loads)  # 11
         f_next = self.radiation_step(st.f, seeding)  # 13
-        return State(st.n + 1, self.lcfs_temperature(st.n + 1, coils, f_next), tiles, slab, f_next)  # 12
+        return State(st.n + 1, self.lcfs_temperature(st.n + 1, coils, f_next, correction), tiles, slab, f_next)  # 12
 
     # ---- step 11: the tiles ---------------------------------------------------------------------------------------
     def conductivity(self, T):
@@ -473,19 +582,19 @@ class Model:
         return (slab[..., -1] - p["Tcool"]) / (dz / (2 * self.conductivity(slab[..., -1])) + p["sinkResistance"])
 
     # ---- diagnostics ------------------------------------------------------------------------------------------------
-    def heat_flux_loads(self, st: State, coils: Sequence[int]) -> np.ndarray:
-        """Q_k[i] from the coils at the state's time t_n and its f_n (steps 1-9); (4, nTheta)."""
-        sol = self.solve(st.n, coils, st.f)
+    def heat_flux_loads(self, st: State, coils: Sequence[int], correction: str = DEFAULT_CORRECTION) -> np.ndarray:
+        """Q_k[i] from the coils and correction at the state's time t_n and its f_n (steps 1-9); (4, nTheta)."""
+        sol = self.solve(st.n, coils, st.f, correction)
         return self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
 
-    def diagnostics(self, st: State, coils: Sequence[int]) -> dict:
+    def diagnostics(self, st: State, coils: Sequence[int], correction: str = DEFAULT_CORRECTION) -> dict:
         return {
             "step": st.n,
             "t": self.time(st.n),
             "probesT": [float(st.T[j, i]) for i, j in self.inp.probes],
             "meanT": float(st.T.mean()),
             "peakTileC": [float(v) for v in st.tiles.max(axis=1)],
-            "peakHeatFlux": [float(v) for v in self.heat_flux_loads(st, coils).max(axis=1)],
+            "peakHeatFlux": [float(v) for v in self.heat_flux_loads(st, coils, correction).max(axis=1)],
             "fRad": float(st.f),
         }
 
@@ -517,6 +626,8 @@ class Model:
             raise ValueError("the heat-sink resistance must not be negative")
         if not (0 <= p["fRad"] <= p["fRadMax"] < 1 and p["tauRad"] > 0):
             raise ValueError("the radiated fraction needs 0 <= fRad <= fRadMax < 1 and tauRad > 0")
+        if not all(p[k] >= 0 for k in ("errorFieldB1", "errorFieldB2", "shareKappa1", "shareKappa2")):
+            raise ValueError("the error-field amplitudes and their power modulations must not be negative")
         # The fixed N_2pt iterations converge while the layer is conduction-limited (the map's slope -2(T_t/T_u)^nu
         # stays small); far beyond, they oscillate. Check the result at the operating loads, every coil off and every
         # coil on, with no seeding (fRad) and at the seeding ceiling (fRadMax): the sheath with pressure balance must
@@ -535,9 +646,9 @@ class Model:
         # D-047: the actuator is radiative and attached. At the seeding ceiling with every coil off, the two-point
         # target temperature must stay >= T_T_MIN (8 eV); colder, the attached model's missing volume losses dominate.
         cold = float(self.solve(0, (0,) * N_DIVERTERS, p["fRadMax"])["Tt"].min())
-        if not cold >= T_T_MIN:
+        if not cold >= p["tTargetMin"]:
             raise ValueError(f"fRadMax {p['fRadMax']:g} leaves the attached two-point model: T_t {1000 * cold:.2f} eV "
-                             f"< {1000 * T_T_MIN:g} eV with every coil off (detachment is not modelled, D-047)")
+                             f"< {1000 * p['tTargetMin']:g} eV with every coil off (detachment is not modelled, D-047)")
         axis = self.confinement()["axisT"]
         if not abs(axis / p["Tcore0"] - 1) < 1e-6:
             raise ValueError(f"Tcore0 {p['Tcore0']:.7g} keV is not the ISS04 axis temperature {axis:.7g} keV (MODEL.md)")
@@ -569,6 +680,12 @@ def seeding_at(schedule: Sequence[Mapping], n: int) -> float | None:
     return None if s is None else float(s)
 
 
+def correction_at(schedule: Sequence[Mapping], n: int) -> str:
+    """Error-field correction of step n (version 10, D-051): the "errorFieldCorrection" of the same entry as coils_at,
+    or "full" when that entry has none. It is not inherited from an earlier entry."""
+    return check_correction(schedule_entry(schedule, n).get("errorFieldCorrection", DEFAULT_CORRECTION))
+
+
 def run(model: Model, schedule: Sequence[Mapping], checkpoints: Sequence[int],
         observe: Callable[[State], None] | None = None) -> tuple[list[dict], State]:
     """Diagnostics of the states after each checkpoint step, and the final state. `observe` sees every state."""
@@ -580,19 +697,21 @@ def run(model: Model, schedule: Sequence[Mapping], checkpoints: Sequence[int],
         if observe is not None:
             observe(st)
         if st.n in wanted:
-            out.append(model.diagnostics(st, coils_at(schedule, st.n)))
+            out.append(model.diagnostics(st, coils_at(schedule, st.n), correction_at(schedule, st.n)))
         if st.n == last:
             return out, st
-        st = model.step(st, coils_at(schedule, st.n), seeding_at(schedule, st.n))
+        st = model.step(st, coils_at(schedule, st.n), seeding_at(schedule, st.n), correction_at(schedule, st.n))
 
 
 def golden(model: Model) -> list[dict]:
-    """The four MODEL.md scenarios with their checkpoints (artifact `model.golden.scenarios`)."""
+    """The MODEL.md scenarios with their checkpoints (artifact `model.golden.scenarios`)."""
     out = []
     for sc in SCENARIOS:
         checkpoints, _ = run(model, sc["coilSchedule"], sc["checkpoints"])
         schedule = [{"fromStep": e["fromStep"], "coils": list(e["coils"]),
-                     **({"seeding": e["seeding"]} if "seeding" in e else {})} for e in sc["coilSchedule"]]
+                     **({"seeding": e["seeding"]} if "seeding" in e else {}),
+                     **({"errorFieldCorrection": e["errorFieldCorrection"]} if "errorFieldCorrection" in e else {})}
+                    for e in sc["coilSchedule"]]
         out.append({"id": sc["id"], "description": sc["description"], "coilSchedule": schedule,
                     "checkpoints": checkpoints})
     return out
@@ -624,3 +743,30 @@ def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> d
             "seededHeatFlux": seeded_cp["peakHeatFlux"], "coldTt": cold_tt,
             "ok": any(v > limit for v in off) and any(v < limit for v in off)
             and all(o < f for o, f in zip(on, off, strict=True)) and all(v < limit for v in seeded)}
+
+
+UNCORRECTED_OFF = ({"fromStep": 0, "coils": (0, 0, 0, 0), "errorFieldCorrection": "none"},)  # not golden
+
+
+def uncorrected(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> dict:
+    """Version 10 (D-051), reported, not required: the error-field weights of every setting; the peak tile
+    temperatures at step 3000 with every coil off and no correction from step 0 (and from 1 s, golden
+    uncorrected-at-1s); and the coldest two-point target with no correction: every coil off at fRad (no seeding), and
+    every coil on with the seeding target at fRadMax over one sweep period. The attached model's validity (T_T_MIN) is
+    checked by the build only at the operating point (full correction); here it is measured and labelled."""
+    p = model.inp.params
+    off = (0,) * N_DIVERTERS
+    late = None
+    for sc in golden_scenarios or ():
+        if sc["id"] == "uncorrected-at-1s":
+            late = next(c["peakTileC"] for c in sc["checkpoints"] if c["step"] == REGIME_STEP)
+    if late is None:
+        late = run(model, SCENARIOS[-1]["coilSchedule"], [REGIME_STEP])[0][0]["peakTileC"]
+    from_zero = run(model, UNCORRECTED_OFF, [REGIME_STEP])[0][0]["peakTileC"]
+    period = int(round(1 / (p["sweepFrequency"] * p["dt"])))
+    tt_off = [float(v) for v in model.solve(REGIME_STEP, off, p["fRad"], "none")["Tt"]]
+    tt_on = np.min([model.solve(n, (1,) * N_DIVERTERS, p["fRadMax"], "none")["Tt"] for n in range(period)], axis=0)
+    return {"weights": {c: model.error_weights(c) for c in CORRECTIONS}, "phis": list(model.inp.phi_k),
+            "offFromZero": from_zero,
+            "offFromOneSecond": late, "ttOff": tt_off, "ttOnSeeded": [float(v) for v in tt_on],
+            "tTMin": p["tTargetMin"]}

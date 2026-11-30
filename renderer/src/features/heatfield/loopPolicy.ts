@@ -34,10 +34,12 @@
 //     may forbid it (`allowProbe: false`) for a quick guard-only decision.
 // The controls are the coils (each sweeps its strike line; with η > 0 it also shifts part of its divertor's power to
 // the others, D-035) and the seeding target (the radiated fraction, D-047). Nothing pipes heat directly from one target
-// to another (D-031).
+// to another (D-031). The error-field correction (version 10, D-051) is NOT a control: it is a per-discharge DC setting,
+// so the loop never changes it, but every forecast runs with the correction in force (request.correction).
 import { controlRamp, type AppliedControls, type RampSpec } from './controlRamp';
 import type { HeatModel, ModelState } from './model';
 import type { Simulation } from './sim';
+import { DEFAULT_CORRECTION, type Correction } from './types';
 
 export interface LoopConfig {
   /** A control may be released only if every tile stays this far below the limit (deg C) in the release look-ahead. */
@@ -82,6 +84,8 @@ export interface LoopRequest {
   config: LoopConfig;
   /** false: never run a release look-ahead in this decision (a quick guard check). Default true. */
   allowProbe?: boolean;
+  /** The error-field correction in force (version 10), held over every forecast; the loop never changes it. Default "full". */
+  correction?: Correction;
 }
 
 export interface LoopOutcome {
@@ -116,6 +120,8 @@ interface Plan {
   ramp?: (step: number) => AppliedControls;
   /** The seeding target held over the forecast (a step target: the model's lag is the response). */
   seeding: number;
+  /** The error-field correction held over the forecast (version 10). */
+  correction: Correction;
 }
 
 /** Per-diverter peak tile temperature over a forecast, the starting state included. */
@@ -147,7 +153,7 @@ function* forecastMax(model: HeatModel, from: ModelState, plan: Plan, steps: num
     // Never cross a sample boundary inside one piece: the peaks are the same however the work is chunked.
     const toSample = FORECAST_SAMPLE - (done % FORECAST_SAMPLE);
     const piece = Math.min(chunk, toSample, steps - done);
-    st = model.advance(st, plan.coils, piece, plan.ramp, plan.seeding);
+    st = model.advance(st, plan.coils, piece, plan.ramp, plan.seeding, plan.correction);
     done += piece;
     work.steps += piece;
     if (done % FORECAST_SAMPLE === 0 || done === steps) {
@@ -181,13 +187,16 @@ export function* decideSteps(model: HeatModel, req: LoopRequest, chunk = FORECAS
   const horizonSteps = guardSteps(model, req);
   const step = Math.max(1, Math.round(chunk));
   const seedNow = model.seedingTarget(target.seeding);
+  const correction = req.correction ?? target.correction ?? DEFAULT_CORRECTION;
 
   const keep: Plan = req.ramp
-    ? { coils: target.coils, ramp: controlRamp(req.ramp.start, req.ramp.end, req.ramp.first, req.ramp.steps), seeding: seedNow }
-    : { coils: target.coils, seeding: seedNow };
+    ? { coils: target.coils, ramp: controlRamp(req.ramp.start, req.ramp.end, req.ramp.first, req.ramp.steps), seeding: seedNow, correction }
+    : { coils: target.coils, seeding: seedNow, correction };
   // "Command these coils now": cross-fade from what is applied now, as Simulation.setCoils would.
   const command = (coils: readonly number[], seeding = seedNow): Plan =>
-    req.responseSteps > 0 ? { coils, ramp: controlRamp(req.applied, { coils }, state.n, req.responseSteps), seeding } : { coils, seeding };
+    req.responseSteps > 0
+      ? { coils, ramp: controlRamp(req.applied, { coils }, state.n, req.responseSteps), seeding, correction }
+      : { coils, seeding, correction };
 
   const work: Work = { steps: 0 };
   const allOn = target.coils.map(() => 1);
@@ -304,6 +313,7 @@ export class LoopController {
       memory: this.memory,
       config: this.config,
       allowProbe,
+      correction: sim.correction,
     };
   }
 

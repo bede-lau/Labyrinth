@@ -61,6 +61,24 @@ test('H7 every broken shape is rejected with a message that names the problem', 
   );
 });
 
+test('H7 version 10 (D-051): the error-field parameters, the schedule correction and the share fixtures are checked', () => {
+  expect(ART.model.version).toBe(10);
+  for (const name of ['errorFieldB1', 'shareKappa2', 'unitPhaseOffset', 'trimCurrent', 'controlCurrent', 'tTargetMin'] as const) {
+    expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>)[name])).toBe(`model.parameters.${name}.value is missing or not finite`);
+  }
+  expect(broken((a) => (a.model.parameters.shareKappa1.value = -0.1))).toBe('model.parameters.shareKappa1 must not be negative (D-051)');
+  expect(broken((a) => (a.model.parameters.errorFieldB2.value = -1e-5))).toBe('model.parameters.errorFieldB2 must not be negative (D-051)');
+  expect(broken((a) => (a.model.parameters.shareKappa1.unit = '–'))).toMatch(/^model\.parameters\.shareKappa1\.unit must be "per <field>"/);
+  expect(broken((a) => (a.model.parameters.tTargetMin.value = 0))).toBe('model.parameters.tTargetMin must be positive (D-051)');
+  expect(broken((a) => ((a.model.golden.scenarios[4]!.coilSchedule[1] as { errorFieldCorrection?: string }).errorFieldCorrection = 'half'))).toBe(
+    'golden scenario uncorrected-at-1s, fromStep 1000: errorFieldCorrection must be one of full, trim, none',
+  );
+  expect(broken((a) => delete (a.model as Partial<typeof a.model>).shareFixtures)).toBe('model.shareFixtures is missing or empty (D-051)');
+  expect(broken((a) => delete (a.model.shareFixtures[0] as Partial<(typeof a.model.shareFixtures)[0]>).matches)).toBe(
+    'model.shareFixtures entry rstd-trim-best needs id, claimed, computed, matches and source',
+  );
+});
+
 test('H7 the gate holds the provenance kinds the contract pins: model output "model", geometry and |B| "derived" (RV-HF-B1)', () => {
   expect(ART.provenance.kind).toBe('model');
   expect(ART.geometryProvenance.kind).toBe('derived');

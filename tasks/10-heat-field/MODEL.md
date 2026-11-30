@@ -1,4 +1,4 @@
-# Edge heat model, version 9: two-point scrape-off layer with an edge-dependent footprint width and a radiative edge actuator, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047; coil parameters D-044–D-046)
+# Edge heat model, version 10: two-point scrape-off layer with an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047, D-051; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -9,7 +9,10 @@ Version 4 (D-033) replaces the lumped tile (gain K, time constant τ_tile) with 
 armour** of the W7-X target elements: 6 mm of NB31 with temperature-dependent conductivity and heat capacity, cooled at
 its back through the copper heat sink by 30 °C water. Version 9 (D-047) makes the radiated fraction a **state** that
 follows a **seeding target** (impurity seeding, W7-X's power-exhaust control at high power) with a first-order lag; the
-actuator is radiative and **attached** only (detachment is not modelled). The heating, transport, sheath and tile inputs are W7-X orders
+actuator is radiative and **attached** only (detachment is not modelled). Version 10 (D-051) adds W7-X's intrinsic
+**error field** (n = 1 and n = 2) and its **correction** (trim coils and an n = 2 control-coil pattern): uncorrected, it
+shares the power unevenly between the divertors; heat never passes plate to plate, it moves through the plasma edge.
+The correction defaults to full, so every version-9 golden is unchanged bit for bit. The heating, transport, sheath and tile inputs are W7-X orders
 of magnitude (the material fits are approximate); the strip width is illustrative and the coil sweep follows W7-X's AC sweep experiment (D-046); nothing
 is fitted to measurements. The operating point is a **high-power case** (below). It is
 **not** a simulation of W7-X, its diverter positions are schematic (the owner's four; W7-X has ten divertor units, so
@@ -91,6 +94,16 @@ document exactly; a change here changes both implementations and the golden valu
 | tileLimit | T_lim | 1200 | °C | tile surface temperature limit (operational, illustrative) |
 | dt | Δt | 0.001 | s | time step |
 | spinup | t_spin | 3 | s | the view starts from the state after this time with every coil off |
+| errorFieldB1 | b₁₁ | 5e-05 | – | intrinsic |b11| at the LCFS, ≈ 0.5·10⁻⁴ (GAO26; an earlier estimate of (0.8 ± 0.1)·10⁻⁴ is cited there) (version 10) |
+| errorFieldB2 | b₂₂ | 5e-05 | – | intrinsic |b22| at the LCFS, ≈ 0.5·10⁻⁴ (GAO26) (version 10) |
+| shareKappa1 | κ₁ | 0.72 | per 1e-4 | n = 1 power modulation per 10⁻⁴ of |b11|: A1/a0 = 29/80 ≈ 0.36 at 0.5·10⁻⁴ in GAO26's EMC3-Lite example (800 kW, χ⊥ = 1 m²/s), linear; valid up to |b| ≈ 10⁻⁴ (GAO26: the cosine fit fails above) |
+| shareKappa2 | κ₂ | 0.7 | per 1e-4 | n = 2 power modulation per 10⁻⁴ of |b22|: A2/a0 = 28/80 ≈ 0.35 at 0.5·10⁻⁴, same example |
+| errorFieldPhase1 | ψ₁ | 2.04204 | rad | 117°: GAO26's simulated example peaks at −45° for a b11 phase of 0; the intrinsic b11 phase is 162°. ASSUMPTION: the power pattern turns with the field phase (sign convention not stated). Check: the most power goes to the module-2 upper unit, as measured (LAZ18, GAO26: 2u hottest) |
+| errorFieldPhase2 | ψ₂ | 1.46608 | rad | 84°: intrinsic b22 phase −126° (GAO26, forward field) plus the example's −150° offset, −276° ≡ 84°; ILLUSTRATIVE (no measured unit pattern for n = 2 alone) |
+| unitPhaseOffset | δ | 0.261799 | rad | 15°: each modelled divertor stands for the upper unit of a module, centred 15° from the module centre (control coils at ±15°, GAO26); which half-module holds the upper unit is an inference |
+| trimCurrent | I_trim | 109 | A | trim-coil amplitude for b11 = 0.5·10⁻⁴ (GAO26); display only |
+| controlCurrent | I_cc,2 | 480 | A | control-coil n = 2 amplitude for b22 = 0.5·10⁻⁴ (GAO26); display only |
+| tTargetMin | T_t,min | 0.008 | keV | attached two-point validity floor: below it volume losses and detachment dominate, and the model's numbers are outside its validity (D-047, D-051); the build refuses an fRadMax that takes the operating point below it, and a divertor below it is marked outside the attached model |
 
 `diverters.thetaCentre` = θ_d = π/2 (the strike line's unswept θ; the top), `diverters.halfWidthTheta` = 0.35 rad
 (drawing only). The θ_d used by the model is the artifact value.
@@ -109,6 +122,9 @@ document exactly; a change here changes both implementations and the golden valu
 - Seeding target r_n (version 9): the optional `seeding` of **that same** schedule entry, clamped,
   r_n = min(max(seeding, fRad), fRadMax); an entry without `seeding` means no seeding, r_n = fRad (it is **not**
   inherited from an earlier entry). It drives step n → n+1 (step 13).
+- Error-field correction (version 10, D-051): the optional `errorFieldCorrection` of **that same** schedule entry,
+  "full", "trim" or "none"; an entry without it means "full" (it is **not** inherited from an earlier entry; any other
+  value is an error). It drives step n → n+1 (steps 6a, 11, 12) and the heat-flux diagnostics of the state after n steps.
 
 ## The edge at time t_n for coils c and radiated fraction f (steps 1–10, quasi-steady)
 
@@ -119,14 +135,20 @@ Let `wrap(x) = x − 2π·floor(x/(2π) + 0.5)` and `g(x, σ) = exp(−x²/(2σ�
 3. Field: B[c] = B_s[c]·(1 + ε Σ_k a_k h_k[c]).
 4. Strike line: θ_s,k = θ_d + A_s·a_k.
 5. (Removed in version 7: the LCFS no longer carries the footprints.)
+6a. Error-field weights (version 10, D-051), with the correction setting of step n: (x_1, x_2) = (1, 1) for "full"
+   (trim coils at 109 A and the n = 2 control-coil pattern at 480 A, GAO26's optimum), (1, 0) for "trim", (0, 0) for
+   "none"; β_n = b_n·(1 − x_n) (b_1 = errorFieldB1, b_2 = errorFieldB2), the field left after the correction;
+   t_n = κ_n·(β_n/10⁻⁴)·cos(n·(φ_k + δ) − ψ_n); e_k = max(0, (1 + t_1) + t_2) (in that order). With "full" every
+   e_k is exactly 1. The AC coil sweep keeps η = 0 (D-045): the sweep moves no average power; the error field does.
 6. Power (energy conservation): sectors s_k[j] = G_k[j]/Σ_m G_m[j], G_k[j] = g(wrap(φ_j − φ_k), π/N_div);
    u_k = mean_c(w[c]·s_k[j]), with w ≡ 1 (a renderer scenario may supply a relative heating density w[c](t); the
    golden runs use none). Coils redistribute (version 6, D-035): f_k = 1 − η·c_k, and
-   P_k = P_heat·(1 − f)·u_k·f_k·(Σ_m u_m)/(Σ_m u_m·f_m) (MW; sums in order m = 0…3), with f the radiated fraction
+   P_k = P_heat·(1 − f)·u_k·e_k·f_k·(Σ_m u_m)/(Σ_m u_m·e_m·f_m) (MW; sums in order m = 0…3; e_k from step 6a, version
+   10: with e ≡ 1 this is exactly version 9's formula), with f the radiated fraction
    the edge is solved for (version 9: the state's f, not the parameter fRad). A coil that is on moves its
    island and lowers its divertor's weight by 1 − η; the renormalisation hands the difference to the others in
    proportion to their shares (D1 alone keeps (1 − η)·4/(4 − η) ≈ 0.757 of its share, so sheds ~24 %); with every coil
-   off or every coil on nothing moves. Σ_k P_k = P_heat·(1 − f) for any coils; the rest, P_heat·f, is radiated (and
+   off or every coil on nothing moves. Σ_k P_k = P_heat·(1 − f) for any coils and any correction; the rest, P_heat·f, is radiated (and
    deposited nowhere in this model).
 7. Field compression at the strike line: j_k = round(φ_k/dφ) mod nPhi; x = θ_s,k/dθ, i₀ = floor(x), w = x − i₀;
    b_k = ((1 − w)·B[j_k, i₀] + w·B[j_k, i₀+1])/B_0 (indices mod nTheta).
@@ -151,26 +173,30 @@ Let `wrap(x) = x − 2π·floor(x/(2π) + 0.5)` and `g(x, σ) = exp(−x²/(2σ�
 
 ## One step, n → n+1
 
-Order of operations (version 9; the port follows it exactly). With the coils c of step n and the seeding target r_n:
-(a) the edge at t_n with c and **f_n** (steps 1–10), and its strip loads Q_k; (b) the tiles from those loads (step 11);
-(c) the radiated fraction **f_(n+1)** (step 13); (d) the new state's LCFS temperature at t_(n+1) with c and
-**f_(n+1)** (step 12). The new state is (n+1, T, tiles, slab, f_(n+1)). So the loads of step n never see f_(n+1); (d)
+Order of operations (version 9; version 10 adds the correction; the port follows it exactly). With the coils c, the
+error-field correction (version 10) and the seeding target r_n of step n:
+(a) the edge at t_n with c, the correction and **f_n** (steps 1–10), and its strip loads Q_k; (b) the tiles from those loads (step 11);
+(c) the radiated fraction **f_(n+1)** (step 13); (d) the new state's LCFS temperature at t_(n+1) with c, the
+same correction and **f_(n+1)** (step 12). The new state is (n+1, T, tiles, slab, f_(n+1)). So the loads of step n never see f_(n+1); (d)
 is computed with step n's coils, and the loads of step n+1 use step n+1's coils with f_(n+1). r_n is the setpoint of
 W7-X's radiated-power feedback, so τ_rad already stands for that closed loop: a supervisory loop that sets r adds no
 second lag. The reference
 signatures are `Model.solve(n, coils, f=None)`, `Model.power_shares(coils, f=None)`,
 `Model.lcfs_temperature(n, coils, f=None)` (f None: fRad), `Model.seeding_target(seeding)`,
 `Model.radiation_step(f, seeding)` and `Model.step(st, coils, seeding=None)` (seeding None: no seeding, r = fRad); the
-state is `State(n, T, tiles, slab, f)`; `seeding_at(schedule, n)` sits beside `coils_at(schedule, n)`.
+state is `State(n, T, tiles, slab, f)`; `seeding_at(schedule, n)` sits beside `coils_at(schedule, n)`. Version 10
+adds a last argument `correction="full"` to `solve`, `power_shares`, `lcfs_temperature`, `step`, `heat_flux_loads` and
+`diagnostics` (step n's correction, used wherever its coils are), `Model.error_weights(correction)` (step 6a) and
+`correction_at(schedule, n)`.
 
-11. Tiles, from the loads at t_n with the coils of step n and f_n. For every strip cell k, i with S = S_k,i and q = Q_k[i]·MW
+11. Tiles, from the loads at t_n with the coils and correction of step n and f_n. For every strip cell k, i with S = S_k,i and q = Q_k[i]·MW
     (W/m²): dz = d/N_z, k(T) = k_ref/(1 + (T − T_ref)/T_k), c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), all from
     the old S. net[0] = q, every other net[z] = 0; for z = 0…N_z−2: G = 2k(S[z])k(S[z+1])/(dz(k(S[z]) + k(S[z+1]))),
     F = G·(S[z] − S[z+1]), net[z] −= F, net[z+1] += F; then net[N_z−1] −= (S[N_z−1] − T_cool)/(dz/(2k(S[N_z−1])) + R_sink).
     S[z] ← S[z] + Δt·net[z]/(ρ·c(S[z])·dz). The surface temperature is Tt_k[i] = S[0] + q·dz/(2k(S[0])) with the new
     S[0]. This is the finite-volume form of ρc(T)∂T/∂t = ∂_z(k(T)∂_zT) with the load entering the surface and the heat
     sink plus water film a thermal resistance R_sink at the back; energy is conserved cell by cell.
-12. The new state's LCFS temperature at t_(n+1) with the same coils and f_(n+1) (version 7, D-036): T[c] = T_u[j] =
+12. The new state's LCFS temperature at t_(n+1) with the same coils and correction and f_(n+1) (version 7, D-036): T[c] = T_u[j] =
     Σ_k s_k[j]·T_u,k, the upstream temperature of the plane. The island divertor's targets lie outside the LCFS, so the
     two-point drop to T_t is in the scrape-off layer; the renderer colours each diverter plate by its T_t,k. No 2D
     transport across the surface and no poloidal variation.
@@ -201,7 +227,7 @@ below 8 eV (the attached model fails below ~10 eV; at 0.6 it is ~9 eV, at 0.8 ~2
 - `meanT` = arithmetic mean of T over all cells.
 - `peakTileC[k]` = max_i Tt_k[i] (the surface temperature).
 - `fRad` = f_n, the state's radiated fraction.
-- `peakHeatFlux[k]` = max_i Q_k[i] at t_n with the coils of step n and f_n (steps 1–9). The narrowed strip (σ_θ/b_k ≈ 0.1 rad)
+- `peakHeatFlux[k]` = max_i Q_k[i] at t_n with the coils and correction of step n and f_n (steps 1–9). The narrowed strip (σ_θ/b_k ≈ 0.1 rad)
   is finer than dθ ≈ 0.13 rad, so while a strike line sits between nodes this grid-sampled peak reads up to ~20–25 % below
   q_t,k; the deposited power is unaffected.
 - Heat-flow vector (renderer only, not golden): conduction along the field lines, F_φ = −T^(ν−1)·(T₊ − T₋)/(2dφ) with
@@ -229,8 +255,12 @@ Scenarios (all from the initial condition, step 0):
 - `seeding-at-1s` (version 9): [0,0,0,0] from step 0; [0,0,0,0] with `seeding` = fRadMax (0.6) from step 1000;
   checkpoints at steps 1000, 1500, 3000. Its state 1000 is coils-off's in every field (f_1000 = fRad: the target of step
   1000 first acts on f_1001).
+- `uncorrected-at-1s` (version 10): [0,0,0,0] from step 0 (full correction); [0,0,0,0] with `errorFieldCorrection` =
+  "none" from step 1000; checkpoints at steps 1000, 1500, 3000. Its state 1000 is coils-off's in probesT, meanT and
+  peakTileC, but its peakHeatFlux is evaluated with step 1000's correction ("none"), as switch-at-1s does for the coils.
+  Every other golden is unchanged by version 10 (e ≡ 1).
 Each checkpoint records `step`, `t`, `probesT`, `meanT`, `peakTileC`, `peakHeatFlux`, `fRad` of the state after `step`
-steps; a schedule entry with seeding writes it as `seeding`.
+steps; a schedule entry with seeding writes it as `seeding`, one with a correction as `errorFieldCorrection`.
 `relativeTolerance` = 2e-6 (the artifact rounds to 7 significant figures); a renderer test reproduces all of them.
 
 ## Operating point (backend, once; then frozen)
@@ -266,6 +296,25 @@ so this is a high-power case, and the model says so. The tile values follow the 
 thick on a CuCrZr heat sink, 30 °C inlet water, designed for 10 MW/m². R_sink is an effective lumped value, not
 calibrated: it puts the CFC/Cu interface at ~1000 °C at 22 MW/m², consistent with element tests in which the interlayer
 approached its ~1100 °C melting point above 22 MW/m². The CFC fits k(T) and c(T) are approximate.
+Version 10 (D-051), measured, not tuned (four divertors at φ = 0, 90°, 180°, 270°): every coil off, every v9 golden
+is unchanged (diffed against the version-9 artifact: identical checkpoints). The weights with no correction are
+e = 1.131, 1.146, 1.281, 0.442 (D1…D4; trim only 1.206, 0.794, 1.206, 0.794). The n = 1 term alone peaks at D2, the
+divertor nearest ψ₁ − δ = 102°, but with the n = 2 term the most power goes to D3 (e 1.28), and D4 gets 0.44 of the
+mean. On the five-unit ring (φ = 72°·m) no correction puts the most power on the module-2 upper unit (m = 1, 87°) and
+the coldest unit (m = 4) gets 0.31 of the mean. Every coil off at 3 s the peak tile temperatures are D1 1434, D2 1029,
+D3 1007, D4 1419 °C with full correction and D1 1823, D2 1322, D3 1598, D4 353 °C with none from 0 s (from 1 s, golden
+`uncorrected-at-1s`: 1778/1293/1534/410 °C); peak loads none 20.7, 15.9, 18.6, 4.7 MW/m² against full 17.0, 12.9,
+12.6, 16.9. The two-point target temperature with no correction is 63.7, 44.0, 54.8, **7.78** eV every coil off and
+no seeding, and 18.2, 12.6, 15.7, **2.23** eV at the coldest point of the sweep with every coil on and the seeding
+target at fRadMax: D4 falls below T_T_MIN (8 eV) in both, outside the attached model. It is not clamped; the build
+labels it in `model.limitations` (the attached-validity guard runs at the operating point, full correction).
+Fixtures (`model.shareFixtures`, GAO26 forward field, 1.8 MW; Rstd = population std/mean over the five unit weights,
+2 significant figures): rstd-trim-best claimed 0.27, computed 0.247; rstd-trim-worst claimed 0.75, computed 0.543
+(β₁ = 10⁻⁴ at the edge of the linear range: the m = 4 weight clips at 0, so it is below the unclipped closed form
+0.566); rstd-full claimed 0.067, computed 0 (no residual field in the model). None matches; κ is not tuned to hit them.
+No forward-field uncorrected measurement exists (GAO26's reference discharge was lost), so "none" has no fixture.
+Sources: GAO26 = Y. Gao et al., Nucl. Fusion 66 (2026) 076015, doi:10.1088/1741-4326/ae738e; LAZ18 = S.A. Lazerson et
+al., Plasma Phys. Control. Fusion 60 (2018) 124002, doi:10.1088/1361-6587/aae96b.
 Version 3 (D-032): lumped tile, `tileGain` 100 °C per MW m⁻², `tauTile` 1 s, `Pheat` 6 MW.
 Version 2 (D-031): sheath-law deposition from a 2D diffusion edge, `nSep` 6e19, `incidence` 4°, not energy-conserving.
 Version 1 (D-028): `tileGain` 165, `heatFluxScale` 0.2, T_ped 1 keV, T_t 0.01 keV.

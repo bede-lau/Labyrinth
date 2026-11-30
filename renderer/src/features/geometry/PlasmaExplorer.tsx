@@ -13,7 +13,7 @@ import type { HeatfieldArtifact } from '../heatfield/types';
 import '../heatfield/heatfield.css';
 import type { TubeField } from './tubeResponse';
 import { StrikeMonitor } from './StrikeMonitor';
-import { heatedRanges, scenarioHeating } from './heatedEdge';
+import { heatedRanges, meanPowerModel, scenarioHeating } from './heatedEdge';
 import type { ParticleTracks } from './particleTracks';
 import { CoreSlice } from './CoreSlice';
 import type { SceneModel } from './model';
@@ -86,7 +86,7 @@ function SurfaceReading({hit, sim, plane}: {hit: HoverPoint; sim: Simulation; pl
   const output = useRef<HTMLOutputElement>(null);
   useEffect(() => {
     const draw = () => {
-      const section = hit.section ? sim.model.crossSection(sim.state,sim.coils,plane) : null;
+      const section = hit.section ? sim.crossSection(plane) : null;
       const sample = (grid: Float64Array) => hit.interpolation
         ? hit.interpolation.cells.reduce((sum, cell, k) => sum + grid[cell]! * hit.interpolation!.weights[k]!, 0)
         : grid[hit.cell]!;
@@ -104,6 +104,7 @@ function SurfaceReading({hit, sim, plane}: {hit: HoverPoint; sim: Simulation; pl
 export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedback, art, model: tubes, theme, label, sim, slice, setSlice, response, onDecision, renderControls }: Props) {
   const model = sim.model;
   const heating = scenarioHeating(art);
+  const idle = useMemo(() => meanPowerModel(art), [art]);
   const openPredictor = useCallback(() => {
     const worker = new Worker(new URL('./thermalForecast.worker.ts', import.meta.url), {type: 'module'});
     worker.postMessage({art});
@@ -185,7 +186,8 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <li><span className="heat-story__icon" style={storyIcons.core} aria-hidden="true" />The middle of the plasma is the hottest part (red). The edge is the coolest (blue).</li>
         <li><span className="heat-story__icon heat-story__icon--comet" style={storyIcons.comet} aria-hidden="true" />Glowing dots are plasma ions carrying heat. Heat that leaks out of the hot middle reaches the thin layer just outside the edge. There the plasma streams along the magnetic field lines (the faint lines), from both sides, into the nearest of the {art.diverters.items.length} catchers, {art.diverters.items[0]!.id} to {art.diverters.items.at(-1)!.id} (the divertors). It starts at rest halfway between two catchers and speeds up to the speed of sound at the plate, so the dots crowd in the slow middle and race into the plate. Each dot glows with the heat it brings. Shown in slow motion: along the model's ~200 m connection length the trip takes a few milliseconds.</li>
         <li><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />A catcher glows brighter when it catches more heat.</li>
-        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. No heat is sent to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on.</li>
+        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. The swinging sends no heat to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on.</li>
+        <li data-testid="error-field-story"><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />What does move heat from one catcher to another is a tiny error in W7-X's own magnetic field, about {Math.round(1 / model.params.errorFieldB1).toLocaleString('en-GB')} times weaker than the field itself. Left uncorrected (Error-field correction: None or Trim only), it makes the plasma edge deliver more heat to some catchers and less to others: those catchers glow brighter or dimmer, and the power panel shows how much moved. The heat travels through the plasma edge, never from one plate to another. W7-X cancels the error with extra coils, set once per discharge; the model's default is that full correction.</li>
         <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" />When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. The model keeps the edge attached, radiating up to {Math.round(100 * model.params.fRadMax)} % of the heat; W7-X goes further, to a fully detached edge at about 85 %, which this model does not include.</li>
       </ol>
     )}
@@ -206,7 +208,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     <p className="plasma-scenario" data-testid="heating-scenario">
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic
-      divertors; chosen so that with the coils off every divertor passes the tile limit. The coils' physical sweep (a few cm, D-046)
+      divertors; chosen so that with the coils off and the error field fully corrected every divertor passes the tile limit. The coils' physical sweep (a few cm, D-046)
       lowers the peaks by only a few percent and cannot hold them; impurity seeding does (D-047): the radiated fraction
       f<sub>rad</sub> follows its target from {model.params.fRad} up to {model.params.fRadMax} with a lag τ<sub>rad</sub> = {model.params.tauRad} s,
       attached only (detachment, f<sub>rad</sub> ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).
@@ -225,7 +227,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       </label>
     </div>
     {feedback && <StrikeMonitor sim={sim}/>}
-    {powered && <PowerFlow sim={sim}/>}
+    <PowerFlow sim={sim} art={art} idle={idle} idleHeating={heating.mean} />
     {renderControls(
       <div className="plasma-toolbar">
         <div className="plasma-slice">
