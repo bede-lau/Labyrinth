@@ -12,7 +12,10 @@
   W7-X Model, Validation, Advance plasma (LiveView, `#/advance`, "GX run · gated"), Forecast replay, Spatial
   parallelism, Budget (`#/budget`) and Heat & field (HeatFieldView, `#/heat`, "illustrative model"). Routes, glyphs and
   file lists are the pre-redesign ones; the views are unchanged. Task 09 A1/A2 amended.
-- Shell tests updated (seven views, sources, files, nav scroll). Checked in the dev server: all three render.
+- Shell tests updated (seven views, sources, files, nav scroll, shellAnnouncesDanger); H7 asserts #/heat again.
+  LiveView's replay clock holds while its tab is hidden. Opened #/advance, #/budget and #/heat in the Vite dev server:
+  each view rendered (the live API was not running, so its panels showed "not reachable").
+- Reviewer: APPROVED (minors fixed). Pending: verifier re-checks of tasks 04, 06, 09 and 10 at the re-mount commit.
 
 ### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048): all PASS at cd3d7e7
 - Verifiers at 1595603: 08 PASS; 01, 03, 05, 09 FAIL because 6c4b092 / 899359b / ceb0689 (the owner's redesign)

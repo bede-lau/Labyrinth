@@ -969,8 +969,10 @@ or retire each view: the owner's call. It is recorded in status.md.
   - `heat`, "Heat & field", source `model` (the nav prints "illustrative model"), heatfield.json.
 - `App.tsx` mounts them with their pre-redesign glyphs. LiveView gets `shellAnnouncesDanger`, because the shell's
   session alert already announces a billing danger.
-- The views are not changed. Their task outcomes (04, 06, 10) were tested on the components throughout and are now
-  reachable again.
+- The views are unchanged except for one fix: the shell now keeps a visited view mounted while it is hidden
+  (ViewActive), which these three views never did before 6c4b092. LiveView's replay clock now holds while its tab is
+  hidden, as the forecast, spatial and heat players already do. Budget's route also names `/api/live/status`, which it
+  polls. Their task outcomes (04, 06, 10) were tested on the components throughout and are now reachable again.
 - Task 09 A1 and A2 are amended to seven views. The W7-X Model view keeps the heat model as well, so the model is
   shown in two places: W7-X Model (the owner's redesign) and Heat & field (task 10).
 

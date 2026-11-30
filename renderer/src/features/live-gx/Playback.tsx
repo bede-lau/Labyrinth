@@ -1,6 +1,7 @@
 // Replay player for saved evidence (archived stella/GENE traces or a saved GX rehearsal run).
 // Never styled as live: its Panel carries a Replay or Rehearsal pill, and the clock is labelled "replay clock".
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useViewActive } from '../../lib/viewActive';
 import { Stat, Unit, formatNumber, useResolvedTheme } from '../../design';
 import { PlotlyChart } from '../transport/PlotlyChart';
 import { FLUX_UNIT, TIME_UNIT, playFigure } from './chart';
@@ -29,9 +30,11 @@ export function Playback({ kind, label, series, autoPlay, children }: PlaybackPr
   const startPlaying = autoPlay ?? !prefersReducedMotion();
   const [cursor, setCursor] = useState(startPlaying ? 0 : tEnd);
   const [playing, setPlaying] = useState(startPlaying);
+  // A visited view stays mounted while hidden (D-049): the replay clock holds while its tab is not shown.
+  const active = useViewActive();
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !active) return;
     const h = setInterval(() => {
       setCursor((c) => {
         const next = Math.min(tEnd, c + tEnd / STEPS);
@@ -40,7 +43,7 @@ export function Playback({ kind, label, series, autoPlay, children }: PlaybackPr
       });
     }, TICK_MS);
     return () => clearInterval(h);
-  }, [playing, tEnd]);
+  }, [playing, active, tEnd]);
 
   const fig = useMemo(() => playFigure(series, cursor, theme), [series, cursor, theme]);
   const atEnd = cursor >= tEnd;

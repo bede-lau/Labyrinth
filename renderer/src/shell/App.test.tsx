@@ -26,7 +26,9 @@ vi.mock('../features/forecast/ForecastView', async () => {
   };
 });
 vi.mock('../features/validation/ValidationView', () => ({ ValidationView: () => <p>view:validation</p> }));
-vi.mock('../features/live-gx/LiveView', () => ({ LiveView: () => <p>view:advance</p> }));
+vi.mock('../features/live-gx/LiveView', () => ({
+  LiveView: (props: { shellAnnouncesDanger?: boolean }) => <><p>view:advance</p><p data-testid="advance-props">{`shellAnnouncesDanger:${String(props.shellAnnouncesDanger)}`}</p></>,
+}));
 vi.mock('../features/budget/BudgetView', () => ({ BudgetView: () => <p>view:budget</p> }));
 vi.mock('../features/heatfield/HeatFieldView', () => ({ HeatFieldView: () => <p>view:heat</p> }));
 vi.mock('../features/spatial/SpatialView', () => ({
@@ -518,7 +520,7 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
     ['advance', ['/api/live/status', 'artifacts/transport.json']],
     ['forecast', ['artifacts/forecast.json']],
     ['spatial', ['artifacts/spatial.json']],
-    ['budget', ['artifacts/budget.json']],
+    ['budget', ['artifacts/budget.json', '/api/live/status']],
     ['heat', ['artifacts/heatfield.json']],
   ]);
 });
@@ -577,4 +579,11 @@ test('the shared header strip and provenance legend are absent on each tab', asy
     expect(screen.queryByText(/Is this W7-X heat-flux estimate/)).toBeNull();
     expect(within(screen.getByRole('banner')).queryByRole('status', { name: /^Mode:/ })).toBeNull();
   }
+});
+
+test('the shell mounts the live panel with shellAnnouncesDanger, so the billing danger is announced once (D-049)', async () => {
+  history.replaceState(null, '', '#/advance');
+  render(<App pollMs={60_000} />);
+  expect(await screen.findByText('view:advance')).toBeInTheDocument();
+  expect(screen.getByTestId('advance-props')).toHaveTextContent('shellAnnouncesDanger:true');
 });

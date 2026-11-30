@@ -25,7 +25,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'advance', label: 'Advance plasma', source: 'live', files: ['/api/live/status', artifactFile('transport')] },
   { id: 'forecast', label: 'Forecast replay', source: 'replay', files: [artifactFile('forecast')] },
   { id: 'spatial', label: 'Spatial parallelism', source: 'replay', files: [artifactFile('spatial')] },
-  { id: 'budget', label: 'Budget', source: 'replay', files: [artifactFile('budget')] },
+  { id: 'budget', label: 'Budget', source: 'replay', files: [artifactFile('budget'), '/api/live/status'] },
   // D-027: real VMEC geometry and |B| with an illustrative edge heat model computed in the browser (re-mounted, D-049).
   { id: 'heat', label: 'Heat & field', source: 'model', files: [artifactFile('heatfield')] },
 ];
