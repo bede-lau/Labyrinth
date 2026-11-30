@@ -28,6 +28,8 @@ export const PARAMETER_NAMES = [
   'shareShift',
   'Pheat',
   'fRad',
+  'fRadMax',
+  'tauRad',
   'wettedArea',
   'connectionLength',
   'kappa0',
@@ -104,6 +106,8 @@ export interface Diverter {
 export interface CoilScheduleEntry {
   fromStep: number;
   coils: number[];
+  /** Radiated-fraction target from fromStep on (D-047), in [fRad, fRadMax]; omitted: fRad (no seeding, not inherited). */
+  seeding?: number;
 }
 
 export interface Checkpoint {
@@ -113,6 +117,8 @@ export interface Checkpoint {
   meanT: number;
   peakTileC: number[];
   peakHeatFlux: number[];
+  /** The state's radiated fraction f_n (D-047). */
+  fRad: number;
 }
 
 export interface GoldenScenario {
@@ -217,6 +223,10 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
       return 'model.parameters.tileCells.value must be a whole number of at least 2';
   }
   if (!(m.parameters.dt.value > 0)) return 'model.parameters.dt must be positive';
+  const { fRad, fRadMax, tauRad } = m.parameters;
+  if (!(0 <= fRad.value && fRad.value <= fRadMax.value && fRadMax.value < 1 && tauRad.value > 0)) {
+    return 'the radiated fraction needs 0 ≤ fRad ≤ fRadMax < 1 and tauRad > 0 (D-047)';
+  }
   if (!Array.isArray(m.probes) || m.probes.length < 1) return 'model.probes is empty';
   for (const [k, p] of m.probes.entries()) {
     const [i, j] = Array.isArray(p) ? p : [];
@@ -235,6 +245,12 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
       }
       if (c.peakTileC?.length !== 4 || c.peakHeatFlux?.length !== 4) {
         return `golden scenario ${sc.id}, step ${c.step}: peakTileC and peakHeatFlux need four values`;
+      }
+      if (!isNum(c.fRad) || c.fRad < 0 || c.fRad > 1) return `golden scenario ${sc.id}, step ${c.step}: fRad must be a number in [0, 1]`;
+    }
+    for (const e of sc.coilSchedule ?? []) {
+      if (e.seeding !== undefined && !(isNum(e.seeding) && e.seeding >= 0 && e.seeding <= 1)) {
+        return `golden scenario ${sc.id}, fromStep ${e.fromStep}: seeding must be a number in [0, 1]`;
       }
     }
   }

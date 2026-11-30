@@ -370,3 +370,108 @@ EXIT=2
 - No defects found in the text-only edits (H4/H5 wording, H14 assertion, PlasmaExplorer story): tests assert them and pass.
 
 Verdict: PASS
+
+## Run 4 — whole task
+Verifier run: 2026-11-29, commit 14b1595
+
+The tree is DIRTY: this run verifies uncommitted work (D-047, MODEL.md version 9) on branch control-loop-hysteresis on top of 14b1595. It must be repeated at the commit. `git status --short` at the start of the run listed 37 modified files and no untracked ones (TASK.md, VERIFY.md were modified or added afterwards by the coordinator):
+```
+ M artifacts/heatfield.json
+ M artifacts/manifest.json
+ M contracts/heatfield.schema.json
+ M decision.md
+ M main/labyrinth_main/features/heatfield/artifact.py
+ M main/labyrinth_main/features/heatfield/model.py
+ M main/tests/test_heatfield.py
+ M renderer/src/features/geometry/CalculationLog.tsx
+ M renderer/src/features/geometry/GeometryView.test.tsx
+ M renderer/src/features/geometry/PlasmaExplorer.tsx
+ M renderer/src/features/geometry/PowerFlow.test.tsx
+ M renderer/src/features/geometry/PowerFlow.tsx
+ M renderer/src/features/geometry/flowArrows.test.ts
+ M renderer/src/features/geometry/flowArrows.ts
+ M renderer/src/features/geometry/geometry.css
+ M renderer/src/features/geometry/heatedEdge.ts
+ M renderer/src/features/geometry/particleTracks.ts
+ M renderer/src/features/geometry/scenarioRegime.test.ts
+ M renderer/src/features/heatfield/ControlLoop.test.tsx
+ M renderer/src/features/heatfield/ControlLoop.tsx
+ M renderer/src/features/heatfield/HeatFieldView.test.tsx
+ M renderer/src/features/heatfield/HeatScene.tsx
+ M renderer/src/features/heatfield/SubscriptText.tsx
+ M renderer/src/features/heatfield/controlRamp.ts
+ M renderer/src/features/heatfield/heatfield.css
+ M renderer/src/features/heatfield/loopHeadless.test.ts
+ M renderer/src/features/heatfield/loopPolicy.test.ts
+ M renderer/src/features/heatfield/loopPolicy.ts
+ M renderer/src/features/heatfield/model.test.ts
+ M renderer/src/features/heatfield/model.ts
+ M renderer/src/features/heatfield/sim.ts
+ M renderer/src/features/heatfield/transfer.ts
+ M renderer/src/features/heatfield/types.test.ts
+ M renderer/src/features/heatfield/types.ts
+ M status.md
+ M tasks/10-heat-field/MODEL.md
+ M tasks/10-heat-field/TASK.md
+```
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, grid, VMEC agreement | `test_H1_*` (5 tests) in test_heatfield.py | Part of the 34-test pytest run, unchanged by D-047 | PASS |
+| H2 | Eight LCFS field lines | `test_H2_*` (2 tests) | Same run | PASS |
+| H3 | Four schematic diverters | `test_H3_*` | Same run | PASS |
+| H4 | Reference model implements MODEL.md | `test_H4_*` (incl. literal one-step transcription, energy, two-point, tile, stability) | Own run of the model reproduces the seeding numbers below | PASS (TASK.md H4 text still says version 8, see Findings) |
+| H5 | Goldens and regime | `test_H5_*` incl. `test_H5_seeding_golden_and_the_lag_in_the_run` | Rebuilt artifact byte-identical, sha256 below | PASS (H5 text does not name the seeding-at-1s golden, see Findings) |
+| H6 | Provenance, determinism, manifest | `test_H6_*` | Rebuild sha256 equals artifacts/heatfield.json and manifest entry | PASS |
+| H7 | Artifact gate and validator | `HeatFieldView.test.tsx` / types.test.ts H7 | Renderer vitest run, 25 files 143 tests | PASS |
+| H8 | TS model reproduces goldens | model.test.ts H8 | Same run (goldens incl. fRad and seeding-at-1s) | PASS |
+| H9 | 3D scene | HeatFieldView.test.tsx H9 | Same run | PASS |
+| H10 | Hover and keyboard read-out | HeatFieldView.test.tsx H10 | Same run | PASS |
+| H11 | Cross-section panel | HeatFieldView.test.tsx H11 | Same run | PASS |
+| H12 | Diverter panel | HeatFieldView.test.tsx H12 | Same run | PASS |
+| H13 | Playback | HeatFieldView.test.tsx H13 | Same run | PASS |
+| H14 | B against angle | HeatFieldView.test.tsx H14 | Same run | PASS |
+| H15 | Control loop | ControlLoop.test.tsx, loopPolicy.test.ts, loopHeadless.test.ts H15 | Same run | PASS |
+| H16 | Equation, parameters, notes | HeatFieldView.test.tsx H16 | Same run | PASS |
+| H17 | Radiative edge actuator (D-047) | `test_H4_the_radiated_fraction_follows_its_target_with_the_lag_tauRad`, `test_H4_the_seeding_target_is_clamped_to_fRad_fRadMax`, `test_H4_the_build_refuses_a_seeding_ceiling_beyond_the_attached_model`, `test_H5_seeding_golden_and_the_lag_in_the_run`; renderer loopPolicy.test.ts, scenarioRegime.test.ts, ControlLoop.test.tsx | Own Python runs of the model, see Real output: f 0.59877 at 1500 and 0.6 at 3000; every coil on with seeding from 0 s gives 530/399/392/525 C at 3 s (limit 1200); T_t at fRadMax with coils off 9.1 to 13.9 eV; 10-90 % rise 200 ms; fRadMax 0.8 refused | PASS |
+
+### Real output
+```
+$ cd main; <venv>/python -m pytest -q tests/test_heatfield.py
+..................................                                       [100%]
+34 passed in 46.19s
+
+$ cd main; <venv>/python -m labyrinth_main.build_artifacts --only heatfield --out <scratch>/r4
+wrote heatfield.json dbcb50bcecda
+sha256 rebuilt            dbcb50bcecdac22a9aed7f0ae7899e13666dc6cbcc5ad4797e77e8a917a2e149
+sha256 artifacts/heatfield.json  dbcb50bcecdac22a9aed7f0ae7899e13666dc6cbcc5ad4797e77e8a917a2e149
+manifest.json heatfield sha256   dbcb50bcecdac22a9aed7f0ae7899e13666dc6cbcc5ad4797e77e8a917a2e149
+
+$ cd renderer; npx vitest run src/features/heatfield src/features/geometry
+ Test Files  25 passed (25)
+      Tests  143 passed (143)
+   Duration  374.17s
+EXIT=0
+
+$ cd renderer; npx tsc --noEmit -p .
+TSC=0
+
+$ probe.py (model loaded from artifacts/heatfield.json inputs; model.step used)
+fRadMax 0.6 tau 0.0909 dt 0.001
+f1500 0.5987746427677461 f3000 0.5999999999165002 analytic1500 0.5987746427677463
+peakTileC [530.0032584900586, 399.42380355689227, 391.9160980998448, 525.2633970988969] limit 1200.0
+Tt eV [13.93692336  9.35555937  9.11374824 13.76608687]
+rise ms 199.99999999999997 analytic 199.98
+refused: fRadMax 0.8 leaves the attached two-point model: T_t 1.95 eV < 8 eV with every coil off (detachment is not modelled, D-047)
+check 0.6 ok 0.5189028910303929
+```
+
+### Findings
+- Seeding in TASK.md: when this run started, TASK.md did not describe the seeding actuator at all (H4 said version 8, no outcome covered it). The coordinator then added H17, which now covers it; H17 names real tests that I ran, and my own model runs agree with every D-047 number (f 0.5988 and 0.6; 530/399/392/525 C; T_t at least 9.1 eV; 200 ms rise; 0.8 refused).
+- TASK.md still has stale text: H4 says "MODEL.md version 8, D-041; coil parameters D-046" (now version 9, D-047), and H5 does not mention the seeding-at-1s golden or the seeded regime. The maintainer should update both. The tests cover them regardless.
+- My Python probe reuses `Model.step`, so it checks the numbers and the analytic lag formula but is not a separate re-implementation. The independent check of step 6 is the literal transcription test (`test_H4_one_step_is_model_md_transcribed_literally`), which passed. I ran no mutation probes this time.
+- Not run: verify.sh, check_boundaries.py, check_docs.py, lint (native checks only, as instructed). The renderer W7-X view at 1.1x claim in H17 rests on the renderer test run; I did not inspect it visually.
+- This run is on a dirty tree at 14b1595 and is stale until repeated at the commit.
+
+Verdict: PASS

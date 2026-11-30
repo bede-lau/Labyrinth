@@ -7,6 +7,22 @@
 
 ## Current state
 
+### 2026-11-30: radiative edge actuator, attached — MODEL.md version 9 (D-047): reviewed APPROVED, verified PASS
+- Sources (primary abstracts): Effenberg et al., Nucl. Fusion 2019 (f_rad ≥ 80 % cut divertor loads by 2/3; ≥ 15 %
+  stored-energy cost); IAEA TM Divertor 2025 #37601 (radiated-power feedback rise < 200 ms; detachment f_rad ≈ 85 %).
+- Seeding target r ∈ [0.3, 0.6] (attached ceiling: the two-point model fails below ~10 eV; T_t ≥ 9 eV at 0.6, build
+  guard 8 eV); f follows r with τ_rad 0.0909 s (200 ms rise). Contract: fRadMax, tauRad, schedule `seeding`, checkpoint `fRad`.
+- Python reference done (backend engineer): test_heatfield 34/34; every coil on + seeding 0.6 → 530/399/392/525 °C.
+- TS port, loop and view done (frontend engineer): renderer port matches every golden to 2e-6. Loop: coils first,
+  then seeding straight to fRadMax when every coil on is still hot; seeding released first, with hysteresis. The view
+  shows f_rad and its target. Loop tests run on the physical artifact again (two coil-only tests keep a labelled copy).
+  W7-X view, loop on: the hottest sample is ~1190 °C before seeding takes hold, then the tiles settle at ~370–520 °C.
+- Review (Opus): APPROVED; minors fixed (rise-time wording, the low-load validity limit stated, a tautological test,
+  the H17 test row, a loop comment). Task 10 Run 4 (Sonnet): Verdict PASS, H1–H17.
+- Checks (native): backend test_heatfield 34/34; renderer full suite green; tsc clean.
+- Open after D-047, needing data or a contract decision (not code): 4 / 5 schematic divertors vs W7-X's 10 (contract
+  change), the strip width σ_θ, the target-to-LCFS mapping of the sweep, detachment (needs a momentum-loss model).
+
 ### 2026-11-29: coil sweep from the primary source, a few cm (D-046; supersedes D-045's ±5 cm) — NOT committed
 - Śleczka et al., EPS 2018 P2.1020 (read in the browser): 600 A at 5 Hz moved the strike line "a few centimeters".
   A_s ±1.5 cm, ε 7.2·10⁻⁴ (8 turns assumed), η 0. D-045's "Rack et al.", 14–20 cm and 625 A were unsourced: removed.

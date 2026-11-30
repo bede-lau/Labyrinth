@@ -45,6 +45,20 @@ test('H7 every broken shape is rejected with a message that names the problem', 
     /golden scenario coils-D1-D3, step 250: probesT has 7 values, expected 8/,
   );
   expect(broken((a) => (a.model.golden.relativeTolerance = 0))).toMatch(/positive relativeTolerance/);
+  // Version 9 (D-047): the radiated fraction's parameters, the checkpoints' fRad and a schedule's seeding.
+  const radiation = /the radiated fraction needs 0 ≤ fRad ≤ fRadMax < 1 and tauRad > 0/;
+  expect(broken((a) => (a.model.parameters.fRadMax.value = 0.2))).toMatch(radiation); // below fRad
+  expect(broken((a) => (a.model.parameters.fRadMax.value = 1))).toMatch(radiation);
+  expect(broken((a) => (a.model.parameters.tauRad.value = 0))).toMatch(radiation);
+  expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>).tauRad)).toBe(
+    'model.parameters.tauRad.value is missing or not finite',
+  );
+  expect(broken((a) => delete (a.model.golden.scenarios[3]!.checkpoints[1] as Partial<(typeof a.model.golden.scenarios)[0]['checkpoints'][0]>).fRad)).toBe(
+    'golden scenario seeding-at-1s, step 1500: fRad must be a number in [0, 1]',
+  );
+  expect(broken((a) => (a.model.golden.scenarios[3]!.coilSchedule[1]!.seeding = 1.5))).toBe(
+    'golden scenario seeding-at-1s, fromStep 1000: seeding must be a number in [0, 1]',
+  );
 });
 
 test('H7 the gate holds the provenance kinds the contract pins: model output "model", geometry and |B| "derived" (RV-HF-B1)', () => {

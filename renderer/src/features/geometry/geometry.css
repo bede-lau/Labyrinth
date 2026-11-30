@@ -343,6 +343,9 @@
 .calc-targets [data-hot=true] i { background: var(--lab-series-triangular); }
 .calc-route { background: var(--lab-color-accent-subtle); padding: .45rem .6rem; border-inline-start: 3px solid var(--lab-color-accent); }
 .calc-route strong { display: block; font-size: .82rem; }
+.calc-radiation { padding: .35rem .6rem; border-inline-start: 3px solid var(--lab-color-border-strong); }
+.calc-radiation strong { display: block; font-size: .82rem; }
+.calc-timeline small { color: var(--lab-color-text-muted); }
 .calc-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr)); gap: .45rem; margin-top: .6rem; }
 .calc-field { min-width: 0; padding: .5rem; border: 1px solid var(--lab-color-border); border-block-start: 3px solid var(--lab-series-bean); }
 .calc-field + .calc-field { border-block-start-color: var(--lab-series-triangular); }

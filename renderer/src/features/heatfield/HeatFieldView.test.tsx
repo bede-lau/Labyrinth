@@ -792,10 +792,17 @@ test('H15 one switch predicts and adjusts the field; switching off releases the 
   const expected = IDS.map(() => 'true');
   const coils = () => IDS.map(id => screen.getByRole('button', { name: 'Field adjustment ' + id }).getAttribute('aria-pressed'));
   await waitFor(() => expect(coils()).toEqual(expected));
+  // D-047: the coils alone cannot hold D1 and D4, so the loop also raises the seeding target, and the panel says so.
+  const radiation = screen.getByTestId('radiation');
+  await waitFor(() => expect(radiation).toHaveAttribute('data-seeded', 'true'), { timeout: 20_000 });
+  expect(radiation).toHaveTextContent(`target ${P.fRadMax.toFixed(2)}`);
   await user.click(control);
   expect(control).not.toBeChecked();
   expect(coils()).toEqual(OFF.map(() => 'false'));
-});
+  // Switching the loop off ends the seeding too.
+  expect(radiation).toHaveAttribute('data-seeded', 'false');
+  expect(radiation).toHaveTextContent(`target ${P.fRad.toFixed(2)} · no seeding`);
+}, 60_000);
 
 // ---------------------------------------------------------------------------------------------- H16
 
@@ -817,10 +824,10 @@ test('H16 the equation, the parameter table and the honesty notes are shown; eve
     expect(dt, e.id).toBeDefined();
     expect(dt.textContent).toBe(e.text.replace(/_/g, ''));
   }
-  // Parameter table: symbol, value, unit and meaning of all 30 parameters, from the artifact.
+  // Parameter table: symbol, value, unit and meaning of every parameter (53 in version 9), from the artifact.
   const params = screen.getByRole('table', { name: /Parameters as written in artifacts\/heatfield.json/ });
   const rows = within(params).getAllByRole('row').slice(1);
-  expect(rows).toHaveLength(51);
+  expect(rows).toHaveLength(53);
   for (const [name, p] of Object.entries(ART.model.parameters)) {
     const row = params.querySelector<HTMLElement>(`tr[data-parameter="${name}"]`)!;
     expect(row.querySelector('th')!.textContent).toBe(p.symbol.replace('_', ''));

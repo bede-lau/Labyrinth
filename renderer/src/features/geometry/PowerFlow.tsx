@@ -35,11 +35,11 @@ const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v)
 export function PowerFlow({ sim }: { sim: Simulation }) {
   const model = sim.model;
   const n = model.nDiverters;
-  const [t, setT] = useState<PowerTransfer>(() => powerTransfer(model, sim.state.n, sim.coils));
+  const [t, setT] = useState<PowerTransfer>(() => powerTransfer(model, sim.state.n, sim.coils, sim.f));
   useEffect(() => {
     let key = '';
     const update = () => {
-      const next = powerTransfer(model, sim.state.n, sim.coils);
+      const next = powerTransfer(model, sim.state.n, sim.coils, sim.f);
       // Re-render only when a printed number changes.
       const k = Array.from(next.shares, mw).join(',') + '|' + Array.from(next.delta, mw).join(',');
       if (k !== key) {
@@ -102,7 +102,7 @@ export function PowerFlow({ sim }: { sim: Simulation }) {
         </table>
       </div>
       <p className="geo-flow__note">
-        Change is against the same heating with every coil off. The control coils sweep with alternating current (W7-X: 600 A
+        Change is against the same heating and radiated fraction with every coil off. The control coils sweep with alternating current (W7-X: 600 A
         at 5 Hz moved the strike line by a few centimetres): the strike line moves back and forth and spreads the heat over more of its plate,
         but on average no power moves to another divertor (η = 0 in MODEL.md, D-045). A steady (DC) coil current that shifts
         the island would move power between divertors; that needs a field-line calculation and is not modelled.

@@ -2,16 +2,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fiveTargetScenario, startupSimulation } from '../geometry/heatedEdge';
-import { DEFAULT_LOOP_CONFIG, decideLoop, decideSteps, guardSteps, LoopController } from './loopPolicy';
+import { DEFAULT_LOOP_CONFIG, decideLoop, decideSteps, guardSteps, LoopController, type LoopOutcome } from './loopPolicy';
 import { createModel, modelFor, spunUpState } from './model';
 import { Simulation } from './sim';
 import type { HeatfieldArtifact } from './types';
 
 const saved = (): HeatfieldArtifact => JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
 const HORIZON_S = 0.25;
-/** The policy's release mechanics need tiles that a sweep can cool well below the release temperature. The physical
- * sweep (a few cm, D-046) cannot, so those tests run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %), as
- * the transfer tests run with a share shift. The physical coils are pinned by their own test below. */
+/** COIL-ONLY MECHANISM: the coils' own release and hysteresis need tiles that a sweep alone can cool well below the
+ * release temperature, with no seeding. The physical sweep (a few cm, D-046) cannot, so the two tests marked
+ * "coil-only" run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %), as the transfer tests run with a share
+ * shift. Everything else runs on the physical artifact, where seeding (D-047) holds the tiles. */
 const strongSweep = (): HeatfieldArtifact => {
   const art = saved();
   art.model.parameters.sweepAmplitude.value = 0.3;
@@ -61,8 +62,8 @@ test('the forecast uses the coils as they are: a cool diverter with its coil on 
   expect(sim.commandedCoils).toEqual([0, 0, 0, 0]);
 }, 60_000);
 
-test('coils stay on, after the minimum on-time, while the heating that made them necessary persists', () => {
-  const model = modelFor(strongSweep()); // unheated: the tiles idle at ~1000-1430 deg C with every coil off
+test('coil-only (strong-sweep copy): coils stay on, after the minimum on-time, while the heating that made them necessary persists', () => {
+  const model = modelFor(strongSweep()); // unheated nominal power: the strong sweep holds the tiles (~530 deg C), coils off ~1430
   const sim = new Simulation(model, spunUpState(model), 0);
   sim.setCoils([1, 1, 1, 1]);
   const controller = new LoopController(sim, HORIZON_S);
@@ -70,9 +71,10 @@ test('coils stay on, after the minimum on-time, while the heating that made them
   const outcome = controller.decide();
   expect(outcome.probed).toBe(true); // it looked, and the look-ahead with the coils off said no
   expect(outcome.coils).toEqual([1, 1, 1, 1]);
+  expect(outcome.seeding).toBe(model.params.fRad); // the coils alone hold: no seeding
 }, 60_000);
 
-test('hysteresis: a coil that is on does not go off while the look-ahead without it passes the release temperature', () => {
+test('coil-only (strong-sweep copy) hysteresis: a coil that is on does not go off while the look-ahead without it passes the release temperature', () => {
   const sim = startupSimulation(fiveTargetScenario(strongSweep()));
   const { tileLimit, dt } = sim.model.params;
   // Coils off until D1 is at about 1180 deg C: below the limit, above the release temperature (1000).
@@ -141,32 +143,107 @@ test('a decision does not depend on how its work is chunked: a hot decision and 
   }
 }, 120_000);
 
-test('the switch-on is yielded at the first hot sample, before the guard forecast ends, and only once', () => {
+test('the escalation is yielded at the first hot sample of each guard forecast, before it ends, and once per control: coils, then seeding', () => {
   const sim = startupSimulation(fiveTargetScenario(saved()));
   seconds(sim, 6.5);
+  const { fRad, fRadMax } = sim.model.params;
   const request = new LoopController(sim, HORIZON_S).request();
   const run = decideSteps(sim.model, request, 10);
-  const provisional: { at: number; coils: number[] }[] = [];
+  const provisional: { at: number; coils: number[]; seeding: number }[] = [];
   let progress = 0;
-  for (let r = run.next(); !r.done; r = run.next()) {
+  let final: LoopOutcome | undefined;
+  for (let r = run.next(); ; r = run.next()) {
+    if (r.done) { final = r.value; break; }
     if (typeof r.value === 'number') progress = r.value;
-    else provisional.push({ at: progress, coils: r.value.coils });
+    else provisional.push({ at: progress, coils: r.value.coils, seeding: r.value.seeding });
   }
-  expect(provisional).toHaveLength(1);
-  expect(provisional[0]!.coils).toEqual([1, 1, 1, 1, 1]);
-  expect(provisional[0]!.at).toBeLessThan(guardSteps(sim.model, request));
+  const guard = guardSteps(sim.model, request);
+  // 2a inside the first guard forecast (the controls in force: coils off), 2b inside the second (every coil on).
+  expect(provisional).toHaveLength(2);
+  expect(provisional[0]).toEqual({ at: expect.any(Number), coils: [1, 1, 1, 1, 1], seeding: fRad });
+  expect(provisional[0]!.at).toBeLessThan(guard);
+  expect(provisional[1]).toEqual({ at: expect.any(Number), coils: [1, 1, 1, 1, 1], seeding: fRadMax });
+  expect(provisional[1]!.at).toBeGreaterThan(guard);
+  expect(provisional[1]!.at).toBeLessThan(2 * guard);
+  expect(final!.coils).toEqual([1, 1, 1, 1, 1]);
+  expect(final!.seeding).toBe(fRadMax);
 }, 60_000);
 
-test('the physical coils (D-046) at the view heating: the sweep cannot cool the tiles, so a decision holds every coil on without a release look-ahead', () => {
+test('the physical coils (D-046) at the view heating cannot hold the tiles, so the decision raises the seeding target to fRadMax (D-047)', () => {
   const sim = startupSimulation(fiveTargetScenario(saved()));
-  const { tileLimit, dt } = sim.model.params;
+  const { tileLimit, dt, fRad, fRadMax, tauRad } = sim.model.params;
   while (sim.peakTileC(0) < tileLimit - 30) sim.advance(10);
   sim.setCoils([1, 1, 1, 1, 1]);
   seconds(sim, 6);
   const controller = new LoopController(sim, HORIZON_S);
   controller.memory.onSince.fill(sim.state.n - Math.round(DEFAULT_LOOP_CONFIG.minOnS / dt) - 1);
   const outcome = decideLoop(sim.model, controller.request()); // the default config, unmodified
+  // Every coil on already, and the guard forecast with them is over the limit: 2b, with no release look-ahead.
+  expect(Math.max(...outcome.peakTileC)).toBeGreaterThan(tileLimit);
   expect(outcome.coils).toEqual([1, 1, 1, 1, 1]);
+  expect(outcome.seeding).toBe(fRadMax);
   expect(outcome.probed).toBe(false);
-  expect(Math.max(...outcome.peakTileC)).toBeGreaterThan(tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
+  // Applied, f follows with the model's lag alone (the loop adds none) and the tiles come under the limit.
+  expect(sim.seeding).toBe(fRad);
+  expect(controller.apply(outcome)).toBe(1); // one control changed: the seeding
+  expect(sim.seeding).toBe(fRadMax);
+  seconds(sim, tauRad);
+  expect((sim.f - fRad) / (fRadMax - fRad)).toBeCloseTo(1 - Math.exp(-1), 2);
+  seconds(sim, 2);
+  for (let k = 0; k < 5; k++) expect(sim.peakTileC(k)).toBeLessThan(tileLimit);
+}, 60_000);
+
+/** The five-target view scenario with every coil on and seeding at fRadMax, both held past the minimum on-time. */
+function seededAtViewPower() {
+  const sim = startupSimulation(fiveTargetScenario(saved()));
+  const { tileLimit, dt, fRadMax } = sim.model.params;
+  while (sim.peakTileC(0) < tileLimit - 30) sim.advance(10);
+  sim.setCoils([1, 1, 1, 1, 1]);
+  sim.setSeeding(fRadMax);
+  seconds(sim, 6);
+  const controller = new LoopController(sim, HORIZON_S);
+  const past = sim.state.n - Math.round(DEFAULT_LOOP_CONFIG.minOnS / dt) - 1;
+  controller.memory.onSince.fill(past);
+  controller.memory.seededSince = past;
+  return { sim, controller };
+}
+
+test('seeding hysteresis (physical artifact): seeding holds the tiles far below the release temperature, but the look-ahead without it passes it, so it stays on', () => {
+  const { sim, controller } = seededAtViewPower();
+  const { tileLimit, fRadMax } = sim.model.params;
+  const releaseC = tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC;
+  for (let k = 0; k < 5; k++) expect(sim.peakTileC(k)).toBeLessThan(releaseC - 200);
+  const outcome = controller.decide();
+  expect(outcome.probed).toBe(true); // the seeding release was looked at...
+  expect(outcome.seeding).toBe(fRadMax); // ...and refused: without it the tiles pass the release temperature
+  expect(outcome.coils).toEqual([1, 1, 1, 1, 1]); // and no coil is released while seeding is on
+  expect(outcome.nextProbe).toBeGreaterThan(sim.state.n);
+  expect(controller.apply(outcome)).toBe(0);
+  expect(controller.decide().probed).toBe(false); // a refused probe is not repeated until nextProbe
+}, 60_000);
+
+test('release order (physical artifact): with the heating gone, seeding is released first and the coils only in a later decision', () => {
+  const art = saved();
+  const coolDrive = new Float64Array(art.grid.nTheta * art.grid.nPhi).fill(0.3); // 30 % of the nominal heating power
+  const model = createModel(art, () => coolDrive);
+  const { fRad, fRadMax } = model.params;
+  const sim = new Simulation(model, model.initialState(), 0);
+  sim.setCoils([1, 1, 1, 1]);
+  sim.setSeeding(fRadMax);
+  seconds(sim, 4);
+  const controller = new LoopController(sim, HORIZON_S);
+  seconds(sim, DEFAULT_LOOP_CONFIG.minOnS + 0.1);
+  const first = controller.decide();
+  expect(first.probed).toBe(true);
+  expect(first.seeding).toBe(fRad); // seeding first...
+  expect(first.coils).toEqual([1, 1, 1, 1]); // ...and the coils stay on in that decision
+  expect(controller.apply(first)).toBe(1);
+  expect(sim.seeded).toBe(false);
+  expect(sim.f).toBeGreaterThan(fRad); // f decays with its lag
+  seconds(sim, HORIZON_S);
+  const second = controller.decide();
+  expect(second.probed).toBe(true);
+  expect(second.coils).toEqual([0, 0, 0, 0]); // then the coils
+  expect(second.seeding).toBe(fRad);
+  expect(controller.apply(second)).toBe(4);
 }, 60_000);

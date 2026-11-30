@@ -20,18 +20,20 @@ SCHEMA = "heatfield.schema.json"
 RUNTIME = "not recorded (artifact is byte-deterministic; no wall-clock values are stored)"
 MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
-MODEL_VERSION = 8
+MODEL_VERSION = 9
 MODEL_NAME = f"Two-point scrape-off layer and conducting CFC tiles, energy conserved (MODEL.md version {MODEL_VERSION})"
 SUMMARY = (
     "Edge heat model on the last closed flux surface (LCFS) of the real W7-X VMEC equilibrium. A fixed heating power "
-    "(7.5 MW, 30 % radiated) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
+    "(7.5 MW, 30 % radiated with no seeding) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
     "toroidal sector, compressed by |B| at its strike line, onto its wetted target area, so the power on the targets is "
     "exactly the heating power less the radiated part. The textbook two-point model (Spitzer parallel conduction along "
     "the field lines, sheath at the target, pressure balance) gives each divertor's upstream and target temperature, "
     "and the LCFS sits at the upstream temperature while the plates show the target temperature. The core "
     "temperature follows from the ISS04 energy confinement time at the heating power. Control coils perturb |B| and "
     "sweep each strike "
-    "line, spreading the load over the tile strip. Each tile is 6 mm of CFC armour that conducts the heat through its "
+    "line, spreading the load over the tile strip. Impurity seeding raises the radiated fraction towards a target, at "
+    "most 60 % (the attached edge; detachment is not modelled), with the ~200 ms rise of W7-X's radiated-power "
+    "feedback. Each tile is 6 mm of CFC armour that conducts the heat through its "
     "thickness, with temperature-dependent conductivity and heat capacity, into a water-cooled copper heat sink. The "
     "heating, transport, sheath and tile-material inputs are W7-X orders of magnitude; the strip width is illustrative; the "
     "coil sweep follows W7-X's AC sweep experiment (a few cm at 600 A, 5 Hz) and its field is an estimate. The operating point is a high-power "
@@ -43,7 +45,7 @@ EQUATIONS = [
      "text": "P_k = P_heat·(1 − f_rad)·u_k·f_k·Σ_m u_m / Σ_m u_m·f_m,  u_k = mean(s_k),  f_k = 1 − η·c_k,  "
              "s_k(φ) = G_k / Σ_m G_m,  G_k = g(φ − φ_k, π/N_div)",
      "meaning": "Governing equation (used to predict how the heat moves): energy conservation. The heating power that "
-                "is not radiated leaves through the divertors, each taking the share of its toroidal sector; a coil that "
+                "is not radiated (f_rad is the radiated fraction of the state, see the radiation lag) leaves through the divertors, each taking the share of its toroidal sector; a coil that "
                 "is on would lower its divertor's weight by 1 − η, renormalised so the total never changes; η is 0 "
                 "because the coils sweep with zero-mean AC, which moves no power between divertors on average; the two-point "
                 "model below turns each share into the target load and the edge temperatures."},
@@ -80,12 +82,20 @@ EQUATIONS = [
      "meaning": "Core temperature from energy confinement: the ISS04 stellarator scaling gives the energy confinement "
                 "time, the stored energy is the heating power times it, and with a flat density the volume-mean "
                 "temperature ⟨T⟩ follows (V = 2π²Ra²); the profile T_e + (T_0 − T_e)(1 − ρ²)² gives the axis "
-                "temperature T_0 (cross-sections; T_e the mean upstream temperature). g(x, σ) = exp(−x²/(2σ²))."},
+                "temperature T_0 (cross-sections; T_e the mean upstream temperature, with no seeding). g(x, σ) = exp(−x²/(2σ²))."},
     {"id": "tiles",
      "text": "ρ·c(T)·∂T/∂t = ∂/∂z(k(T)·∂T/∂z), −k ∂T/∂z = Q·MW at z = 0, −k ∂T/∂z = (T − T_cool)/R_sink at z = d",
      "meaning": "Heat conduction through the CFC tile of diverter k (depth z, every θ cell of its strip): the load "
                 "enters the surface, the water-cooled heat sink takes it away at the back; k(T) falls and c(T) rises "
                 "with temperature as for NB31 CFC. The surface temperature is compared with the tile limit T_lim."},
+    {"id": "radiation",
+     "text": "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad)),  r_n = min(max(seeding, f_rad,0), f_rad,max),  "
+             "f_0 = f_rad,0",
+     "meaning": "Radiative edge actuator (version 9, D-047): impurity seeding raises the radiated fraction f_rad "
+                "towards its target r, which lies between the intrinsic fraction f_rad,0 (no seeding) and the attached "
+                "ceiling f_rad,max, as a first-order lag whose 10–90 % rise 2.2·τ_rad = 200 ms is W7-X's closed-loop "
+                "radiated-power feedback. Less power reaches the targets, the edge cools and the footprint widens. "
+                "Attached only: detachment and the stored-energy cost of seeding are not modelled."},
 ]
 
 
@@ -96,12 +106,14 @@ def discretization(stability: float) -> str:
         "B_s = surfaces[last].B (LCFS |B|, T), φ_k = diverters.items[k].phi, θ_d = diverters.thetaCentre, every parameter "
         "= model.parameters[name].value. wrap(x) = x − 2π·floor(x/(2π) + 0.5); g(x, σ) = exp(−x²/(2σ²)). t_n = n·Δt with n "
         "counted from the initial condition; the coils c_k of step n are those of the coil-schedule entry with the "
-        "largest fromStep ≤ n. The edge is quasi-steady (its time scales, microseconds, are far below Δt): at t_n and for "
-        "coils c: (1) a_k = c_k·cos(2πf·t_n); (2) h_k[c] = g(wrap(φ_j − φ_k), σ_cφ)·g(wrap(θ_i − θ_d), σ_cθ); "
+        "largest fromStep ≤ n, and the seeding target r_n = min(max(s, f_rad,0), f_rad,max) with s that same entry's "
+        "seeding (f_rad,0 = fRad if the entry has none; not inherited from an earlier entry), f_rad,max = fRadMax. The "
+        "radiated fraction is a state, f_n, f_0 = fRad. The edge is quasi-steady (its time scales, microseconds, are far "
+        "below Δt): at t_n, for coils c and radiated fraction f: (1) a_k = c_k·cos(2πf·t_n); (2) h_k[c] = g(wrap(φ_j − φ_k), σ_cφ)·g(wrap(θ_i − θ_d), σ_cθ); "
         "(3) B[c] = B_s[c]·(1 + ε·Σ_k a_k·h_k[c]); (4) θ_s,k = θ_d + A_s·a_k; "
 
         "(6) s_k[j] = G_k[j]/Σ_m G_m[j], G_k[j] = g(wrap(φ_j − φ_k), π/N_div), u_k = mean_c s_k, f_k = 1 − η·c_k, "
-        "P_k = P_heat·(1 − f_rad)·u_k·f_k·(Σ_m u_m)/(Σ_m u_m·f_m) (MW, sums in order m = 0…3); "
+        "P_k = P_heat·(1 − f)·u_k·f_k·(Σ_m u_m)/(Σ_m u_m·f_m) (MW, sums in order m = 0…3); "
         "(7) j_k = round(φ_k/dφ) mod nPhi, x = θ_s,k/dθ, i₀ = floor(x), w = x − i₀, "
         "B_k = (1 − w)·B[j_k, i₀] + w·B[j_k, i₀+1], b_k = B_k/B_0; (8) q_t,k = P_k·b_k/(A_wet·w_k) (MW/m²); "
         "(8b) w_k = (T_u,k/T_λ)^e_λ (1 with no plasma); (9) Q_k[i] = q_t,k·g(wrap(θ_i − θ_s,k), σ_θ·w_k/b_k); "
@@ -109,16 +121,18 @@ def discretization(stability: float) -> str:
         "from w_k = 1, then N_2pt times: c = 2·q_∥/(γ·n_u·keV·T_u), T_t = m_i·amu·c²/(2·keV), "
         "T_u = (T_t^ν + X)^(1/ν) (keV), then w_k (8b), q_t,k (8), q_∥ and X with the new w_k (8, 8b, 10 solved together). One step n → n+1: (11) every strip cell k, i holds N_z tile cells "
         "S[z] (°C, z = 0 at the surface), dz = d/N_z, k(T) = k_ref/(1 + (T − T_ref)/T_k), "
-        "c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), q = Q_k[i]·MW (W/m²) with Q_k at t_n and the coils of step n; "
+        "c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), q = Q_k[i]·MW (W/m²) with Q_k at t_n, the coils of step n and f = f_n; "
         "G_z = 2·k_z·k_(z+1)/(dz·(k_z + k_(z+1))), F_z = G_z·(S[z] − S[z+1]), sink = (S[N_z−1] − T_cool)/(dz/(2k_(N_z−1)) + "
         "R_sink); net[0] = q, net[z] −= F_z, net[z+1] += F_z, net[N_z−1] −= sink (in that order); "
         "S[z] ← S[z] + Δt·net[z]/(ρ·c(S[z])·dz), with k and c of the old S; the surface temperature "
-        "Tt_k[i] = S[0] + q·dz/(2·k(S[0])) from the new S[0]; (12) the new state's LCFS temperature at t_(n+1) with the same coils, "
+        "Tt_k[i] = S[0] + q·dz/(2·k(S[0])) from the new S[0]; (13) after the tiles, the radiated fraction "
+        "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad)) (τ_rad = tauRad); (12) the new state's LCFS temperature at "
+        "t_(n+1) with the same coils and f = f_(n+1), "
         "T[c] = T_u[j] = Σ_k s_k[j]·T_u,k (the LCFS at the upstream temperature). The initial state: "
-        "every tile cell and surface T_cool, T from (12) at t_0 with every coil off. "
+        "every tile cell and surface T_cool, f_0 = fRad, T from (12) at t_0 with every coil off and f_0. "
         "Diagnostics of the state after n steps (golden checkpoints): t = n·Δt; probesT = T at each model.probes [i, j]; "
         "meanT = arithmetic mean of T over all cells; peakTileC[k] = max_i Tt_k[i]; peakHeatFlux[k] = max_i Q_k[i] at t_n "
-        "with the coils of step n. Stability: the only explicit update is the tile conduction, monotone when "
+        "with the coils of step n and f_n; fRad = f_n. Stability: the only explicit update is the tile conduction, monotone when "
         "Δt·max(2k_ref/dz, k_ref/dz + 1/(dz/(2k_ref) + R_sink))/(ρ·c_ref·dz) ≤ 1 (inner and back cell; k and c at T_ref "
         f"bound every cell above T_ref ≤ T_cool); here {stability:.4f}."
     )
@@ -141,8 +155,15 @@ def _tiles(values) -> str:
 
 
 HOLD_FAILS = ("NOT all below the limit: the physical sweep (a few cm) spreads the heat a little and lowers each swept "
-              "peak, but at this power it cannot hold the tiles; W7-X then relies on a radiating (detached) edge, which "
-              "this model does not include (D-046).")
+              "peak, but at this power it cannot hold the tiles on its own; W7-X then makes the edge radiate by "
+              "impurity seeding (D-046, D-047).")
+EFFENBERG = ("Effenberg et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab32c4: \"High radiative power losses "
+             "(≥ 80%) were found to reduce the divertor heat loads globally by 2/3\", detachment \"for the price of a "
+             "loss of (≥ -15%) in the stored energy\"")
+IAEA = ("IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601: W7-X's radiated-power feedback reaches "
+        "\"a rise time of less than 200 ms\" with ~10 % overshoot, and stable detachment at f_rad ≈ 85 %")
+EFFENBERG_URL = "https://doi.org/10.1088/1741-4326/ab32c4"
+IAEA_URL = "https://conferences.iaea.org/event/394/contributions/37601"
 
 
 def limitations(reg: dict, params: dict) -> str:
@@ -169,7 +190,7 @@ def limitations(reg: dict, params: dict) -> str:
         "finer than the θ grid (0.13 rad): while a strike line sits between nodes the sampled peak heat flux reads up "
         "to ~20–25 % below q_t (the deposited power is unaffected). "
         "The two-point model is a textbook simplification: no volume losses along the field line other than "
-        "the single radiated fraction, no momentum or particle losses (no detachment), electrons only in the conduction "
+        "the radiated fraction, no momentum or particle losses (no detachment), electrons only in the conduction "
         "and T_e = T_i at the sheath; the iteration is run a fixed number of times, converged while the scrape-off layer "
         "is conduction-limited (the build checks the sheath balance to 1e-6 at the operating loads; loads beyond "
         "~50 MW/m² would not converge). The power is shared between the four "
@@ -197,7 +218,24 @@ def limitations(reg: dict, params: dict) -> str:
         f"{model.REGIME_STEP * params['dt']:g} s (the view's starting state) the peak tile temperatures are "
         f"{_tiles(reg['off'])}: {', '.join(above) or 'none'} above the {limit:g} °C tile limit and "
         f"{', '.join(below) or 'none'} below it. With every coil on from 0 s they are {_tiles(reg['on'])} at the same "
-        f"time, {'all below the limit.' if all(v < limit for v in reg['on']) else HOLD_FAILS}"
+        f"time, {'all below the limit.' if all(v < limit for v in reg['on']) else HOLD_FAILS} "
+        "The radiative edge actuator (version 9, D-047) is radiative and attached: impurity seeding drives the radiated "
+        f"fraction from its intrinsic {params['fRad']:g} towards a target of at most fRadMax = {params['fRadMax']:g}, "
+        f"with a first-order lag τ_rad = {params['tauRad']:g} s (10–90 % rise 2.2·τ_rad = 200 ms, set to the reported "
+        f"upper bound of W7-X's closed-loop rise time, < 200 ms, taken as 10–90 %; the overshoot is not modelled). With every coil on and the seeding target at {params['fRadMax']:g} "
+        f"from 0 s the peak tile temperatures at {model.REGIME_STEP * params['dt']:g} s are {_tiles(reg['seeded'])} "
+        f"(radiated fraction {reg['seededFRad']:.2f}, peak heat flux up to {max(reg['seededHeatFlux']):.1f} MW/m²): "
+        f"{'all below the limit' if all(v < limit for v in reg['seeded']) else 'NOT all below the limit'}. "
+        f"The ceiling is a validity limit, not tuned: at {params['fRadMax']:g} the two-point target temperature stays "
+        f"at {1000 * reg['coldTt']:.2f} eV or more (the build refuses a ceiling that takes it below "
+        f"{1000 * model.T_T_MIN:g} eV at the nominal operating point; at a much lower edge load, for example after "
+        "the heating drops while seeding is still on, the target temperature falls below that and the model's numbers "
+        "are outside its attached validity); below ~10 eV the attached two-point model fails, since it neglects the volume "
+        "power and momentum losses of detachment (its particle flux rises where W7-X measures a fall). Detachment "
+        "(f_rad ≈ 0.85 on W7-X) is not modelled, and neither is the stored-energy cost of seeding (≥ 15 % in "
+        "Effenberg et al.): the core keeps the ISS04 confinement at the heating power. The radiated power is "
+        "deposited nowhere in the model (no radiation load on the wall or targets), and the separatrix density stays "
+        f"fixed under seeding. Sources: {EFFENBERG}; {IAEA}."
     )
 
 
@@ -221,7 +259,7 @@ def build() -> dict:
     reg = model.regime(m, scenarios)
     if not reg["ok"]:
         raise ValueError(f"MODEL.md regime requirements not met: coils off {reg['off']}, all on {reg['on']}, "
-                         f"limit {reg['limit']}")
+                         f"all on with seeding at fRadMax {reg['seeded']}, limit {reg['limit']}")
     dt = inputs.params["dt"]
     t_end = max(c["t"] for sc in scenarios for c in sc["checkpoints"])
     return {
@@ -268,16 +306,25 @@ def build() -> dict:
                    "|B| in T; t in s; angles in rad"),
             coverage=(f"last closed flux surface, {inputs.n_theta} theta x {inputs.n_phi} phi; golden scenarios "
                       f"{', '.join(sc['id'] for sc in scenarios)} from t = 0 to {t_end:g} s (steps of {dt:g} s); "
-                      "regime check with every coil on to the same time"),
+                      "regime checks with every coil on, and with every coil on and the seeding target at fRadMax, to "
+                      "the same time"),
             t_start=0.0,
             t_end=t_end,
             sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC),
                      source("Śleczka et al., Modulation of the strike line position using control coils in Wendelstein "
                             "7-X, EPS 2018 P2.1020 (coil sweep: 600 A at 5 Hz moved the strike line a few cm; D-046)",
-                            "https://indico.ipp.cas.cz/event/13/contributions/110/")],
+                            "https://indico.ipp.cas.cz/event/13/contributions/110/"),
+                     source("Effenberg et al., Nucl. Fusion 59 (2019): high radiative power losses (≥ 80 %) reduce the "
+                            "divertor heat loads globally by 2/3, for a loss of ≥ 15 % in the stored energy (D-047)",
+                            EFFENBERG_URL),
+                     source("IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601: W7-X radiated-power "
+                            "feedback, rise time less than 200 ms, ~10 % overshoot; stable detachment at f_rad ≈ 85 % "
+                            "(D-047)", IAEA_URL)],
             outcome="not-applicable",
             details=("Reduced model, not a W7-X simulation: physics inputs are W7-X orders of magnitude; strip width "
-                     "illustrative; coil sweep from Śleczka et al. (EPS 2018 P2.1020), coil field estimated; tile "
+                     "illustrative; coil sweep from Śleczka et al. (EPS 2018 P2.1020), coil field estimated; seeding "
+                     "lag from W7-X's radiated-power feedback (IAEA 2025, contribution 37601), attached ceiling "
+                     "from the model's validity; tile "
                      "material fits approximate; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none exist in this "
                      "repo). Its only check is internal: the renderer's TypeScript port is checked against the golden "
                      f"checkpoints of this Python reference to relativeTolerance {model.RELATIVE_TOLERANCE:g}."),

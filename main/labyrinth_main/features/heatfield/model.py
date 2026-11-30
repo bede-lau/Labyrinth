@@ -1,8 +1,10 @@
-"""Edge heat model, version 3: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032).
+"""Edge heat model, version 9: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032; D-047).
 
 This is NOT a simulation of W7-X. The scrape-off layer at each divertor is the textbook two-point model (Spitzer
 parallel conduction, sheath, pressure balance), fed by a fixed heating power, so the power that reaches the targets
-is exactly the heating power less the radiated fraction (energy is conserved by construction). The physics inputs are
+is exactly the heating power less the radiated fraction (energy is conserved by construction). The radiated fraction
+is a state, f_n: it follows a seeding target (impurity seeding, attached edge only, D-047) with a first-order lag. The
+physics inputs are
 W7-X orders of magnitude; the strip width is illustrative; the coil sweep follows W7-X's AC sweep experiment
 (Śleczka et al., EPS 2018 P2.1020) and its field is an estimate from the coil current (no field-line calculation);
 nothing is fitted to measurements; the four diverters are schematic. Every output
@@ -19,7 +21,10 @@ artifact (`inputs_from_artifact` on the 7-significant-figure dict, see `artifact
 * one step n -> n+1 (t_n = n*dt) updates the tiles from the loads at t_n; the LCFS temperature of a state is the
   quasi-steady two-point solution at its own time with the coils that drove the step into it (coils off at step 0);
 * the coils of step n are those of the coil-schedule entry with the largest fromStep <= n (they drive step n -> n+1
-  and the diagnostics of the state after n steps).
+  and the diagnostics of the state after n steps); the seeding target of step n is that same entry's "seeding"
+  (omitted: fRad), clamped to [fRad, fRadMax];
+* the loads of step n use the state's f_n; after the tiles, f_(n+1) = f_n + (r_n - f_n)(1 - exp(-dt/tauRad)), and the
+  new state's LCFS temperature uses the coils of step n and f_(n+1).
 """
 from __future__ import annotations
 
@@ -32,7 +37,7 @@ import numpy as np
 TWO_PI = 2 * math.pi
 N_DIVERTERS = 4
 
-# name: (value, unit, symbol, description). MODEL.md's table (version 3, D-032). The operating point (Pheat 6 MW,
+# name: (value, unit, symbol, description). MODEL.md's table (version 9, D-032, D-047). The operating point (Pheat 6 MW,
 # fRad 0.3, wettedArea 0.1 m^2) was chosen so that, with every coil off, the two diverters whose strike lines sit at
 # the higher |B| (D1, D4: field compression ~1.23) pass the tile limit and the other two (D2, D3: ~1.02) do not. The
 # four schematic diverters carry the power W7-X's ten units share. Spitzer's exponent and the fixed iteration count of
@@ -68,7 +73,17 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size)"),
     "shareShift": (0.0, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045)"),
     "Pheat": (7.5, "MW", "P_heat", "heating power crossing the LCFS (W7-X: ECRH up to ~8 MW, more with NBI)"),
-    "fRad": (0.3, "–", "f_rad", "fraction of the heating power radiated before it reaches the targets"),
+    "fRad": (0.3, "–", "f_rad,0", "intrinsic radiated fraction with no seeding: the fraction of the heating power radiated "
+             "before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower "
+             "bound of the seeding target"),
+    "fRadMax": (0.6, "–", "f_rad,max", "ceiling of the seeding target: an attached-validity limit, not tuned. At 0.6 the "
+                "two-point target temperature stays at ~9 eV or more; below ~10 eV the attached two-point model fails "
+                "(it neglects the volume power and momentum losses of detachment, so its particle flux rises where W7-X "
+                "measures a fall), and W7-X's detached regime (f_rad ≈ 0.85) is not modelled (D-047)"),
+    "tauRad": (0.0909, "s", "τ_rad", "time constant of the radiated fraction following its seeding target (first-order "
+               "lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % "
+               "(piezo valves, bolometer proxy, N2 and Ne: \"a rise time of less than 200 ms\", IAEA Technical Meeting on "
+               "Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047)"),
     "wettedArea": (0.1, "m²", "A_wet", "effective wetted target area per divertor at B_0 and T_λ"),
     "connectionLength": (200.0, "m", "L_c", "parallel connection length, upstream to target (island divertor)"),
     "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²", "κ_0", "Spitzer parallel conductivity coefficient (2000 W m⁻¹ eV⁻⁷ᐟ²)"),
@@ -114,9 +129,17 @@ SCENARIOS: tuple[dict, ...] = (
     {"id": "switch-at-1s", "description": "Every coil off from step 0, every coil on from step 1000 (t = 1 s).",
      "coilSchedule": ({"fromStep": 0, "coils": (0, 0, 0, 0)}, {"fromStep": 1000, "coils": (1, 1, 1, 1)}),
      "checkpoints": (1000, 1500, 3000)},
+    {"id": "seeding-at-1s", "description": "Every coil off; the seeding target at fRadMax from step 1000 (t = 1 s).",
+     "coilSchedule": ({"fromStep": 0, "coils": (0, 0, 0, 0)},
+                      {"fromStep": 1000, "coils": (0, 0, 0, 0), "seeding": PARAMETERS["fRadMax"][0]}),
+     "checkpoints": (1000, 1500, 3000)},
 )
 ALL_ON = ({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tuning"), not golden
 ALL_OFF = SCENARIOS[0]["coilSchedule"]
+# D-047: every coil on with the seeding target at fRadMax from step 0 (regime check, not golden)
+ALL_ON_SEEDED = ({"fromStep": 0, "coils": (1, 1, 1, 1), "seeding": PARAMETERS["fRadMax"][0]},)
+T_T_MIN = 0.008  # keV: the build refuses an fRadMax whose coils-off target temperature falls below 8 eV (D-047: the
+# attached two-point model fails below ~10 eV; the 0.6 ceiling gives ~9 eV)
 REGIME_STEP = 3000
 
 
@@ -195,6 +218,7 @@ class State:
     T: np.ndarray  # (nPhi, nTheta), keV
     tiles: np.ndarray  # (4, nTheta), degC: surface temperature of the target strip of diverter k along theta, at phi_k
     slab: np.ndarray  # (4, nTheta, N_z), degC: cell temperatures through the tile thickness (index 0 at the surface)
+    f: float  # radiated fraction f_n (version 9, D-047): the loads of step n use it
 
 
 @dataclass
@@ -240,11 +264,17 @@ class Model:
         return self.inp.theta_d + self.inp.params["sweepAmplitude"] * a
 
     # ---- steps 6-10: power, compression, target load, two-point model --------------------------------------------
-    def power_shares(self, coils: Sequence[float] = (0,) * N_DIVERTERS) -> np.ndarray:
+    def radiated(self, f: float | None) -> float:
+        """The radiated fraction to use: f, or the intrinsic fRad when None."""
+        return self.inp.params["fRad"] if f is None else float(f)
+
+    def power_shares(self, coils: Sequence[float] = (0,) * N_DIVERTERS, f: float | None = None) -> np.ndarray:
         """Step 6: u_k = mean_c(s_k[c]); a coil on lowers its divertor's weight by 1 - eta (renormalised below),
-        f_k = 1 - eta c_k, P_k = P_heat (1 - f_rad) u_k f_k (sum_m u_m) / (sum_m u_m f_m) (MW), uniform heating.
-        The sum over k is P_heat (1 - f_rad) whatever the coils."""
+        f_k = 1 - eta c_k, P_k = P_heat (1 - f_rad) u_k f_k (sum_m u_m) / (sum_m u_m f_m) (MW), uniform heating, with
+        f_rad the state's radiated fraction f_n (version 9; None: fRad). The sum over k is P_heat (1 - f_rad) whatever
+        the coils."""
         p = self.inp.params
+        f_rad = self.radiated(f)
         u = [float(self.sector[k].mean()) for k in range(N_DIVERTERS)]
         f = [1 - p["shareShift"] * float(coils[k]) for k in range(N_DIVERTERS)]
         total = u[0]
@@ -254,7 +284,7 @@ class Model:
             weighted = weighted + u[k] * f[k]
         if not weighted > 0:  # no heating reaches the edge: nothing to share
             return np.zeros(N_DIVERTERS)
-        return np.array([p["Pheat"] * (1 - p["fRad"]) * u[k] * f[k] * total / weighted for k in range(N_DIVERTERS)])
+        return np.array([p["Pheat"] * (1 - f_rad) * u[k] * f[k] * total / weighted for k in range(N_DIVERTERS)])
 
     def compression(self, B: np.ndarray, a: np.ndarray) -> np.ndarray:
         """Step 7: b_k = |B| at the strike line on plane j_k (linear in theta between grid nodes) / B_0."""
@@ -329,16 +359,17 @@ class Model:
             x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
         return q_t, t_u, t_t, w
 
-    def solve(self, n: int, coils: Sequence[int]) -> dict:
-        """Steps 1-10 at t_n for these coils (cached per (n, coils))."""
-        key = (n, tuple(float(c) for c in coils))
+    def solve(self, n: int, coils: Sequence[int], f: float | None = None) -> dict:
+        """Steps 1-10 at t_n for these coils and radiated fraction f (None: fRad); cached per (n, coils, f)."""
+        f = self.radiated(f)
+        key = (n, tuple(float(c) for c in coils), f)
         hit = self._cache.get(key)
         if hit is not None:
             return hit
         a = self.coil_drive(coils, self.time(n))
         B = self.field(a)
         b = self.compression(B, a)
-        shares = self.power_shares(coils)
+        shares = self.power_shares(coils, f)
         ep = [self.edge_point(float(shares[k] * b[k])) for k in range(N_DIVERTERS)]  # steps 8, 8b, 10
         out = {"a": a, "B": B, "b": b, "w": np.array([e[3] for e in ep]), "q_t": np.array([e[0] for e in ep]),
                "Tu": np.array([e[1] for e in ep]), "Tt": np.array([e[2] for e in ep])}
@@ -347,11 +378,11 @@ class Model:
         self._cache[key] = out
         return out
 
-    def lcfs_temperature(self, n: int, coils: Sequence[int]) -> np.ndarray:
+    def lcfs_temperature(self, n: int, coils: Sequence[int], f: float | None = None) -> np.ndarray:
         """Step 12 (version 7): the LCFS sits at its plane's upstream temperature, T[c] = T_u(phi_j) =
         sum_k s_k(phi_j) T_u,k. The island divertor's targets lie outside the LCFS: the two-point drop to T_t is in the
         scrape-off layer, at the targets, not on this surface."""
-        sol = self.solve(n, coils)
+        sol = self.solve(n, coils, f)
         return (self.sector * sol["Tu"][:, None]).sum(axis=0)[:, None] * np.ones((1, self.inp.n_theta))
 
     # ---- core temperature from energy confinement (cross-sections) ----------------------------------------------------
@@ -366,7 +397,7 @@ class Model:
         volume = 2 * math.pi ** 2 * p["majorRadius"] * p["minorRadius"] ** 2
         energy = tau * p["Pheat"] * p["MW"]
         mean_t = energy / (3 * p["coreDensity"] * volume * p["keV"])
-        sol = self.solve(0, (0,) * N_DIVERTERS)
+        sol = self.solve(0, (0,) * N_DIVERTERS, p["fRad"])  # the core is not affected by seeding (D-047)
         t_e = float((self.sector * sol["Tu"][:, None]).sum(axis=0).mean())
         return {"tauE": tau, "volume": volume, "energy": energy, "meanT": mean_t, "edgeT": t_e,
                 "axisT": t_e + 3 * (mean_t - t_e)}
@@ -376,19 +407,32 @@ class Model:
         p = self.inp.params
         off = (0,) * N_DIVERTERS
         n_z = int(p["tileCells"])
-        return State(0, self.lcfs_temperature(0, off), np.full((N_DIVERTERS, self.inp.n_theta), p["Tcool"]),
-                     np.full((N_DIVERTERS, self.inp.n_theta, n_z), p["Tcool"]))
+        return State(0, self.lcfs_temperature(0, off, p["fRad"]), np.full((N_DIVERTERS, self.inp.n_theta), p["Tcool"]),
+                     np.full((N_DIVERTERS, self.inp.n_theta, n_z), p["Tcool"]), p["fRad"])
 
     def time(self, n: int) -> float:
         return n * self.inp.params["dt"]
 
-    def step(self, st: State, coils: Sequence[int]) -> State:
-        """One step n -> n+1: tiles from the loads at t_n (step 11); T of the new state at t_(n+1) (step 12)."""
+    def seeding_target(self, seeding: float | None) -> float:
+        """Step 13: r = min(max(seeding, fRad), fRadMax); None (no seeding) is fRad."""
         p = self.inp.params
-        sol = self.solve(st.n, coils)
+        r = p["fRad"] if seeding is None else float(seeding)
+        return min(max(r, p["fRad"]), p["fRadMax"])
+
+    def radiation_step(self, f: float, seeding: float | None) -> float:
+        """Step 13: f_(n+1) = f_n + (r_n - f_n)(1 - exp(-dt/tauRad)) (exact for a target held over the step)."""
+        p = self.inp.params
+        return f + (self.seeding_target(seeding) - f) * (1 - math.exp(-p["dt"] / p["tauRad"]))
+
+    def step(self, st: State, coils: Sequence[int], seeding: float | None = None) -> State:
+        """One step n -> n+1: tiles from the loads at t_n with the coils of step n and f_n (step 11); the radiated
+        fraction f_(n+1) towards the seeding target of step n (step 13); T of the new state at t_(n+1) with the same
+        coils and f_(n+1) (step 12)."""
+        sol = self.solve(st.n, coils, st.f)
         loads = self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
         slab, tiles = self.conduct(st.slab, loads)  # 11
-        return State(st.n + 1, self.lcfs_temperature(st.n + 1, coils), tiles, slab)
+        f_next = self.radiation_step(st.f, seeding)  # 13
+        return State(st.n + 1, self.lcfs_temperature(st.n + 1, coils, f_next), tiles, slab, f_next)  # 12
 
     # ---- step 11: the tiles ---------------------------------------------------------------------------------------
     def conductivity(self, T):
@@ -430,8 +474,8 @@ class Model:
 
     # ---- diagnostics ------------------------------------------------------------------------------------------------
     def heat_flux_loads(self, st: State, coils: Sequence[int]) -> np.ndarray:
-        """Q_k[i] from the coils at the state's time t_n (steps 1-9); (4, nTheta)."""
-        sol = self.solve(st.n, coils)
+        """Q_k[i] from the coils at the state's time t_n and its f_n (steps 1-9); (4, nTheta)."""
+        sol = self.solve(st.n, coils, st.f)
         return self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
 
     def diagnostics(self, st: State, coils: Sequence[int]) -> dict:
@@ -442,6 +486,7 @@ class Model:
             "meanT": float(st.T.mean()),
             "peakTileC": [float(v) for v in st.tiles.max(axis=1)],
             "peakHeatFlux": [float(v) for v in self.heat_flux_loads(st, coils).max(axis=1)],
+            "fRad": float(st.f),
         }
 
     # ---- stability ---------------------------------------------------------------------------------------------------
@@ -470,11 +515,14 @@ class Model:
             raise ValueError("shareShift must lie in [0, 1): a coil cannot shed all of its divertor's power")
         if not p["sinkResistance"] >= 0:
             raise ValueError("the heat-sink resistance must not be negative")
+        if not (0 <= p["fRad"] <= p["fRadMax"] < 1 and p["tauRad"] > 0):
+            raise ValueError("the radiated fraction needs 0 <= fRad <= fRadMax < 1 and tauRad > 0")
         # The fixed N_2pt iterations converge while the layer is conduction-limited (the map's slope -2(T_t/T_u)^nu
         # stays small); far beyond, they oscillate. Check the result at the operating loads, every coil off and every
-        # coil on: the sheath with pressure balance must hold, q_par = gamma n_t keV T_t c_s(T_t), to 1e-6.
-        for coils in ((0,) * N_DIVERTERS, (1,) * N_DIVERTERS):
-            sol = self.solve(0, coils)
+        # coil on, with no seeding (fRad) and at the seeding ceiling (fRadMax): the sheath with pressure balance must
+        # hold, q_par = gamma n_t keV T_t c_s(T_t), to 1e-6.
+        for coils, f in ((c, f) for c in ((0,) * N_DIVERTERS, (1,) * N_DIVERTERS) for f in (p["fRad"], p["fRadMax"])):
+            sol = self.solve(0, coils, f)
             for q_t, t_u, t_t in zip(sol["q_t"], sol["Tu"], sol["Tt"], strict=True):
                 if not t_u > 0:
                     continue
@@ -482,7 +530,14 @@ class Model:
                 c_s = math.sqrt(2 * t_t * p["keV"] / (p["ionMass"] * p["amu"]))
                 sheath = p["sheathGamma"] * (p["nSep"] * t_u / (2 * t_t)) * p["keV"] * t_t * c_s
                 if not abs(sheath / q_par - 1) < 1e-6:
-                    raise ValueError("two-point iteration not converged at the operating loads (sheath residual)")
+                    raise ValueError(f"two-point iteration not converged at the operating loads (sheath residual, "
+                                     f"f_rad {f:g})")
+        # D-047: the actuator is radiative and attached. At the seeding ceiling with every coil off, the two-point
+        # target temperature must stay >= T_T_MIN (8 eV); colder, the attached model's missing volume losses dominate.
+        cold = float(self.solve(0, (0,) * N_DIVERTERS, p["fRadMax"])["Tt"].min())
+        if not cold >= T_T_MIN:
+            raise ValueError(f"fRadMax {p['fRadMax']:g} leaves the attached two-point model: T_t {1000 * cold:.2f} eV "
+                             f"< {1000 * T_T_MIN:g} eV with every coil off (detachment is not modelled, D-047)")
         axis = self.confinement()["axisT"]
         if not abs(axis / p["Tcore0"] - 1) < 1e-6:
             raise ValueError(f"Tcore0 {p['Tcore0']:.7g} keV is not the ISS04 axis temperature {axis:.7g} keV (MODEL.md)")
@@ -490,8 +545,8 @@ class Model:
 
 
 # ---- runs ---------------------------------------------------------------------------------------------------------------
-def coils_at(schedule: Sequence[Mapping], n: int) -> tuple[int, ...]:
-    """Coils of step n: the schedule entry with the largest fromStep <= n."""
+def schedule_entry(schedule: Sequence[Mapping], n: int) -> Mapping:
+    """The schedule entry of step n: the one with the largest fromStep <= n."""
     entries = sorted(schedule, key=lambda e: e["fromStep"])
     if not entries or entries[0]["fromStep"] != 0:
         raise ValueError("a coil schedule starts at step 0")
@@ -499,7 +554,19 @@ def coils_at(schedule: Sequence[Mapping], n: int) -> tuple[int, ...]:
     for e in entries:
         if e["fromStep"] <= n:
             current = e
-    return tuple(int(c) for c in current["coils"])
+    return current
+
+
+def coils_at(schedule: Sequence[Mapping], n: int) -> tuple[int, ...]:
+    """Coils of step n: the schedule entry with the largest fromStep <= n."""
+    return tuple(int(c) for c in schedule_entry(schedule, n)["coils"])
+
+
+def seeding_at(schedule: Sequence[Mapping], n: int) -> float | None:
+    """Seeding target of step n: the "seeding" of the same entry as coils_at, or None (no seeding: fRad) when that
+    entry has none. It is not inherited from an earlier entry (D-047)."""
+    s = schedule_entry(schedule, n).get("seeding")
+    return None if s is None else float(s)
 
 
 def run(model: Model, schedule: Sequence[Mapping], checkpoints: Sequence[int],
@@ -516,23 +583,24 @@ def run(model: Model, schedule: Sequence[Mapping], checkpoints: Sequence[int],
             out.append(model.diagnostics(st, coils_at(schedule, st.n)))
         if st.n == last:
             return out, st
-        st = model.step(st, coils_at(schedule, st.n))
+        st = model.step(st, coils_at(schedule, st.n), seeding_at(schedule, st.n))
 
 
 def golden(model: Model) -> list[dict]:
-    """The three MODEL.md scenarios with their checkpoints (artifact `model.golden.scenarios`)."""
+    """The four MODEL.md scenarios with their checkpoints (artifact `model.golden.scenarios`)."""
     out = []
     for sc in SCENARIOS:
         checkpoints, _ = run(model, sc["coilSchedule"], sc["checkpoints"])
-        out.append({"id": sc["id"], "description": sc["description"],
-                    "coilSchedule": [{"fromStep": e["fromStep"], "coils": list(e["coils"])} for e in sc["coilSchedule"]],
+        schedule = [{"fromStep": e["fromStep"], "coils": list(e["coils"]),
+                     **({"seeding": e["seeding"]} if "seeding" in e else {})} for e in sc["coilSchedule"]]
+        out.append({"id": sc["id"], "description": sc["description"], "coilSchedule": schedule,
                     "checkpoints": checkpoints})
     return out
 
 
 def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> dict:
-    """MODEL.md "Tuning" (D-046): peak tile temperatures at step 3000 with every coil off and with every coil on from
-    step 0."""
+    """MODEL.md "Tuning" (D-046, D-047): peak tile temperatures at step 3000 with every coil off, with every coil on
+    from step 0, and with every coil on and the seeding target at fRadMax from step 0."""
     limit = model.inp.params["tileLimit"]
     off = None
     for sc in golden_scenarios or ():
@@ -541,9 +609,18 @@ def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> d
     if off is None:
         off = run(model, ALL_OFF, [REGIME_STEP])[0][0]["peakTileC"]
     on = run(model, ALL_ON, [REGIME_STEP])[0][0]["peakTileC"]
+    seeded_cp = run(model, ({**ALL_ON_SEEDED[0], "seeding": model.inp.params["fRadMax"]},), [REGIME_STEP])[0][0]
+    seeded = seeded_cp["peakTileC"]
+    # the coldest two-point target at the seeding ceiling: every coil off, and every coil on over one sweep period
+    f_max = model.inp.params["fRadMax"]
+    period = int(round(1 / (model.inp.params["sweepFrequency"] * model.inp.params["dt"])))
+    cold_tt = min(float(model.solve(n, c, f_max)["Tt"].min())
+                  for c, steps in (((0,) * N_DIVERTERS, (0,)), ((1,) * N_DIVERTERS, range(period))) for n in steps)
     # D-046: the physical sweep (a few cm) lowers each swept divertor's peak but cannot hold it under the limit at
     # this power, so the check asks only what the physics supports: coils off, some divertors pass the limit and some
-    # do not; every coil on lowers every divertor's peak.
-    return {"limit": limit, "off": off, "on": on,
+    # do not; every coil on lowers every divertor's peak. D-047: every coil on with the seeding target at fRadMax from
+    # 0 s (the radiative, attached actuator) keeps every peak below the limit.
+    return {"limit": limit, "off": off, "on": on, "seeded": seeded, "seededFRad": seeded_cp["fRad"],
+            "seededHeatFlux": seeded_cp["peakHeatFlux"], "coldTt": cold_tt,
             "ok": any(v > limit for v in off) and any(v < limit for v in off)
-            and all(o < f for o, f in zip(on, off, strict=True))}
+            and all(o < f for o, f in zip(on, off, strict=True)) and all(v < limit for v in seeded)}

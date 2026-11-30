@@ -170,3 +170,26 @@ test('the drawn ion density along a leg is the isothermal SOL fluid density, n â
   // Densest near stagnation (the slow middle), thinnest at the plate.
   expect(bins[0]!).toBeGreaterThan(1.5 * bins[8]!);
 });
+
+test('the SOL flow reads the edge at the simulation\'s radiated fraction: seeding cools the targets, so the clocks slow (D-047)', () => {
+  const art = fiveTargetScenario(saved);
+  const sim = startupSimulation(art);
+  const n = sim.model.nDiverters;
+  const { dt, keV, ionMass, amu } = sim.model.params;
+  const cs = (T: number) => Math.sqrt((2 * T * keV) / (ionMass * amu));
+  const flow = buildFlowArrows(THREE, art);
+  sim.advance(Math.round(1 / dt));
+  sim.setSeeding(sim.model.params.fRadMax);
+  sim.advance(Math.round(0.5 / dt)); // f near the ceiling
+  expect(sim.f).toBeGreaterThan(0.59);
+  flow.update(sim, true);
+  const c0 = Array.from({ length: n }, (_, k) => flow.clock(k));
+  sim.advance(1);
+  flow.update(sim, true);
+  const seeded = sim.model.edge(sim.state.n, sim.coils, sim.f).Tt;
+  const unseeded = sim.model.edge(sim.state.n, sim.coils).Tt;
+  for (let k = 0; k < n; k++) {
+    expect(seeded[k]).toBeLessThan(unseeded[k]!); // the radiating edge leaves colder targets
+    expect((flow.clock(k) - c0[k]!) / (dt / UNIT_SECONDS)).toBeCloseTo(cs(seeded[k]!) / cs(0.03), 6);
+  }
+});

@@ -1,4 +1,4 @@
-# Edge heat model, version 8: two-point scrape-off layer with an edge-dependent footprint width, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041; coil parameters D-044–D-046)
+# Edge heat model, version 9: two-point scrape-off layer with an edge-dependent footprint width and a radiative edge actuator, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -7,7 +7,9 @@ a fixed heating power, so that **energy is conserved**: the power on the targets
 part. The edge is **quasi-steady** (its time scales are microseconds, far below Δt); only the tiles evolve in time.
 Version 4 (D-033) replaces the lumped tile (gain K, time constant τ_tile) with **heat conduction through the CFC
 armour** of the W7-X target elements: 6 mm of NB31 with temperature-dependent conductivity and heat capacity, cooled at
-its back through the copper heat sink by 30 °C water. The heating, transport, sheath and tile inputs are W7-X orders
+its back through the copper heat sink by 30 °C water. Version 9 (D-047) makes the radiated fraction a **state** that
+follows a **seeding target** (impurity seeding, W7-X's power-exhaust control at high power) with a first-order lag; the
+actuator is radiative and **attached** only (detachment is not modelled). The heating, transport, sheath and tile inputs are W7-X orders
 of magnitude (the material fits are approximate); the strip width is illustrative and the coil sweep follows W7-X's AC sweep experiment (D-046); nothing
 is fitted to measurements. The operating point is a **high-power case** (below). It is
 **not** a simulation of W7-X, its diverter positions are schematic (the owner's four; W7-X has ten divertor units, so
@@ -60,7 +62,9 @@ document exactly; a change here changes both implementations and the golden valu
 | sigmaCoilTheta | σ_cθ | 0.6 | rad | coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size) |
 | shareShift | η | 0 | – | a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045) |
 | Pheat | P_heat | 7.5 | MW | heating power crossing the LCFS (W7-X: ECRH up to ~8 MW, more with NBI) |
-| fRad | f_rad | 0.3 | – | fraction of the heating power radiated before it reaches the targets |
+| fRad | f_rad,0 | 0.3 | – | intrinsic radiated fraction with no seeding: the fraction of the heating power radiated before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower bound of the seeding target |
+| fRadMax | f_rad,max | 0.6 | – | ceiling of the seeding target: an attached-validity limit, not tuned. At 0.6 the two-point target temperature stays at ~9 eV or more; below ~10 eV the attached two-point model fails (it neglects the volume power and momentum losses of detachment, so its particle flux rises where W7-X measures a fall), and W7-X's detached regime (f_rad ≈ 0.85) is not modelled (D-047) |
+| tauRad | τ_rad | 0.0909 | s | time constant of the radiated fraction following its seeding target (first-order lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % (piezo valves, bolometer proxy, N2 and Ne: "a rise time of less than 200 ms", IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047) |
 | wettedArea | A_wet | 0.1 | m² | effective wetted target area per divertor at B_0 and T_λ |
 | connectionLength | L_c | 200 | m | parallel connection length, upstream to target (island divertor) |
 | kappa0 | κ_0 | 6.32456e+13 | W m⁻¹ keV⁻⁷ᐟ² | Spitzer parallel conductivity coefficient (2000 W m⁻¹ eV⁻⁷ᐟ²) |
@@ -96,13 +100,17 @@ document exactly; a change here changes both implementations and the golden valu
 - Tile cells: for each diverter k and θ index i (the target strip along θ at φ_k), N_z cells S_k,i[z] (°C) through the
   tile thickness, z = 0 at the plasma-facing surface; initially T_cool.
 - Tile surface temperatures Tt_k[i] (°C), from step 11; initially T_cool.
+- Radiated fraction f_n (version 9, D-047): initially f_0 = fRad; updated by step 13. The loads of step n use f_n.
 - T[c] (keV) on the LCFS grid: not evolved, but the quasi-steady map of step 12 at the state's own time, with the coils
-  that drove the step into it (every coil off for the initial state).
+  that drove the step into it and the state's own f_n (every coil off and f_0 for the initial state).
 - Coil switches c_k ∈ {0, 1} (amplitudes in [0, 1] while a ramp runs); t_n = n·Δt, n counted from the initial
   condition. The coils of step n are those of the coil-schedule entry with the largest `fromStep` ≤ n; they drive step
   n → n+1 and the heat-flux diagnostics of the state after n steps.
+- Seeding target r_n (version 9): the optional `seeding` of **that same** schedule entry, clamped,
+  r_n = min(max(seeding, fRad), fRadMax); an entry without `seeding` means no seeding, r_n = fRad (it is **not**
+  inherited from an earlier entry). It drives step n → n+1 (step 13).
 
-## The edge at time t_n for coils c (steps 1–10, quasi-steady)
+## The edge at time t_n for coils c and radiated fraction f (steps 1–10, quasi-steady)
 
 Let `wrap(x) = x − 2π·floor(x/(2π) + 0.5)` and `g(x, σ) = exp(−x²/(2σ²))`.
 
@@ -114,10 +122,12 @@ Let `wrap(x) = x − 2π·floor(x/(2π) + 0.5)` and `g(x, σ) = exp(−x²/(2σ�
 6. Power (energy conservation): sectors s_k[j] = G_k[j]/Σ_m G_m[j], G_k[j] = g(wrap(φ_j − φ_k), π/N_div);
    u_k = mean_c(w[c]·s_k[j]), with w ≡ 1 (a renderer scenario may supply a relative heating density w[c](t); the
    golden runs use none). Coils redistribute (version 6, D-035): f_k = 1 − η·c_k, and
-   P_k = P_heat·(1 − f_rad)·u_k·f_k·(Σ_m u_m)/(Σ_m u_m·f_m) (MW; sums in order m = 0…3). A coil that is on moves its
+   P_k = P_heat·(1 − f)·u_k·f_k·(Σ_m u_m)/(Σ_m u_m·f_m) (MW; sums in order m = 0…3), with f the radiated fraction
+   the edge is solved for (version 9: the state's f, not the parameter fRad). A coil that is on moves its
    island and lowers its divertor's weight by 1 − η; the renormalisation hands the difference to the others in
    proportion to their shares (D1 alone keeps (1 − η)·4/(4 − η) ≈ 0.757 of its share, so sheds ~24 %); with every coil
-   off or every coil on nothing moves. Σ_k P_k = P_heat·(1 − f_rad) for any coils.
+   off or every coil on nothing moves. Σ_k P_k = P_heat·(1 − f) for any coils; the rest, P_heat·f, is radiated (and
+   deposited nowhere in this model).
 7. Field compression at the strike line: j_k = round(φ_k/dφ) mod nPhi; x = θ_s,k/dθ, i₀ = floor(x), w = x − i₀;
    b_k = ((1 − w)·B[j_k, i₀] + w·B[j_k, i₀+1])/B_0 (indices mod nTheta).
 8. Peak target load: q_t,k = P_k·b_k/(A_wet·w_k) (MW/m²): a flux tube's cross-section shrinks as 1/B.
@@ -141,17 +151,40 @@ Let `wrap(x) = x − 2π·floor(x/(2π) + 0.5)` and `g(x, σ) = exp(−x²/(2σ�
 
 ## One step, n → n+1
 
-11. Tiles, from the loads at t_n with the coils of step n. For every strip cell k, i with S = S_k,i and q = Q_k[i]·MW
+Order of operations (version 9; the port follows it exactly). With the coils c of step n and the seeding target r_n:
+(a) the edge at t_n with c and **f_n** (steps 1–10), and its strip loads Q_k; (b) the tiles from those loads (step 11);
+(c) the radiated fraction **f_(n+1)** (step 13); (d) the new state's LCFS temperature at t_(n+1) with c and
+**f_(n+1)** (step 12). The new state is (n+1, T, tiles, slab, f_(n+1)). So the loads of step n never see f_(n+1); (d)
+is computed with step n's coils, and the loads of step n+1 use step n+1's coils with f_(n+1). r_n is the setpoint of
+W7-X's radiated-power feedback, so τ_rad already stands for that closed loop: a supervisory loop that sets r adds no
+second lag. The reference
+signatures are `Model.solve(n, coils, f=None)`, `Model.power_shares(coils, f=None)`,
+`Model.lcfs_temperature(n, coils, f=None)` (f None: fRad), `Model.seeding_target(seeding)`,
+`Model.radiation_step(f, seeding)` and `Model.step(st, coils, seeding=None)` (seeding None: no seeding, r = fRad); the
+state is `State(n, T, tiles, slab, f)`; `seeding_at(schedule, n)` sits beside `coils_at(schedule, n)`.
+
+11. Tiles, from the loads at t_n with the coils of step n and f_n. For every strip cell k, i with S = S_k,i and q = Q_k[i]·MW
     (W/m²): dz = d/N_z, k(T) = k_ref/(1 + (T − T_ref)/T_k), c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), all from
     the old S. net[0] = q, every other net[z] = 0; for z = 0…N_z−2: G = 2k(S[z])k(S[z+1])/(dz(k(S[z]) + k(S[z+1]))),
     F = G·(S[z] − S[z+1]), net[z] −= F, net[z+1] += F; then net[N_z−1] −= (S[N_z−1] − T_cool)/(dz/(2k(S[N_z−1])) + R_sink).
     S[z] ← S[z] + Δt·net[z]/(ρ·c(S[z])·dz). The surface temperature is Tt_k[i] = S[0] + q·dz/(2k(S[0])) with the new
     S[0]. This is the finite-volume form of ρc(T)∂T/∂t = ∂_z(k(T)∂_zT) with the load entering the surface and the heat
     sink plus water film a thermal resistance R_sink at the back; energy is conserved cell by cell.
-12. The new state's LCFS temperature at t_(n+1) with the same coils (version 7, D-036): T[c] = T_u[j] =
+12. The new state's LCFS temperature at t_(n+1) with the same coils and f_(n+1) (version 7, D-036): T[c] = T_u[j] =
     Σ_k s_k[j]·T_u,k, the upstream temperature of the plane. The island divertor's targets lie outside the LCFS, so the
     two-point drop to T_t is in the scrape-off layer; the renderer colours each diverter plate by its T_t,k. No 2D
     transport across the surface and no poloidal variation.
+13. Radiated fraction (version 9, D-047), after step 11: f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad)), the exact
+    update of df/dt = (r − f)/τ_rad for a target held over the step (so with r_n = f_n, f stays exactly). Impurity
+    seeding raises the radiated fraction towards its target; τ_rad = 0.0909 s gives the 10–90 % rise ln 9·τ_rad ≈
+    2.2·τ_rad ≈ 200 ms of W7-X's closed-loop radiated-power feedback (IAEA Technical Meeting on Divertor Concepts 2025,
+    contribution 37601: "a rise time of less than 200 ms", ~10 % overshoot, which a first-order lag does not have). The
+    actuator is **attached** only: the target is capped at fRadMax = 0.6, where the two-point T_t stays ≥ ~9 eV.
+    Below ~10 eV the attached model fails (it neglects the volume power and momentum losses of detachment, its Γ_t rises
+    where W7-X measures a fall, and it over-predicts the load cut: 86 % at f 0.8 against the measured 2/3 at ≥ 80 %,
+    Effenberg et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab32c4). Not modelled: detachment (f_rad ≈ 0.85 on
+    W7-X), the stored-energy cost of seeding (≥ 15 %, Effenberg et al.; the core keeps ISS04 at P_heat), the radiation
+    load on the wall, and any change of n_u with seeding.
 
 Stability: the only explicit update is step 11, monotone when Δt·G_max/(ρ·c_ref·dz) ≤ 1 with G_max the larger of an
 inner cell's outflow conductance 2k_ref/dz and the back cell's k_ref/dz + 1/(dz/(2k_ref) + R_sink) (here the inner
@@ -159,13 +192,16 @@ cells bind: 0.5189; with R_sink = 0 the back cell would bind at 1.5 times that).
 number at T_ref bounds every cell (the build requires T_cool ≥ T_ref and a whole number N_z ≥ 2). The surface
 temperature extrapolates with k at the first cell's centre, a few °C below the Kirchhoff form at 16 MW/m².
 The fixed N_2pt iterations of step 10 converge while the layer is conduction-limited; the build checks the sheath
-balance to 1e-6 at the operating loads (loads beyond ~50 MW/m² would not converge).
+balance to 1e-6 at the operating loads, every coil off and every coil on, at f = fRad and at f = fRadMax (loads beyond
+~50 MW/m² would not converge). Validity (version 9): the build refuses an fRadMax at which T_t, every coil off, falls
+below 8 eV (the attached model fails below ~10 eV; at 0.6 it is ~9 eV, at 0.8 ~2 eV), and it requires 0 ≤ fRad ≤ fRadMax < 1 and τ_rad > 0.
 
 ## Diagnostics (functions of a state and its time t)
 
 - `meanT` = arithmetic mean of T over all cells.
 - `peakTileC[k]` = max_i Tt_k[i] (the surface temperature).
-- `peakHeatFlux[k]` = max_i Q_k[i] at t_n with the coils of step n (steps 1–9). The narrowed strip (σ_θ/b_k ≈ 0.1 rad)
+- `fRad` = f_n, the state's radiated fraction.
+- `peakHeatFlux[k]` = max_i Q_k[i] at t_n with the coils of step n and f_n (steps 1–9). The narrowed strip (σ_θ/b_k ≈ 0.1 rad)
   is finer than dθ ≈ 0.13 rad, so while a strike line sits between nodes this grid-sampled peak reads up to ~20–25 % below
   q_t,k; the deposited power is unaffected.
 - Heat-flow vector (renderer only, not golden): conduction along the field lines, F_φ = −T^(ν−1)·(T₊ − T₋)/(2dφ) with
@@ -190,7 +226,11 @@ Scenarios (all from the initial condition, step 0):
 - `coils-off`: coils [0,0,0,0]; checkpoints at steps 250, 1000, 3000.
 - `coils-D1-D3`: coils [1,0,1,0]; checkpoints at steps 250, 1000, 3000.
 - `switch-at-1s`: [0,0,0,0] from step 0, [1,1,1,1] from step 1000; checkpoints at steps 1000, 1500, 3000.
-Each checkpoint records `step`, `t`, `probesT`, `meanT`, `peakTileC`, `peakHeatFlux` of the state after `step` steps.
+- `seeding-at-1s` (version 9): [0,0,0,0] from step 0; [0,0,0,0] with `seeding` = fRadMax (0.6) from step 1000;
+  checkpoints at steps 1000, 1500, 3000. Its state 1000 is coils-off's in every field (f_1000 = fRad: the target of step
+  1000 first acts on f_1001).
+Each checkpoint records `step`, `t`, `probesT`, `meanT`, `peakTileC`, `peakHeatFlux`, `fRad` of the state after `step`
+steps; a schedule entry with seeding writes it as `seeding`.
 `relativeTolerance` = 2e-6 (the artifact rounds to 7 significant figures); a renderer test reproduces all of them.
 
 ## Operating point (backend, once; then frozen)
@@ -202,6 +242,8 @@ within its stated range. Requirements, checked by tests and recorded in `model.l
 - all coils on from step 0 (a test scenario, not necessarily golden): every peak tile temperature is lower than with
   every coil off at step 3000 (D-046; before D-046: below `tileLimit`, which the physical sweep does not achieve at
   this power).
+- all coils on with the seeding target at fRadMax from step 0 (version 9, D-047; a test scenario): every peak tile
+  temperature at step 3000 is below `tileLimit`. fRadMax is the attached-validity ceiling, not tuned for this.
 - The stability condition above holds.
 
 Outcome (D-033/D-034, version 8 D-041): `Pheat` 7.5 MW, `fRad` 0.3, `wettedArea` 0.1 m². The field compression at the
@@ -209,8 +251,14 @@ strike lines is ~1.23 at D1 and D4 and ~1.02 at D2 and D3, so with every coil of
 w ≈ 0.95, 1.05, 1.06, 0.95 (the hotter edge narrower), the peak loads 17.0, 12.9, 12.6, 16.9 MW/m² (above the 10 MW/m²
 design load of the W7-X targets) and the tile surfaces D1 1434, D2 1029, D3 1007, D4 1419 °C; all coils on from 0 s,
 with the physical AC sweep of D-046 (±1.5 cm at 5 Hz, η 0, ε 7.2·10⁻⁴): D1 1392, D2 1012, D3 991, D4 1378 °C. The
-sweep lowers each peak by 16–42 °C but cannot hold D1 and D4 under the limit; W7-X would rely on a radiating
-(detached) edge, which this model does not include (D-045's ±5 cm reading gave 1058/867/853/1052; before D-045, with the
+sweep lowers each peak by 16–42 °C but cannot hold D1 and D4 under the limit; W7-X makes the edge radiate. Version 9
+(D-047): every coil on with the seeding target at fRadMax 0.6 from 0 s gives D1 530, D2 399, D3 392, D4 525 °C at 3 s,
+every tile below the limit (f 0.60, peak loads 6.9–7.0 MW/m² on D1/D4 and 5.2–5.3 on D2/D3). Seeding alone from 1 s
+(golden `seeding-at-1s`, coils off) gives 818/609/597/810 °C at 1.5 s (f 0.599) and 605/441/432/599 °C at 3 s. At f 0.6
+the edge is T_u ≈ 0.16–0.18 keV, T_t ≈ 9.1–13.9 eV every coil off (9.05 eV at the coldest point of the sweep, every coil
+on), and the footprint widens (w ≈ 1.30, 1.43, 1.44, 1.30), so the peak load falls 58 % (17.0 → 7.1 MW/m²) while the
+power on the targets falls 43 % (0.7 → 0.4 of P_heat). Every v8 golden is unchanged by version 9 (f stays exactly fRad
+with no seeding). (D-045's ±5 cm reading gave 1058/867/853/1052; before D-045, with the
 0.30 rad sweep and η 0.3:
 526/436/409/522; version 5: 1346/1089/1074/1337 and 499/443/425/497; version 4 all on: 549/451/427/545). The two-point model gives T_u ≈ 0.21–0.23 keV upstream and T_t ≈ 0.03–0.05 keV at the targets. At
 6 MW (D1 951 °C) or with a larger wetted area no diverter reaches the limit,

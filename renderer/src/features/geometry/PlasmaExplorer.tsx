@@ -61,6 +61,8 @@ const storyIcons = {
   comet: { background: `linear-gradient(to right, transparent, ${plasmaMaterials.heatGlow} 70%, ${plasmaMaterials.heatGlowCore})` },
   catcher: { background: `radial-gradient(circle, ${plasmaMaterials.heatGlowCore} 0%, ${plasmaMaterials.heatGlow} 35%, transparent 70%)` },
   push: { background: plasmaMaterials.heatGlow },
+  /** Seeding: the edge glows (radiates) before the heat reaches a catcher. */
+  glow: { background: `radial-gradient(circle, ${plasmaMaterials.heatGlowCore} 0%, ${plasmaMaterials.heatGlow} 45%, transparent 75%)` },
   field: { background: `linear-gradient(to right, ${plasmaMaterials.fieldChange.join(', ')})` },
 };
 
@@ -183,7 +185,8 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <li><span className="heat-story__icon" style={storyIcons.core} aria-hidden="true" />The middle of the plasma is the hottest part (red). The edge is the coolest (blue).</li>
         <li><span className="heat-story__icon heat-story__icon--comet" style={storyIcons.comet} aria-hidden="true" />Glowing dots are plasma ions carrying heat. Heat that leaks out of the hot middle reaches the thin layer just outside the edge. There the plasma streams along the magnetic field lines (the faint lines), from both sides, into the nearest of the {art.diverters.items.length} catchers, {art.diverters.items[0]!.id} to {art.diverters.items.at(-1)!.id} (the divertors). It starts at rest halfway between two catchers and speeds up to the speed of sound at the plate, so the dots crowd in the slow middle and race into the plate. Each dot glows with the heat it brings. Shown in slow motion: along the model's ~200 m connection length the trip takes a few milliseconds.</li>
         <li><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />A catcher glows brighter when it catches more heat.</li>
-        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. No heat is sent to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on. W7-X then makes the edge radiate its heat away (a "detached" edge), which this model does not include yet.</li>
+        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. No heat is sent to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on.</li>
+        <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" />When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. The model keeps the edge attached, radiating up to {Math.round(100 * model.params.fRadMax)} % of the heat; W7-X goes further, to a fully detached edge at about 85 %, which this model does not include.</li>
       </ol>
     )}
     <div className="reactor-controls">
@@ -198,14 +201,16 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       <ControlLoop disabled={!powered} openPredictor={openPredictor} onDecision={onDecision} onToggle={enabled => {
         onFeedback(enabled);
         setLayers(current => ({...current, lines: enabled || manualLines.current}));
-      }} sim={sim} horizonS={0.25} playing={playback.playing} play={() => playback.setPlaying(true)} />
+      }} sim={sim} horizonS={0.25} playing={playback.playing} play={() => playback.setPlaying(true)} showRadiation={false} />
     </div>
     <p className="plasma-scenario" data-testid="heating-scenario">
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic
       divertors; chosen so that with the coils off every divertor passes the tile limit. The coils' physical sweep (a few cm, D-046)
-      lowers the peaks by only a few percent and cannot hold them; that needs a radiating, detached edge, which this model does not
-      include. The edge receives what leaks from the core: dW/dt = P − W/τ<sub>E</sub>,
+      lowers the peaks by only a few percent and cannot hold them; impurity seeding does (D-047): the radiated fraction
+      f<sub>rad</sub> follows its target from {model.params.fRad} up to {model.params.fRadMax} with a lag τ<sub>rad</sub> = {model.params.tauRad} s,
+      attached only (detachment, f<sub>rad</sub> ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).
+      The edge receives what leaks from the core: dW/dt = P − W/τ<sub>E</sub>,
       τ<sub>E</sub> = {heating.tauE.toFixed(2)} s (ISS04).
     </p>
     <div className="plasma-transport">

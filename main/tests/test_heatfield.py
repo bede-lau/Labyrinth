@@ -260,13 +260,13 @@ def test_H3_four_schematic_diverters_at_quarter_turns():
 
 
 # ---- H4: the reference model ----------------------------------------------------------------------------------------
-MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 8 (Pheat and wettedArea set the operating point)
+MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 9 (Pheat and wettedArea set the operating point)
     "Tcore0": (3.381326, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
     "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216125, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
     "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
-    "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
+    "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
     "nSep": (4.0e19, "m⁻³"), "ionMass": (1.0, "u"), "incidence": (0.03490659, "rad"), "keV": (1.602177e-16, "J"),
     "amu": (1.660539e-27, "kg"), "MW": (1.0e6, "W"), "tileThickness": (0.006, "m"), "tileCells": (6.0, "–"),
@@ -304,9 +304,11 @@ def test_H4_the_model_consumes_the_inputs_as_written():
     assert inp.theta_d == 1.570796 != math.pi / 2
 
 
-def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """MODEL.md steps 1-12, transcribed literally with explicit loops (independent of model.Model): the new tile cells
-    and surface temperatures from the loads at t_n, and the LCFS temperature at t_(n+1)."""
+def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils, f_n: float,
+                  seeding) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """MODEL.md steps 1-13, transcribed literally with explicit loops (independent of model.Model): the new tile cells
+    and surface temperatures from the loads at t_n with f_n, the radiated fraction f_(n+1), and the LCFS temperature at
+    t_(n+1) with f_(n+1)."""
     p = inp.params
     n_t, n_p = inp.n_theta, inp.n_phi
     dth, dph = TAU / n_t, TAU / n_p
@@ -326,9 +328,12 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils) -> tuple[n
             sector[k][j] = G[k] / sum(G)
     u = [sum(sector[k]) * n_t / (n_t * n_p) for k in range(4)]
     f = [1 - p["shareShift"] * coils[k] for k in range(4)]
-    shares = [p["Pheat"] * (1 - p["fRad"]) * u[k] * f[k] * sum(u) / sum(u[q] * f[q] for q in range(4)) for k in range(4)]
 
-    def solve(m):
+    def shares_at(f_rad):  # 6, with the state's radiated fraction
+        return [p["Pheat"] * (1 - f_rad) * u[k] * f[k] * sum(u) / sum(u[q] * f[q] for q in range(4)) for k in range(4)]
+
+    def solve(m, f_rad):
+        shares = shares_at(f_rad)
         t = m * p["dt"]
         a = [ck * math.cos(TAU * p["sweepFrequency"] * t) for ck in coils]  # 1
         ts = [inp.theta_d + p["sweepAmplitude"] * a[k] for k in range(4)]  # 4
@@ -381,7 +386,7 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils) -> tuple[n
             out.append((ts[k], q_t, tu, tt, b, wk))
         return out
 
-    now = solve(n)
+    now = solve(n, f_n)
     Q = np.array([[now[k][1] * g(wrap(th[i] - now[k][0]), p["sigmaTheta"] * now[k][5] / now[k][4]) for i in range(n_t)]
                   for k in range(4)])  # 9
     n_z = int(p["tileCells"])
@@ -410,13 +415,19 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils) -> tuple[n
             new = [S[z] + p["dt"] * net[z] / (p["tileDensity"] * c_of(S[z]) * dz) for z in range(n_z)]
             slab_new[k, i] = new
             tiles_new[k, i] = new[0] + q * dz / (2 * k_of(new[0]))
-    nxt = solve(n + 1)
+    r = p["fRad"] if seeding is None else seeding  # 13: the target, clamped to [fRad, fRadMax]
+    if r < p["fRad"]:
+        r = p["fRad"]
+    if r > p["fRadMax"]:
+        r = p["fRadMax"]
+    f_next = f_n + (r - f_n) * (1 - math.exp(-p["dt"] / p["tauRad"]))
+    nxt = solve(n + 1, f_next)
     T = np.empty((n_p, n_t))
     for j in range(n_p):
         t_up = sum(sector[k][j] * nxt[k][2] for k in range(4))
         for i in range(n_t):
             T[j, i] = t_up  # 12
-    return T, slab_new, tiles_new
+    return T, slab_new, tiles_new, f_next
 
 
 def test_H4_one_step_is_model_md_transcribed_literally():
@@ -424,14 +435,27 @@ def test_H4_one_step_is_model_md_transcribed_literally():
     m = model.Model(inp)
     rng = np.random.default_rng(4)
     p = inp.params
-    for n, coils in ((137, (1, 0, 1, 1)), (0, (0, 0, 0, 0)), (2501, (0, 1, 0, 1))):
+    # f_n differs from fRad and from the target, and the targets include one below fRad and one above fRadMax (clamped)
+    for n, coils, f_n, seeding in ((137, (1, 0, 1, 1), 0.42, 0.55), (0, (0, 0, 0, 0), p["fRad"], None),
+                                   (2501, (0, 1, 0, 1), 0.5, 0.95), (64, (1, 1, 1, 1), 0.33, 0.1)):
         slab = rng.uniform(p["Tcool"], 1500.0, (4, N_THETA, int(p["tileCells"])))
-        got = m.step(model.State(n, np.zeros((N_PHI, N_THETA)), slab[..., 0], slab), coils)
-        want_T, want_slab, want_tiles = _literal_step(inp, slab, n, coils)
+        got = m.step(model.State(n, np.zeros((N_PHI, N_THETA)), slab[..., 0], slab, f_n), coils, seeding)
+        want_T, want_slab, want_tiles, want_f = _literal_step(inp, slab, n, coils, f_n, seeding)
         assert got.n == n + 1
+        assert got.f == pytest.approx(want_f, rel=1e-14, abs=0)
+        assert (got.f != f_n) == (seeding is not None)  # no seeding at f_n = fRad: f stays exactly
         np.testing.assert_allclose(got.T, want_T, rtol=1e-12, atol=0)
         np.testing.assert_allclose(got.slab, want_slab, rtol=1e-12, atol=0)
         np.testing.assert_allclose(got.tiles, want_tiles, rtol=1e-12, atol=0)
+    # the loads of the step use f_n, not the parameter fRad and not f_(n+1): with f_n = fRad the tiles differ
+    slab = rng.uniform(p["Tcool"], 1500.0, (4, N_THETA, int(p["tileCells"])))
+    seeded = m.step(model.State(5, np.zeros((N_PHI, N_THETA)), slab[..., 0], slab, 0.5), (0, 0, 0, 0), 0.5)
+    plain = m.step(model.State(5, np.zeros((N_PHI, N_THETA)), slab[..., 0], slab, p["fRad"]), (0, 0, 0, 0), 0.5)
+    # (cooler at the strike line theta_12 = pi/2; the far tails of the strip may warm, since the cooler edge widens it)
+    assert np.all(seeded.tiles[:, 12] < plain.tiles[:, 12])
+    assert seeded.f == 0.5 and plain.f > p["fRad"]
+    np.testing.assert_allclose(seeded.T, m.lcfs_temperature(6, (0, 0, 0, 0), 0.5), rtol=1e-15)
+    np.testing.assert_allclose(plain.T, m.lcfs_temperature(6, (0, 0, 0, 0), plain.f), rtol=1e-15)
 
 
 def test_H4_the_core_temperature_follows_from_iss04_energy_confinement():
@@ -658,12 +682,16 @@ def test_H5_golden_scenarios_as_model_md_specifies():
     golden = m["golden"]
     assert golden["relativeTolerance"] == 2e-6
     sc = {s["id"]: s for s in golden["scenarios"]}
-    assert list(sc) == ["coils-off", "coils-D1-D3", "switch-at-1s"]
+    assert list(sc) == ["coils-off", "coils-D1-D3", "switch-at-1s", "seeding-at-1s"]
     assert sc["coils-off"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]}]
     assert sc["coils-D1-D3"]["coilSchedule"] == [{"fromStep": 0, "coils": [1, 0, 1, 0]}]
     assert sc["switch-at-1s"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]},
                                                   {"fromStep": 1000, "coils": [1, 1, 1, 1]}]
-    steps = {"coils-off": [250, 1000, 3000], "coils-D1-D3": [250, 1000, 3000], "switch-at-1s": [1000, 1500, 3000]}
+    f_max = m["parameters"]["fRadMax"]["value"]
+    assert sc["seeding-at-1s"]["coilSchedule"] == [{"fromStep": 0, "coils": [0, 0, 0, 0]},
+                                                   {"fromStep": 1000, "coils": [0, 0, 0, 0], "seeding": f_max}]
+    steps = {"coils-off": [250, 1000, 3000], "coils-D1-D3": [250, 1000, 3000], "switch-at-1s": [1000, 1500, 3000],
+             "seeding-at-1s": [1000, 1500, 3000]}
     for sid, s in sc.items():
         assert [c["step"] for c in s["checkpoints"]] == steps[sid]
         for c in s["checkpoints"]:
@@ -671,6 +699,8 @@ def test_H5_golden_scenarios_as_model_md_specifies():
             assert len(c["probesT"]) == 8 and len(c["peakTileC"]) == 4 and len(c["peakHeatFlux"]) == 4
             assert all(0.01 <= v <= 0.3 for v in c["probesT"] + [c["meanT"]])  # keV: 10-300 eV edge
             assert all(v > 30 for v in c["peakTileC"]) and all(v > 0 for v in c["peakHeatFlux"])
+            if sid != "seeding-at-1s":  # no seeding: the radiated fraction stays exactly the intrinsic one
+                assert c["fRad"] == m["parameters"]["fRad"]["value"]
     # before the switch the two schedules are identical, so are the states (the LCFS temperature of state 1000 is
     # evaluated with the coils that drove step 999, off in both)
     assert _golden("switch-at-1s", 1000)["probesT"] == _golden("coils-off", 1000)["probesT"]
@@ -711,27 +741,42 @@ def test_H5_regime_requirements_hold():
     assert "both kept at MODEL.md's starting values" in lim
     assert "high-power case" in lim and "Energy is conserved by construction" in lim
     assert "D1, D4 above the 1200 °C tile limit and D2, D3 below it" in lim
-    assert "NOT all below the limit" in lim and "radiating" in lim
-    assert model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])["ok"] is True
+    assert "NOT all below the limit" in lim and "radiate" in lim
+    # D-047: every coil on with the seeding target at fRadMax from 0 s holds every tile below the limit
+    reg = model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])
+    assert reg["ok"] is True and reg["off"] == off
+    assert all(v < limit for v in reg["seeded"]), reg["seeded"]
+    assert all(s < o for s, o in zip(reg["seeded"], on, strict=True))  # and far below the coils alone
+    assert reg["seededFRad"] == pytest.approx(p["fRadMax"]["value"], abs=1e-9)
+    assert f"from 0 s the peak tile temperatures at 3 s are {artifact._tiles(reg['seeded'])}" in lim
+    assert "all below the limit." in lim.split("radiative edge actuator")[1]
+    # the regime fails when the seeding cannot reach far enough (a ceiling at the intrinsic fraction)
+    weak = model.regime(model.Model(written_inputs().with_params(fRadMax=p["fRad"]["value"])))
+    assert weak["ok"] is False and any(v > limit for v in weak["seeded"])
 
 
 def test_H5_model_text_states_what_the_model_is():
     m = built()["model"]
-    assert m["version"] == 8 and m["name"] and m["summary"]
+    assert m["version"] == 9 and "version 9" in m["name"] and m["summary"]
     ids = [e["id"] for e in m["equations"]]
-    assert ids == ["power", "target-load", "two-point", "lcfs-map", "field", "strike-line", "core", "tiles"]
+    assert ids == ["power", "target-load", "two-point", "lcfs-map", "field", "strike-line", "core", "tiles", "radiation"]
+    assert m["equations"][-1]["text"].startswith("f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))")
     assert all(e["text"] and e["meaning"] for e in m["equations"])
     assert m["equations"][0]["text"].startswith("P_k = P_heat·(1 − f_rad)")
     for phrase in ("wrap(x) = x − 2π·floor(x/(2π) + 0.5)", "quasi-steady", "largest fromStep ≤ n",
                    "φ_k = diverters.items[k].phi", "θ_d = diverters.thetaCentre", "B_s = surfaces[last].B",
-                   "T_u = (T_t^ν + X)^(1/ν)", "N_2pt times"):
+                   "T_u = (T_t^ν + X)^(1/ν)", "N_2pt times", "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))",
+                   "f = f_(n+1)", "the coils of step n and f = f_n", "fRad = f_n", "not inherited"):
         assert phrase in m["discretization"], phrase
     lim = m["limitations"]
     for phrase in ("Reduced model, not a simulation of W7-X", "not fitted to measurements", "schematic",
                    "ten island-divertor units", "coil response is not validated", "later milestone",
                    "no 2D transport across the surface", "ISS04", "no detachment", "2.5 times the power",
                    "not the GENE-X spatial-parallel run", "remains illustrative", "Śleczka et al., EPS 2018 P2.1020",
-                   "assumed 8 turns"):
+                   "assumed 8 turns", "radiative and attached", "f_rad ≈ 0.85 on W7-X", "≥ 15 % in Effenberg et al.",
+                   "\"High radiative power losses (≥ 80%) were found to reduce the divertor heat loads globally by 2/3\"",
+                   "\"for the price of a loss of (≥ -15%) in the stored energy\"", "\"a rise time of less than 200 ms\"",
+                   "Nucl. Fusion 59 (2019)", "contribution 37601"):
         assert phrase in lim, phrase
     assert "two-point model" in m["summary"] and "not a simulation of W7-X" in m["summary"]
     assert "the strip width is illustrative" in m["summary"] and "AC sweep experiment" in m["summary"]
@@ -760,6 +805,10 @@ def test_H6_provenance_geometry_derived_and_model_model():
     for p in (geo, prov):
         assert p["runtime"].startswith("not recorded") and "byte-deterministic" in p["runtime"]
     assert "MODEL.md" in prov["solverRevision"]
+    urls = [s["url"] for s in prov["sources"]]
+    assert "https://indico.ipp.cas.cz/event/13/contributions/110/" in urls
+    assert "https://doi.org/10.1088/1741-4326/ab32c4" in urls
+    assert "https://conferences.iaea.org/event/394/contributions/37601" in urls
 
 
 def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
@@ -829,3 +878,163 @@ def test_H4_the_footprint_width_follows_the_edge_temperature_version_8():
     hot = model.Model(inp.with_params(Pheat=2 * p["Pheat"])).solve(0, (0, 0, 0, 0))
     assert np.all(hot["Tu"] > sol["Tu"]) and np.all(hot["w"] < sol["w"])
     assert np.all(hot["q_t"] / sol["q_t"] > 2)
+
+
+# ---- version 9 (D-047): the radiative edge actuator (impurity seeding), attached --------------------------------------
+def test_H4_the_radiated_fraction_follows_its_target_with_the_lag_tauRad():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    f0, r, tau, dt = p["fRad"], p["fRadMax"], p["tauRad"], p["dt"]
+    st = m.initial_state()
+    assert st.f == f0
+    fs = [st.f]
+    for _ in range(600):
+        st = m.step(st, (0, 0, 0, 0), r)
+        fs.append(st.f)
+    fs = np.array(fs)
+    n = np.arange(len(fs))
+    # f_n = r - (r - f_0) exp(-n dt/tau): the exact solution of df/dt = (r - f)/tau for a held target
+    np.testing.assert_allclose(fs, r - (r - f0) * np.exp(-n * dt / tau), rtol=1e-12, atol=0)
+    assert np.all(np.diff(fs) > 0) and np.all(fs < r)  # first order: monotone, no overshoot
+    # after tau it has gone 1 - 1/e of the step (tau = 90.9 steps: between steps 90 and 91)
+    frac = (fs - f0) / (r - f0)
+    i_tau = tau / dt
+    assert frac[int(math.floor(i_tau))] < 1 - math.exp(-1) < frac[int(math.ceil(i_tau))]
+    assert float(np.interp(i_tau, n, frac)) == pytest.approx(1 - math.exp(-1), abs=2e-4)
+    # the 10-90 % rise is ln 9 tau = 2.2 tau ~ 200 ms, W7-X's closed-loop rise time (IAEA 2025, 37601)
+    t10 = float(np.interp(0.1, frac, n)) * dt
+    t90 = float(np.interp(0.9, frac, n)) * dt
+    assert t90 - t10 == pytest.approx(math.log(9) * tau, abs=dt / 10)
+    assert t90 - t10 == pytest.approx(0.200, abs=0.002)
+    # released, it relaxes back to the intrinsic fraction with the same time constant
+    back = st
+    for _ in range(int(round(tau / dt))):
+        back = m.step(back, (0, 0, 0, 0), None)
+    assert (back.f - f0) / (st.f - f0) == pytest.approx(math.exp(-round(tau / dt) * dt / tau), rel=1e-9)
+
+
+def test_H4_the_seeding_target_is_clamped_to_fRad_fRadMax():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    assert m.seeding_target(None) == p["fRad"]
+    assert m.seeding_target(0.0) == p["fRad"] and m.seeding_target(0.1) == p["fRad"]
+    assert m.seeding_target(0.45) == 0.45
+    assert m.seeding_target(0.95) == p["fRadMax"] and m.seeding_target(1.0) == p["fRadMax"]
+    # a target outside the range drives f exactly as the clamped one does
+    st = m.initial_state()
+    hi, cap = st, st
+    for _ in range(50):
+        hi, cap = m.step(hi, (0, 0, 0, 0), 1.0), m.step(cap, (0, 0, 0, 0), p["fRadMax"])
+    assert hi.f == cap.f
+    low = st
+    for _ in range(50):
+        low = m.step(low, (0, 0, 0, 0), 0.0)
+    assert low.f == p["fRad"]  # below the intrinsic fraction: no seeding, f stays
+    # the schedule's seeding belongs to its own entry: an entry without one means no seeding, not the previous target
+    sch = ({"fromStep": 0, "coils": (0, 0, 0, 0)}, {"fromStep": 10, "coils": (0, 0, 0, 0), "seeding": 0.6},
+           {"fromStep": 20, "coils": (1, 1, 1, 1)})
+    assert [model.seeding_at(sch, n) for n in (0, 9, 10, 19, 20, 99)] == [None, None, 0.6, 0.6, None, None]
+    assert model.coils_at(sch, 19) == (0, 0, 0, 0) and model.coils_at(sch, 20) == (1, 1, 1, 1)
+    out, end = model.run(m, sch, [10, 11, 20, 21])
+    assert [c["fRad"] for c in out][:1] == [p["fRad"]] and out[1]["fRad"] > p["fRad"]
+    assert out[3]["fRad"] < out[2]["fRad"]  # released at step 20: relaxing back
+    assert end.f == out[3]["fRad"]
+
+
+def test_H4_energy_is_conserved_with_the_radiated_fraction():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    for f in (p["fRad"], 0.45, p["fRadMax"]):
+        for coils in ((0, 0, 0, 0), (1, 0, 1, 0), (1, 1, 1, 1)):
+            shares = m.power_shares(coils, f)
+            assert shares.sum() == pytest.approx(p["Pheat"] * (1 - f), rel=1e-12)  # the rest is radiated
+            sol = m.solve(42, coils, f)
+            np.testing.assert_allclose(sol["q_t"] * p["wettedArea"] * sol["w"] / sol["b"], shares, rtol=1e-12)
+            Q = m.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
+            area_per_rad = p["wettedArea"] / (math.sqrt(TAU) * p["sigmaTheta"])
+            np.testing.assert_allclose(Q.sum(axis=1) * m.dtheta * area_per_rad, shares, rtol=2e-4)
+    # None is the intrinsic fraction, and the cache tells radiated fractions apart
+    np.testing.assert_array_equal(m.solve(7, (1, 1, 1, 1))["q_t"], m.solve(7, (1, 1, 1, 1), p["fRad"])["q_t"])
+    lo, hi = m.solve(7, (1, 1, 1, 1), p["fRad"]), m.solve(7, (1, 1, 1, 1), p["fRadMax"])
+    assert np.all(hi["q_t"] < lo["q_t"]) and np.all(hi["Tu"] < lo["Tu"]) and np.all(hi["Tt"] < lo["Tt"])
+    # the cooler edge widens the footprint, so the peak load falls more than the power (0.4/0.7 of it)
+    assert np.all(hi["w"] > lo["w"])
+    assert np.all(hi["q_t"] / lo["q_t"] < (1 - p["fRadMax"]) / (1 - p["fRad"]))
+    # the tile energy balance holds while f moves: what enters is stored or goes to the water
+    n_z = int(p["tileCells"])
+    dz = p["tileThickness"] / n_z
+    st = m.initial_state()
+    for _ in range(120):
+        loads = m.heat_flux_loads(st, (0, 0, 0, 0))
+        nxt = m.step(st, (0, 0, 0, 0), p["fRadMax"])
+        stored = (p["tileDensity"] * m.heat_capacity(st.slab) * dz * (nxt.slab - st.slab)).sum(axis=-1) / p["dt"]
+        np.testing.assert_allclose(stored + m.sink_flux(st.slab), loads * p["MW"], rtol=1e-9, atol=1e-3)
+        st = nxt
+    # the core is not affected by seeding (D-047: the stored-energy cost is not modelled)
+    assert m.confinement()["axisT"] == pytest.approx(p["Tcore0"], rel=1e-6)
+
+
+def test_H4_the_build_refuses_a_seeding_ceiling_beyond_the_attached_model():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    assert m.check_stability() > 0
+    cold = m.solve(0, (0, 0, 0, 0), p["fRadMax"])["Tt"]
+    assert cold.min() >= model.T_T_MIN == 0.008  # ~9 eV at the 0.6 ceiling (D-047's table: 9-14 eV)
+    assert 0.008 < cold.min() < 0.011 and 0.012 < cold.max() < 0.016
+    # 0.8 takes T_t to ~2 eV: where W7-X detaches; the attached two-point model is refused
+    with pytest.raises(ValueError, match="leaves the attached two-point model"):
+        model.Model(inp.with_params(fRadMax=0.8)).check_stability()
+    assert model.Model(inp.with_params(fRadMax=0.8)).solve(0, (0, 0, 0, 0), 0.8)["Tt"].min() < 0.005
+    # and the range itself is checked
+    for bad in ({"fRadMax": 0.2}, {"fRadMax": 1.0}, {"tauRad": 0.0}):
+        with pytest.raises(ValueError, match="radiated fraction needs"):
+            model.Model(inp.with_params(**bad)).check_stability()
+
+
+def test_H4_the_two_point_solution_converges_at_the_seeding_ceiling():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    nu = p["conductionExponent"]
+    for coils in ((0, 0, 0, 0), (1, 1, 1, 1)):
+        sol = m.solve(0, coils, p["fRadMax"])
+        for q_t, tu, tt, w in zip(sol["q_t"], sol["Tu"], sol["Tt"], sol["w"], strict=True):
+            q_par = q_t * p["MW"] / math.sin(p["incidence"])
+            assert tu ** nu - tt ** nu == pytest.approx(nu * q_par * p["connectionLength"] / p["kappa0"], rel=1e-9)
+            c_s = math.sqrt(2 * tt * p["keV"] / (p["ionMass"] * p["amu"]))
+            assert p["sheathGamma"] * (p["nSep"] * tu / (2 * tt)) * tt * p["keV"] * c_s == pytest.approx(q_par, rel=1e-6)
+            assert w == pytest.approx((tu / p["widthRefTu"]) ** p["widthExponent"], rel=1e-9)
+    # the guard really runs at the ceiling loads: a solution that misses the sheath balance only there is refused
+    class OffAtTheCeiling(model.Model):
+        def solve(self, n, coils, f=None):
+            out = super().solve(n, coils, f)
+            return {**out, "Tt": out["Tt"] * 1.01} if self.radiated(f) == p["fRadMax"] else out
+
+    with pytest.raises(ValueError, match=r"not converged .*f_rad 0\.6\)"):
+        OffAtTheCeiling(inp).check_stability()
+
+
+def test_H5_seeding_golden_and_the_lag_in_the_run():
+    p = built()["model"]["parameters"]
+    f0, f_max, tau = p["fRad"]["value"], p["fRadMax"]["value"], p["tauRad"]["value"]
+    s1000, s1500, s3000 = (_golden("seeding-at-1s", n) for n in (1000, 1500, 3000))
+    # before the seeding starts the run is the coils-off run, in every field (the target of step 1000 drives 1000 -> 1001)
+    assert s1000 == _golden("coils-off", 1000)
+    assert s1000["fRad"] == f0
+    # 0.5 s later f has followed the lag: f_1500 = r - (r - f_0) exp(-500 dt/tau)
+    assert s1500["fRad"] == pytest.approx(f_max - (f_max - f0) * math.exp(-0.5 / tau), rel=1e-6)
+    assert s3000["fRad"] == pytest.approx(f_max, abs=1e-7)
+    off3000 = _golden("coils-off", 3000)
+    limit = p["tileLimit"]["value"]
+    # seeding alone (coils off) brings every tile below the limit and the loads down by more than the power
+    assert all(v < limit for v in s3000["peakTileC"]) and any(v > limit for v in off3000["peakTileC"])
+    for s, o in zip(s3000["peakHeatFlux"], off3000["peakHeatFlux"], strict=True):
+        assert s / o < (1 - f_max) / (1 - f0)
+    # the edge cools: lower upstream temperature on the LCFS
+    assert s3000["meanT"] < off3000["meanT"] and s1500["meanT"] < _golden("coils-off", 1000)["meanT"]
+    # once the load drops the tiles cool from their 1 s state
+    assert all(a < b for a, b in zip(s1500["peakTileC"], s1000["peakTileC"], strict=True))

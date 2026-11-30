@@ -21,7 +21,7 @@ test('the AC sweep moves no power between divertors (η = 0, D-045): no arrows w
     sim.setCoil(0, true);
     sim.advance(sim.responseSteps + 2);
   });
-  const t = powerTransfer(sim.model, sim.state.n, sim.coils);
+  const t = powerTransfer(sim.model, sim.state.n, sim.coils, sim.f);
   for (const d of t.delta) expect(Math.abs(d)).toBeLessThan(1e-9);
   expect(ring.querySelectorAll('.geo-flow__arrow')).toHaveLength(0);
   expect(ring).toHaveAccessibleName(/No power is being moved between divertors\./);
@@ -41,7 +41,7 @@ test('given a share shift (a DC island shift, η > 0): D1 sheds, every other div
     sim.setCoil(0, true);
     sim.advance(sim.responseSteps + 2);
   });
-  const t = powerTransfer(sim.model, sim.state.n, sim.coils);
+  const t = powerTransfer(sim.model, sim.state.n, sim.coils, sim.f);
   expect(t.delta[0]).toBeLessThan(0);
   const arrows = [...ring.querySelectorAll<SVGPathElement>('.geo-flow__arrow')];
   expect(arrows.length).toBe(sim.model.nDiverters - 1);

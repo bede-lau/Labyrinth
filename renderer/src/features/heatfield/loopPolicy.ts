@@ -3,32 +3,48 @@
 //
 // What it does, every decision (see ControlLoop.tsx for the cadence):
 //  1. Forecast the tiles ahead with the controls the model has NOW (each coil in its present state, the cross-fade
-//     in progress) -- not with every coil off. A diverter that is cool only because its
-//     coil is on therefore stays cool in the forecast, and its coil is not switched off.
+//     in progress, the seeding target in force and the radiated fraction f where it is now, following its lag) --
+//     not with every coil off. A diverter that is cool only because its coil is on (or the edge radiates) therefore
+//     stays cool in the forecast, and its coil is not switched off.
 //     The guard look-ahead is the decision interval PLUS the coil response time PLUS `guardSlackS`: a coil commanded
 //     now is fully in only `responseSteps` later, and the next decision may come up to one frame after the horizon.
 //     A crossing seen only inside the plain horizon could no longer be prevented (review 2026-11-24, finding 1).
 //     Peaks are sampled every FORECAST_SAMPLE steps of a forecast (and at its end), not every step.
-//  2. If any diverter is predicted above the tile limit, every coil is switched on and stays on. Coils that are
+//  2. (a) If any diverter is predicted above the tile limit, every coil is switched on and stays on. Coils that are
 //     already on in a hot diverter are never touched. This is yielded as soon as it is known, before the guard
 //     forecast ends, so a caller running the decision over several frames can switch the coils on at once.
-//  3. A coil that is on goes off only after a minimum on-time, and only if a longer look-ahead with it off keeps
-//     EVERY tile below the release temperature (hysteresis: on above the limit, off below ~1000 deg C). Release is
+//     (b) If the guard forecast with EVERY coil on (the forecast of step 1 when they are all on already, else a second
+//     guard forecast with them commanded now) is still over the limit, the seeding target is raised, in one step, to
+//     fRadMax (D-047): impurity seeding makes the edge radiate. It is yielded as early as the coils are. One step,
+//     not graded: the guard look-ahead (~0.65 s) is ~7 τ_rad, so the lag already gives the physical response; a graded
+//     staircase would add a decision interval (0.25 s) per grade on top of τ_rad, a second lag the model must not
+//     have (τ_rad already stands for W7-X's own closed radiated-power loop, which this supervisory loop only gives a
+//     setpoint). fRadMax is the attached-validity ceiling, not a tuned setpoint, and the stored-energy cost of seeding
+//     that a graded setpoint would trade against is not modelled. Two levels (fRad or fRadMax) also keep the
+//     hysteresis below simple: it cannot chatter between grades.
+//  3. Release, in order, one control per decision, after the same minimum on-time and with the same hysteresis:
+//     (a) seeding first: only if every tile stays below the release temperature over the guard forecast and a longer look-ahead with the
+//     seeding target back at fRad (f decaying with its lag, the coils as they are) keeps EVERY tile below it. While
+//     seeding is on, no coil is released.
+//     (b) then the coils, as before: a coil that is on goes off only if a longer look-ahead with it off keeps EVERY
+//     tile below the release temperature (hysteresis: on above the limit, off below ~1000 deg C). Release is
 //     all-or-nothing by design: one diverter still between the release temperature and the limit keeps every
-//     ready coil on. Probing costs a few seconds of model time, so it is not repeated more often than `probeRetryS`,
-//     and a request may forbid it (`allowProbe: false`) for a quick guard-only decision.
-// The coils are the only control: each sweeps its strike line and, by moving its island, shifts part of its divertor's
-// power to the others (D-035). Nothing pipes heat directly from one target to another (D-031).
+//     ready coil on.
+//     Probing costs a few seconds of model time, so it is not repeated more often than `probeRetryS`, and a request
+//     may forbid it (`allowProbe: false`) for a quick guard-only decision.
+// The controls are the coils (each sweeps its strike line; with η > 0 it also shifts part of its divertor's power to
+// the others, D-035) and the seeding target (the radiated fraction, D-047). Nothing pipes heat directly from one target
+// to another (D-031).
 import { controlRamp, type AppliedControls, type RampSpec } from './controlRamp';
 import type { HeatModel, ModelState } from './model';
 import type { Simulation } from './sim';
 
 export interface LoopConfig {
-  /** A coil may go off only if every tile stays this far below the limit (deg C) in the release look-ahead. */
+  /** A control may be released only if every tile stays this far below the limit (deg C) in the release look-ahead. */
   releaseMarginC: number;
-  /** A coil, once on, stays on at least this long (s of model time). */
+  /** A coil or the seeding, once on, stays on at least this long (s of model time). */
   minOnS: number;
-  /** Length of the look-ahead that decides whether a coil may go off (s). */
+  /** Length of the look-ahead that decides whether a control may be released (s). */
   releaseHorizonS: number;
   /** Shortest interval between release look-aheads (s). */
   probeRetryS: number;
@@ -44,15 +60,17 @@ export const DEFAULT_LOOP_CONFIG: LoopConfig = {
   guardSlackS: 0.05,
 };
 
-/** What the loop remembers between decisions: when each coil was switched on, and when it may next try a release. */
+/** What the loop remembers between decisions: when each control was switched on, and when it may next try a release. */
 export interface LoopMemory {
   /** Solver step at which coil k was switched on, or -1 while it is off. */
   onSince: number[];
+  /** Solver step at which the seeding target was raised above fRad, or -1 while there is no seeding. */
+  seededSince: number;
   /** No release look-ahead before this step. */
   nextProbe: number;
 }
 
-/** Everything a decision reads: plain data, so it can be posted to a worker. */
+/** Everything a decision reads: plain data, so it can be posted to a worker (the state carries f, the target its seeding). */
 export interface LoopRequest {
   state: ModelState;
   applied: AppliedControls;
@@ -68,6 +86,8 @@ export interface LoopRequest {
 
 export interface LoopOutcome {
   coils: number[];
+  /** The seeding target to command: fRad (no seeding) or fRadMax. */
+  seeding: number;
   /**
    * Peak tile temperature of each diverter over the guard look-ahead with the controls the model had when asked
    * (deg C), sampled every FORECAST_SAMPLE steps.
@@ -76,7 +96,7 @@ export interface LoopOutcome {
   nextProbe: number;
   /** Whether a release look-ahead was run (it is the costly part of a decision). */
   probed: boolean;
-  /** Set on an outcome yielded before the decision ended ("all coils on"): safe to apply, not the decision itself. */
+  /** Set on an outcome yielded before the decision ended (an escalation): safe to apply, not the decision itself. */
   provisional?: true;
 }
 
@@ -94,6 +114,8 @@ export type LoopProgress = LoopOutcome | number;
 interface Plan {
   coils: readonly number[];
   ramp?: (step: number) => AppliedControls;
+  /** The seeding target held over the forecast (a step target: the model's lag is the response). */
+  seeding: number;
 }
 
 /** Per-diverter peak tile temperature over a forecast, the starting state included. */
@@ -108,7 +130,7 @@ interface Work {
 
 /**
  * `onSample` is called with the peaks so far at every sample; an outcome it returns is yielded at once (the early
- * switch-on: a crossing near the start of the look-ahead must not wait for the whole forecast to be computed).
+ * escalation: a crossing near the start of the look-ahead must not wait for the whole forecast to be computed).
  */
 function* forecastMax(model: HeatModel, from: ModelState, plan: Plan, steps: number, chunk: number, work: Work,
   onSample?: (peaks: readonly number[]) => LoopOutcome | undefined): Generator<LoopProgress, Forecast> {
@@ -125,7 +147,7 @@ function* forecastMax(model: HeatModel, from: ModelState, plan: Plan, steps: num
     // Never cross a sample boundary inside one piece: the peaks are the same however the work is chunked.
     const toSample = FORECAST_SAMPLE - (done % FORECAST_SAMPLE);
     const piece = Math.min(chunk, toSample, steps - done);
-    st = model.advance(st, plan.coils, piece, plan.ramp);
+    st = model.advance(st, plan.coils, piece, plan.ramp, plan.seeding);
     done += piece;
     work.steps += piece;
     if (done % FORECAST_SAMPLE === 0 || done === steps) {
@@ -148,61 +170,85 @@ export function guardSteps(model: HeatModel, req: Pick<LoopRequest, 'horizonStep
 /**
  * The decision. A generator so a caller can spread the forecasting over frames (`chunk` steps of model work between
  * yields); run it out with `decideLoop`. A yielded number is progress (forecast steps so far). A yielded outcome is
- * provisional and safe to apply at once: every coil on, at the first sample of the guard forecast that is over the
- * limit. The returned outcome is final.
+ * provisional and safe to apply at once: an escalation (every coil on, then seeding at fRadMax), at the first sample
+ * of a guard forecast that is over the limit. The returned outcome is final.
  */
 export function* decideSteps(model: HeatModel, req: LoopRequest, chunk = FORECAST_CHUNK): Generator<LoopProgress, LoopOutcome> {
   const { state, target, memory, config } = req;
-  const { dt, tileLimit: limit } = model.params;
+  const { dt, tileLimit: limit, fRad, fRadMax } = model.params;
   const releaseC = limit - config.releaseMarginC;
   const secondsToSteps = (s: number) => Math.max(1, Math.round(s / dt));
   const horizonSteps = guardSteps(model, req);
   const step = Math.max(1, Math.round(chunk));
+  const seedNow = model.seedingTarget(target.seeding);
 
   const keep: Plan = req.ramp
-    ? { coils: target.coils, ramp: controlRamp(req.ramp.start, req.ramp.end, req.ramp.first, req.ramp.steps) }
-    : { coils: target.coils };
-  // "Command these now": cross-fade from what is applied now, as Simulation.setCoils would.
-  const command = (coils: readonly number[]): Plan =>
-    req.responseSteps > 0 ? { coils, ramp: controlRamp(req.applied, { coils }, state.n, req.responseSteps) } : { coils };
+    ? { coils: target.coils, ramp: controlRamp(req.ramp.start, req.ramp.end, req.ramp.first, req.ramp.steps), seeding: seedNow }
+    : { coils: target.coils, seeding: seedNow };
+  // "Command these coils now": cross-fade from what is applied now, as Simulation.setCoils would.
+  const command = (coils: readonly number[], seeding = seedNow): Plan =>
+    req.responseSteps > 0 ? { coils, ramp: controlRamp(req.applied, { coils }, state.n, req.responseSteps), seeding } : { coils, seeding };
 
   const work: Work = { steps: 0 };
   const allOn = target.coils.map(() => 1);
-  let switchedEarly = same(allOn, target.coils); // nothing to switch on
-  // 2, early: the moment a sample of the guard forecast is over the limit, every coil on (see the header).
-  const earlySwitch = (sampled: readonly number[]): LoopOutcome | undefined => {
-    if (switchedEarly || !sampled.some((p) => p > limit)) return undefined;
-    switchedEarly = true;
-    return { coils: [...allOn], peakTileC: [...sampled], nextProbe: memory.nextProbe, probed: false, provisional: true };
+  const coilsAllOn = same(allOn, target.coils);
+  // What is in force or already yielded: an escalation is yielded once, the moment a guard sample is over the limit.
+  let shown = { coils: target.coils.map(Number), seeding: seedNow };
+  const escalate = (coils: readonly number[], seeding: number) => (sampled: readonly number[]): LoopOutcome | undefined => {
+    if (!sampled.some((p) => p > limit)) return undefined;
+    if (same(coils, shown.coils) && seeding <= shown.seeding) return undefined; // nothing new to switch on
+    shown = { coils: [...coils], seeding: Math.max(seeding, shown.seeding) };
+    return { coils: [...shown.coils], seeding: shown.seeding, peakTileC: [...sampled], nextProbe: memory.nextProbe, probed: false, provisional: true };
   };
 
-  // 1. Forecast with the controls in force.
-  const base = yield* forecastMax(model, state, keep, horizonSteps, step, work, earlySwitch);
+  // 1. Forecast with the controls in force. When every coil is on already, this is the every-coil-on forecast of 2b.
+  const base = yield* forecastMax(model, state, keep, horizonSteps, step, work, escalate(allOn, coilsAllOn ? fRadMax : seedNow));
   const peaks = base.max;
   const anyHot = peaks.some((p) => p > limit);
   const coils = target.coils.map(Number);
+  let seeding = seedNow;
   let nextProbe = memory.nextProbe;
   let probed = false;
 
   if (anyHot) {
-    // 2. Every coil on while any diverter is predicted hot (already yielded provisionally by earlySwitch).
+    // 2a. Every coil on while any diverter is predicted hot (already yielded provisionally).
     coils.fill(1);
+    // 2b. Still hot with every coil on: seeding at fRadMax.
+    if (seedNow < fRadMax) {
+      let onHot = true;
+      if (!coilsAllOn) {
+        const on = yield* forecastMax(model, state, command(allOn), horizonSteps, step, work, escalate(allOn, fRadMax));
+        onHot = on.max.some((p) => p > limit);
+      }
+      if (onHot) seeding = fRadMax;
+    }
   } else if (req.allowProbe !== false && state.n >= memory.nextProbe) {
-    // 3. Which coils have been on long enough, and are cool, so that they may go off?
     const minOn = secondsToSteps(config.minOnS);
-    const ready = coils.map((on, k) => on === 1 && memory.onSince[k]! >= 0 && state.n - memory.onSince[k]! >= minOn && peaks[k]! < releaseC);
-    if (ready.some(Boolean)) {
-      const candidate = coils.map((on, k) => (ready[k] ? 0 : on));
-      const result = yield* forecastMax(model, state, command(candidate), secondsToSteps(config.releaseHorizonS), step, work);
-      probed = true;
-      if (result.max.every((p) => p < releaseC)) {
-        candidate.forEach((on, k) => { coils[k] = on; });
-      } else {
-        nextProbe = state.n + secondsToSteps(config.probeRetryS);
+    if (seedNow > fRad) {
+      // 3a. Seeding is released first, and while it is on no coil is.
+      const ready = memory.seededSince >= 0 && state.n - memory.seededSince >= minOn && peaks.every((p) => p < releaseC);
+      if (ready) {
+        const result = yield* forecastMax(model, state, { ...keep, seeding: fRad }, secondsToSteps(config.releaseHorizonS), step, work);
+        probed = true;
+        if (result.max.every((p) => p < releaseC)) seeding = fRad;
+        else nextProbe = state.n + secondsToSteps(config.probeRetryS);
+      }
+    } else {
+      // 3b. Which coils have been on long enough, and are cool, so that they may go off?
+      const ready = coils.map((on, k) => on === 1 && memory.onSince[k]! >= 0 && state.n - memory.onSince[k]! >= minOn && peaks[k]! < releaseC);
+      if (ready.some(Boolean)) {
+        const candidate = coils.map((on, k) => (ready[k] ? 0 : on));
+        const result = yield* forecastMax(model, state, command(candidate), secondsToSteps(config.releaseHorizonS), step, work);
+        probed = true;
+        if (result.max.every((p) => p < releaseC)) {
+          candidate.forEach((on, k) => { coils[k] = on; });
+        } else {
+          nextProbe = state.n + secondsToSteps(config.probeRetryS);
+        }
       }
     }
   }
-  return { coils, peakTileC: peaks, nextProbe, probed };
+  return { coils, seeding, peakTileC: peaks, nextProbe, probed };
 }
 
 /** Run a decision to the end in one go (worker, synchronous fallback, headless runs). */
@@ -225,10 +271,10 @@ export class LoopController {
     this.memory = this.fresh();
   }
 
-  /** Forget everything: a coil already on counts as switched on now, so a minimum on-time starts counting. */
+  /** Forget everything: a control already on counts as switched on now, so a minimum on-time starts counting. */
   fresh(): LoopMemory {
     const n = this.sim.state.n;
-    return { onSince: this.sim.commandedCoils.map((on) => (on ? n : -1)), nextProbe: n };
+    return { onSince: this.sim.commandedCoils.map((on) => (on ? n : -1)), seededSince: this.sim.seeded ? n : -1, nextProbe: n };
   }
 
   reset(): void {
@@ -241,11 +287,13 @@ export class LoopController {
 
   request(allowProbe = true): LoopRequest {
     const { sim } = this;
-    // Coils may have been switched by hand since the last decision: a coil found on counts as on from now.
+    // Controls may have been switched by hand since the last decision: one found on counts as on from now.
     sim.commandedCoils.forEach((on, k) => {
       if (!on) this.memory.onSince[k] = -1;
       else if (this.memory.onSince[k]! < 0) this.memory.onSince[k] = sim.state.n;
     });
+    if (!sim.seeded) this.memory.seededSince = -1;
+    else if (this.memory.seededSince < 0) this.memory.seededSince = sim.state.n;
     return {
       state: sim.state,
       applied: sim.appliedControls,
@@ -264,7 +312,7 @@ export class LoopController {
     return decideLoop(this.sim.model, this.request());
   }
 
-  /** Command the outcome and remember it. Returns how many coils changed state. */
+  /** Command the outcome and remember it. Returns how many controls changed state (each coil, and the seeding). */
   apply(outcome: LoopOutcome): number {
     const { sim, memory } = this;
     const before = sim.commandedCoils;
@@ -273,8 +321,15 @@ export class LoopController {
       if (Boolean(on) !== Boolean(before[k])) flips++;
       memory.onSince[k] = on ? (before[k] && memory.onSince[k]! >= 0 ? memory.onSince[k]! : sim.state.n) : -1;
     });
+    const seeding = sim.model.seedingTarget(outcome.seeding);
+    const seeded = seeding > sim.model.params.fRad;
+    if (seeding !== sim.seeding) flips++;
+    memory.seededSince = seeded ? (sim.seeded && memory.seededSince >= 0 ? memory.seededSince : sim.state.n) : -1;
     memory.nextProbe = Math.max(memory.nextProbe, outcome.nextProbe);
-    if (flips) sim.setCoils(outcome.coils);
+    if (flips) {
+      sim.setCoils(outcome.coils);
+      sim.setSeeding(seeding);
+    }
     return flips;
   }
 }

@@ -819,3 +819,61 @@ plain fetch). It is Śleczka, Ali, Drewelow, Gao, Jakubowski, Niemann, Puig Sitj
   contract and the loop), so it gets its own decision and its own review.
 - **D-045's "Still not physical" list:** it named "the 1.25× power scenario". That is superseded by the 1.1× addendum
   and by this entry.
+
+## D-047 · Radiative edge actuator (seeding), attached; MODEL.md version 9 (maintainer, 2026-11-29)
+**Context.** With the physical coils (D-046), the sweep cannot hold the tiles at high power. On W7-X the power exhaust
+at high power is radiative: impurity seeding with feedback on the radiated power. The owner asked for everything
+unphysical to be fixed.
+
+**Sources (primary abstracts, read in the browser).**
+- **Effenberg et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab32c4:**
+  - "High radiative power losses (≥ 80%) were found to reduce the divertor heat loads globally by 2/3".
+  - Detachment came "for the price of a loss of (≥ -15%) in the stored energy".
+  - Divertor particle fluxes drop under Ne and N2 seeding.
+- **IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601** (https://conferences.iaea.org/event/394/contributions/37601):
+  - W7-X's radiated-power feedback (piezo valves, bolometer proxy, N2 and Ne) reaches "a rise time of less than
+    200 ms" with ~10 % overshoot;
+  - stable detachment at f_rad ≈ 85 %.
+
+**Validity.** I measured it with the v8 model at 7.5 MW. T_t falls as the radiated fraction rises:
+
+| f_rad | T_t | Particle flux Γ_t | Tile peak |
+|---|---|---|---|
+| 0.5 | 15–23 eV | ×1.25 | 780 °C |
+| 0.6 | 9–14 eV | ×1.45 | 535 °C |
+| 0.8 | 2–3 eV | ×2.3 | — |
+
+- **Below ~10 eV the attached two-point model fails.** It neglects the volume power and momentum losses of detachment.
+  Its Γ_t rises where W7-X measures a fall, and it over-predicts the load cut (86 % at 0.8, against the measured 2/3).
+- **So the actuator is radiative and attached.** The seeding target is capped at fRadMax = 0.6, where T_t stays
+  ≥ ~9 eV. Detachment is out of scope, and the view and the artifact say so. The cap comes from validity, not from the
+  regime.
+
+**Decision (MODEL.md version 9).**
+- **Parameters:**
+  - fRadMax = 0.6, the attached ceiling of the seeding target;
+  - tauRad = 0.0909 s: f follows its target as a first-order lag, so the 10–90 % rise 2.2·τ = 200 ms is W7-X's
+    closed-loop controller;
+  - fRad = 0.3 stays the intrinsic radiated fraction with no seeding.
+- **Control input:** the seeding target r ∈ [fRad, fRadMax], default fRad. It sits beside the coils.
+- **State:** f_n with f_0 = fRad, updated each step as f_{n+1} = f_n + (r_n − f_n)(1 − exp(−Δt/τ_rad)).
+- **Step 6** uses the state's f_n where it used the parameter fRad.
+- **Not modelled:** the core's stored-energy cost; the core keeps ISS04 at P_heat, and the text says so.
+- **check_stability:**
+  - the sheath-residual (two-point convergence) guard also runs at the fRadMax loads;
+  - a validity guard fails the build if T_t at fRadMax with every coil off is below 8 eV (raised from the first draft's 5 eV to sit closer to the ~10 eV validity limit; 0.6 gives ~9 eV).
+- **Contract** (contracts/heatfield.schema.json, done):
+  - parameters fRadMax and tauRad;
+  - coilSchedule items gain an optional `seeding`;
+  - checkpoints gain a required `fRad`.
+- **Goldens:** a new scenario "seeding-at-1s" (coils off, seeding at fRadMax from step 1000; checkpoints 1000, 1500
+  and 3000).
+- **Regime (D-046, plus one):** all coils on with seeding at fRadMax from 0 s keeps every peak below the limit.
+- **Renderer:**
+  - Port step 6 and the f state exactly (goldens to 2e-6), with a seeding target in Simulation and AppliedControls.
+  - The loop escalates coils first. If the guard forecast with every coil on is still over the limit, it raises the
+    seeding target, up to fRadMax.
+  - The guard forecast includes the lag.
+  - Seeding is released before the coils, with hysteresis.
+  - The view shows f_rad and its target.
+  - The loop tests move back from the strong-sweep copies onto the physical artifact where seeding now holds the tiles.

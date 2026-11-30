@@ -117,7 +117,7 @@
           "required": [
             "Tcore0", "majorRadius", "minorRadius", "coreDensity", "densityUnit", "iss04C", "iss04A", "iss04R", "iss04P", "iss04N", "iss04B", "iss04Iota",
             "rhoBlend", "B0", "sigmaTheta", "widthExponent", "widthRefTu", "sweepAmplitude", "sweepFrequency", "epsilon",
-            "sigmaCoilPhi", "sigmaCoilTheta", "shareShift", "Pheat", "fRad", "wettedArea", "connectionLength", "kappa0", "conductionExponent",
+            "sigmaCoilPhi", "sigmaCoilTheta", "shareShift", "Pheat", "fRad", "fRadMax", "tauRad", "wettedArea", "connectionLength", "kappa0", "conductionExponent",
             "twoPointIterations", "sheathGamma", "nSep", "ionMass", "incidence", "keV", "amu", "MW",
             "tileThickness", "tileCells", "tileDensity", "kRef", "kScale", "cpRef",
             "cpHigh", "cpScale", "Tref", "sinkResistance", "Tcool", "tileLimit", "dt", "spinup"
@@ -149,6 +149,8 @@
             "shareShift": { "$ref": "#/$defs/parameter" },
             "Pheat": { "$ref": "#/$defs/parameter" },
             "fRad": { "$ref": "#/$defs/parameter" },
+            "fRadMax": { "$ref": "#/$defs/parameter" },
+            "tauRad": { "$ref": "#/$defs/parameter" },
             "wettedArea": { "$ref": "#/$defs/parameter" },
             "connectionLength": { "$ref": "#/$defs/parameter" },
             "kappa0": { "$ref": "#/$defs/parameter" },
@@ -215,7 +217,8 @@
                       "additionalProperties": false,
                       "properties": {
                         "fromStep": { "type": "integer", "minimum": 0 },
-                        "coils": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 4, "maxItems": 4 }
+                        "coils": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 4, "maxItems": 4 },
+                        "seeding": { "type": "number", "minimum": 0, "maximum": 1, "description": "Radiated-fraction target r from fromStep on (D-047), in [parameters.fRad, parameters.fRadMax]; omitted: parameters.fRad (no seeding)" }
                       }
                     }
                   },
@@ -224,7 +227,7 @@
                     "minItems": 1,
                     "items": {
                       "type": "object",
-                      "required": ["step", "t", "probesT", "meanT", "peakTileC", "peakHeatFlux"],
+                      "required": ["step", "t", "probesT", "meanT", "peakTileC", "peakHeatFlux", "fRad"],
                       "additionalProperties": false,
                       "properties": {
                         "step": { "type": "integer", "minimum": 0 },
@@ -232,7 +235,8 @@
                         "probesT": { "type": "array", "items": { "type": "number" }, "description": "keV, aligned with model.probes" },
                         "meanT": { "type": "number", "description": "keV, arithmetic mean over all LCFS cells" },
                         "peakTileC": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "degC, D1..D4" },
-                        "peakHeatFlux": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "MW/m^2, D1..D4" }
+                        "peakHeatFlux": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "MW/m^2, D1..D4" },
+                        "fRad": { "type": "number", "minimum": 0, "maximum": 1, "description": "the state's radiated fraction f_n (D-047): follows the seeding target with the lag tauRad" }
                       }
                     }
                   }

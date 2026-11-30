@@ -315,6 +315,23 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   const text = line.textContent!.replace(/\s+/g, ' ');
   expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off every divertor passes the tile limit.`);
   expect(text).toContain('lowers the peaks by only a few percent and cannot hold them');
-  expect(text).toContain('detached edge, which this model does not include');
+  // D-047: seeding is included, attached only; detachment and its stored-energy cost are not.
+  expect(text).toContain('impurity seeding does (D-047): the radiated fraction frad follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s, attached only (detachment, frad ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).');
+  expect(text).not.toContain('does not include');
   expect(text).toContain(`τE = ${h.tauE.toFixed(2)} s (ISS04).`);
+});
+
+test('the heat story says what the loop does when the magnets are not enough: seeding, attached, up to fRadMax (D-047)', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Start reactor' }));
+  const story = screen.getByRole('list', { name: 'How the heat moves' });
+  const text = screen.getByTestId('seeding-story').textContent!.replace(/\s+/g, ' ');
+  expect(story).toContainElement(screen.getByTestId('seeding-story'));
+  expect(text).toContain('When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does.');
+  expect(text).toContain('radiates part of the heat away as light before it reaches the catchers');
+  expect(text).toContain('radiating up to 60 % of the heat');
+  expect(text).toContain('a fully detached edge at about 85 %, which this model does not include');
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
 });

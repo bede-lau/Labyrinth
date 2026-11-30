@@ -3,7 +3,7 @@
 // reproduces every golden checkpoint of the Python reference to model.golden.relativeTolerance.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { coilsAt, createModel, gauss, paramsOf, spunUpState, stepsFor, wrap, type Diagnostics } from './model';
+import { coilsAt, createModel, gauss, paramsOf, seedingAt, spunUpState, stepsFor, wrap, type Diagnostics } from './model';
 import { Simulation } from './sim';
 import { PARAMETER_NAMES, type HeatfieldArtifact } from './types';
 
@@ -20,7 +20,7 @@ const relErr = (got: number, want: number) => Math.abs(got - want) / Math.max(Ma
 test('H8 the port reproduces every golden checkpoint of the Python reference to relativeTolerance', () => {
   const tol = ART.model.golden.relativeTolerance;
   expect(tol).toBe(2e-6);
-  expect(ART.model.golden.scenarios.map((s) => s.id)).toEqual(['coils-off', 'coils-D1-D3', 'switch-at-1s']);
+  expect(ART.model.golden.scenarios.map((s) => s.id)).toEqual(['coils-off', 'coils-D1-D3', 'switch-at-1s', 'seeding-at-1s']);
   let compared = 0;
   let worst = 0;
   for (const sc of ART.model.golden.scenarios) {
@@ -35,6 +35,7 @@ test('H8 the port reproduces every golden checkpoint of the Python reference to 
       expect(got.t, where).toBeCloseTo(want.t, 12);
       const pairs: [string, number, number][] = [
         ['meanT', got.meanT, want.meanT],
+        ['fRad', got.fRad, want.fRad],
         ...want.probesT.map((v, k): [string, number, number] => [`probesT[${k}]`, got.probesT[k]!, v]),
         ...want.peakTileC.map((v, k): [string, number, number] => [`peakTileC[${k}]`, got.peakTileC[k]!, v]),
         ...want.peakHeatFlux.map((v, k): [string, number, number] => [`peakHeatFlux[${k}]`, got.peakHeatFlux[k]!, v]),
@@ -47,8 +48,14 @@ test('H8 the port reproduces every golden checkpoint of the Python reference to 
       }
     });
   }
-  // 3 scenarios × 3 checkpoints × (1 mean + 8 probes + 4 tiles + 4 fluxes).
-  expect(compared).toBe(3 * 3 * 17);
+  // 4 scenarios × 3 checkpoints × (1 mean + 1 radiated fraction + 8 probes + 4 tiles + 4 fluxes).
+  expect(compared).toBe(4 * 3 * 18);
+  // seeding-at-1s: its state 1000 is coils-off's (the target of step 1000 first acts on f_1001), then f follows the lag.
+  const seeded = ART.model.golden.scenarios.find((s) => s.id === 'seeding-at-1s')!;
+  expect(seeded.coilSchedule[1]!.seeding).toBe(P.fRadMax);
+  expect(seeded.checkpoints[0]!.fRad).toBe(P.fRad);
+  expect(seeded.checkpoints[1]!.fRad).toBeLessThan(P.fRadMax);
+  expect(seeded.checkpoints[1]!.peakTileC[0]).toBeLessThan(ART.model.golden.scenarios[0]!.checkpoints[2]!.peakTileC[0]!);
   expect(worst).toBeLessThan(tol);
 });
 
@@ -216,7 +223,7 @@ test('H8 heat-flow vector and cross-section fields follow MODEL.md', () => {
   const st = spunUpState(model);
   const { fPhi, fTheta } = model.heatFlow(st, OFF);
   // Uniform temperature carries no heat flow.
-  const flat = model.heatFlow({ n: 0, T: new Float64Array(model.nCells).fill(0.1), tiles: st.tiles, slab: st.slab }, OFF);
+  const flat = model.heatFlow({ n: 0, T: new Float64Array(model.nCells).fill(0.1), tiles: st.tiles, slab: st.slab, f: P.fRad }, OFF);
   expect(flat.fPhi.every((v) => v === 0) && flat.fTheta.every((v) => v === 0)).toBe(true);
   // The LCFS sits at the sectors' upstream temperatures (version 7): nearly isothermal, so the flow along it is weak
   // and runs from the hotter D1 sector (T_u ≈ 0.222 keV) towards the cooler D2 sector (≈ 0.211 keV) at φ = 45°.
@@ -306,4 +313,101 @@ test('the TS confinement time and plasma volume are the reference ISS04 values (
   const up = model.upstream(0, OFF);
   const te = up.reduce((a, b) => a + b, 0) / up.length;
   expect(Math.abs((te + 3 * (mean - te)) / P.Tcore0 - 1)).toBeLessThan(1e-5);
+});
+
+test('H8 version 9: the seeding target is clamped to [fRad, fRadMax] and f follows it with the exact first-order lag', () => {
+  // The clamp (MODEL.md step 13): undefined and anything below fRad is fRad; anything above fRadMax is fRadMax.
+  expect(model.seedingTarget()).toBe(P.fRad);
+  expect(model.seedingTarget(0)).toBe(P.fRad);
+  expect(model.seedingTarget(0.45)).toBe(0.45);
+  expect(model.seedingTarget(0.95)).toBe(P.fRadMax);
+  // The lag, f_(n+1) = f_n + (r − f_n)(1 − exp(−Δt/τ_rad)), written out by hand.
+  const a = 1 - Math.exp(-P.dt / P.tauRad);
+  expect(model.radiationStep(P.fRad, P.fRadMax)).toBe(P.fRad + (P.fRadMax - P.fRad) * a);
+  expect(model.radiationStep(0.5)).toBe(0.5 + (P.fRad - 0.5) * a); // no seeding: back towards fRad
+  expect(model.radiationStep(0.42, 0.42)).toBe(0.42); // at its target f stays exactly
+  expect(model.radiationStep(0.3, 2)).toBe(model.radiationStep(0.3, P.fRadMax)); // the clamp applies inside the step
+  // The 10–90 % rise of a step target is ln 9·τ_rad ≈ 200 ms (W7-X's closed-loop rise time, D-047).
+  let st = model.initialState();
+  let t10 = -1, t90 = -1;
+  for (let n = 1; n <= 400; n++) {
+    st = model.step(st, OFF, P.fRadMax);
+    const x = (st.f - P.fRad) / (P.fRadMax - P.fRad);
+    if (t10 < 0 && x >= 0.1) t10 = n * P.dt;
+    if (t90 < 0 && x >= 0.9) t90 = n * P.dt;
+  }
+  expect(t90 - t10).toBeCloseTo(Math.log(9) * P.tauRad, 2);
+  expect(t90 - t10).toBeLessThan(0.21);
+  // advance() over many steps equals step() repeated, f included.
+  let one = model.initialState();
+  for (let n = 0; n < 37; n++) one = model.step(one, ALL_ON, 0.5);
+  const many = model.advance(model.initialState(), ALL_ON, 37, undefined, 0.5);
+  expect(many.f).toBe(one.f);
+  expect(Array.from(many.tiles)).toEqual(Array.from(one.tiles));
+  expect(Array.from(many.T)).toEqual(Array.from(one.T));
+  // Energy: with f the edge carries P_heat (1 − f), the rest is radiated.
+  expect(model.edge(0, OFF, 0.5).shares.reduce((x, y) => x + y, 0)).toBeCloseTo(P.Pheat * 0.5, 9);
+});
+
+test('H8 version 9: one step with f_n ≠ fRad follows the order of operations (loads with f_n, then f_(n+1), then T with f_(n+1))', () => {
+  const base = model.advance(model.initialState(), ALL_ON, 400);
+  const st = { ...base, T: base.T, f: 0.45 }; // a state whose radiated fraction is not fRad
+  const r = 0.55;
+  const next = model.step(st, ALL_ON, r);
+  // (c) f_(n+1) by hand.
+  const fNext = 0.45 + (r - 0.45) * (1 - Math.exp(-P.dt / P.tauRad));
+  expect(next.f).toBe(fNext);
+  // (d) the new state's LCFS map is the upstream temperature at t_(n+1) with the same coils and f_(n+1), not f_n.
+  const up = model.upstream(st.n + 1, ALL_ON, fNext);
+  for (let j = 0; j < model.nPhi; j++) expect(next.T[j * model.nTheta]).toBe(up[j]);
+  expect(next.T[0]).not.toBe(model.upstream(st.n + 1, ALL_ON, 0.45)[0]);
+  // (a), (b) the tiles: one conduction step by hand from the loads at t_n with f_n (MODEL.md step 11).
+  const q = model.stripLoads(st, ALL_ON);
+  const e = model.edge(st.n, ALL_ON, 0.45);
+  expect(Math.max(...q.subarray(0, model.nTheta))).toBeLessThanOrEqual(e.qT[0]! * (1 + 1e-12));
+  const nZ = model.tileCells;
+  const dz = P.tileThickness / nZ;
+  const k = model.conductivity;
+  const c = model.heatCapacity;
+  for (const x of [0, 12, 60, 150]) {
+    const S = Array.from(st.slab.subarray(x * nZ, (x + 1) * nZ));
+    const net = new Array<number>(nZ).fill(0);
+    const qx = q[x]! * P.MW;
+    net[0] = qx;
+    for (let z = 0; z + 1 < nZ; z++) {
+      const G = (2 * k(S[z]!) * k(S[z + 1]!)) / (dz * (k(S[z]!) + k(S[z + 1]!)));
+      const F = G * (S[z]! - S[z + 1]!);
+      net[z] = net[z]! - F;
+      net[z + 1] = net[z + 1]! + F;
+    }
+    net[nZ - 1] = net[nZ - 1]! - (S[nZ - 1]! - P.Tcool) / (dz / (2 * k(S[nZ - 1]!)) + P.sinkResistance);
+    const Snew = S.map((s, z) => s + (P.dt * net[z]!) / (P.tileDensity * c(s) * dz));
+    Snew.forEach((v, z) => expect(relErr(next.slab[x * nZ + z]!, v)).toBeLessThan(1e-14));
+    expect(relErr(next.tiles[x]!, Snew[0]! + (qx * dz) / (2 * k(Snew[0]!)))).toBeLessThan(1e-14);
+  }
+  // The loads used f_n: a step from the same state at fRad deposits more on the tiles.
+  const atF0 = model.step({ ...st, f: P.fRad }, ALL_ON, r);
+  expect(atF0.tiles[model.nTheta / 4]).toBeGreaterThan(next.tiles[model.nTheta / 4]!);
+  // Diagnostics carry the state's f.
+  expect(model.diagnostics(next, ALL_ON).fRad).toBe(fNext);
+});
+
+test('seedingAt: the seeding of the same schedule entry as the coils, not inherited', () => {
+  const sched = [
+    { fromStep: 0, coils: OFF },
+    { fromStep: 100, coils: OFF, seeding: 0.6 },
+    { fromStep: 200, coils: ALL_ON },
+  ];
+  expect(seedingAt(sched, 99)).toBeUndefined();
+  expect(seedingAt(sched, 100)).toBe(0.6);
+  expect(seedingAt(sched, 199)).toBe(0.6);
+  expect(seedingAt(sched, 200)).toBeUndefined(); // an entry without seeding means fRad
+  const { checkpoints } = model.run(sched, [100, 101, 200, 250]);
+  expect(checkpoints.map((d) => d.fRad)).toEqual([P.fRad, model.radiationStep(P.fRad, 0.6), expect.any(Number), expect.any(Number)]);
+  // From step 200 the entry has no seeding: f relaxes back towards fRad, exactly as the lag gives.
+  let f = checkpoints[2]!.fRad;
+  expect(f).toBeGreaterThan(P.fRad);
+  for (let n = 200; n < 250; n++) f = model.radiationStep(f, undefined);
+  expect(checkpoints[3]!.fRad).toBeCloseTo(f, 12);
+  expect(checkpoints[3]!.fRad).toBeLessThan(checkpoints[2]!.fRad);
 });

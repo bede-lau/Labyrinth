@@ -23,11 +23,12 @@ export interface PowerTransfer {
  * exact for one coil (the only loser); with several coils on it is a proportional attribution, one of many that move
  * the same total; every row sums to the
  * loser's loss and every column to the gainer's gain.
+ * Both splits use the same radiated fraction f (the state's f_n; undefined: fRad), so seeding never reads as a transfer.
  */
-export function powerTransfer(model: HeatModel, n: number, coils: Coils): PowerTransfer {
+export function powerTransfer(model: HeatModel, n: number, coils: Coils, f?: number): PowerTransfer {
   const nDiv = model.nDiverters;
-  const shares = Float64Array.from(model.edge(n, coils).shares);
-  const base = Float64Array.from(model.edge(n, new Array<number>(nDiv).fill(0)).shares);
+  const shares = Float64Array.from(model.edge(n, coils, f).shares);
+  const base = Float64Array.from(model.edge(n, new Array<number>(nDiv).fill(0), f).shares);
   const delta = Float64Array.from(shares, (s, k) => s - base[k]!);
   let gain = 0;
   for (const d of delta) if (d > 0) gain += d;

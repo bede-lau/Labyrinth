@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 /**
  * A subscript after "_": letters, digits and the symbols the artifact writes there (⊥, ∥, φ, θ), with "s,k" kept
  * together; it ends at a space, a bracket, an operator, punctuation, a comma followed by a space or another "_".
+ * A parenthesised subscript is kept whole with its brackets: "f_(n+1)" -> f<sub>(n+1)</sub> (MODEL.md version 9).
  */
-const SUBSCRIPT = /_([^\s_()[\]·,.;:/+−=²*]+(?:,[^\s_()[\]·,.;:/+−=²*]+)*)/g;
+const SUBSCRIPT = /_(\([^\s_()]+\)|[^\s_()[\]·,.;:/+−=²*]+(?:,[^\s_()[\]·,.;:/+−=²*]+)*)/g;
 
 /**
  * Text with every "X_abc" typeset as X<sub>abc</sub>: "T_ped" -> T<sub>ped</sub>, "θ_s,k(t)" -> θ<sub>s,k</sub>(t),

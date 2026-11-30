@@ -243,7 +243,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     }
     if (built !== n) build(n);
     // The slow-motion clocks run at each plate's sound speed c_s(T_t) over the length of its leg (units of L/c_s).
-    const edge = model.edge(sim.state.n, sim.coils);
+    const edge = model.edge(sim.state.n, sim.coils, sim.f);
     const time = sim.time;
     const dt = Number.isFinite(lastTime) && time >= lastTime ? time - lastTime : 0;
     if (!(time >= lastTime)) clocks.fill(0);

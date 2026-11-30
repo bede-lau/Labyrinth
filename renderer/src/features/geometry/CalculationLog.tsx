@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Simulation } from '../heatfield/sim';
 import type { LoopDecision } from '../heatfield/ControlLoop';
+import { SubscriptText } from '../heatfield/SubscriptText';
 import { useLiveStatus } from '../../lib/liveStatus';
 import { openLogKernel } from './logKernel';
 import type { TubeField } from './tubeResponse';
@@ -51,8 +52,17 @@ function WorkerFeed() {
   );
 }
 
-function routeText(decision: Pick<LoopDecision, 'coils'>) {
-  return decision.coils.some(Boolean) ? 'Sweep ' + decision.coils.flatMap((on,k) => on ? ['D'+(k+1)] : []).join(', ') : 'Hold';
+/** The control action: the coils that sweep, and the seeding target when the loop seeds (fRad: none). */
+function routeText(decision: Pick<LoopDecision, 'coils' | 'seeding'>, fRad: number) {
+  const sweep = decision.coils.some(Boolean) ? ['Sweep ' + decision.coils.flatMap((on,k) => on ? ['D'+(k+1)] : []).join(', ')] : [];
+  const seed = decision.seeding > fRad ? ['seed N₂/Ne, target f_rad ' + decision.seeding.toFixed(2)] : [];
+  return [...sweep, ...seed].join(' + ') || 'Hold';
+}
+
+/** The radiated fraction and its target (model, D-047). */
+function RadiationLine({ f, target }: { f: number; target: number }) {
+  return <div className="calc-radiation lab-num" data-testid="calc-radiation"><small>Radiated fraction (model)</small>
+    <strong>f<sub>rad</sub> {f.toFixed(2)} → target {target.toFixed(2)}</strong></div>;
 }
 
 function hottest(peaks: number[]) {
@@ -106,7 +116,7 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
   }, [tubes]);
 
   const [live, setLive] = useState<(Pick<RecordEntry, 'values' | 'source'> & {
-    time: number; peaks: number[]; action: string;
+    time: number; peaks: number[]; action: string; fRad: number; seeding: number;
   }) | null>(null);
   useEffect(() => {
     if (!enabled) { setLive(null); return; }
@@ -121,10 +131,12 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
       const id = ++sequence;
       const time = sim.time;
       const peaks = Array.from(sim.coils, (_, k) => sim.peakTileC(k));
-      const action = routeText({coils: sim.commandedCoils});
+      const action = routeText({coils: sim.commandedCoils, seeding: sim.seeding}, sim.model.params.fRad);
+      const fRad = sim.f;
+      const seeding = sim.seeding;
       const drive = Float32Array.from(sim.model.drive(sim.coils, sim.absoluteTime));
       void calculate(drive).then(result => {
-        if (id === sequence) setLive({time, peaks, action, ...result});
+        if (id === sequence) setLive({time, peaks, action, fRad, seeding, ...result});
       });
     };
     sample();
@@ -172,7 +184,8 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
               <b>{Math.round(t)}°</b>
             </div>)}</div>
         </div>
-        <div className="calc-route"><small>Control action</small><strong>{current ? current.action : latest ? routeText(latest.decision) : '—'}</strong></div>
+        <div className="calc-route"><small>Control action</small><strong><SubscriptText text={current ? current.action : latest ? routeText(latest.decision, sim.model.params.fRad) : '—'} /></strong></div>
+        {current ? <RadiationLine f={current.fRad} target={current.seeding} /> : latest && <RadiationLine f={latest.decision.fRad} target={latest.decision.seeding} />}
         <div className="calc-fields">{values.map(({field,change,index},k) => {
           const tube = tubes[k]!.tube;
           return <div className="calc-field" key={tube.id} title={current?.source ?? latest?.source}>
@@ -184,7 +197,8 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
         <details><summary>Recent decisions</summary>
           <ol className="calc-timeline">{entries.map(({decision:d,values}) => <li key={d.time}>
             <div><time>{d.time.toFixed(3)} s</time><b>{hottest(d.peakTileC)}</b></div>
-            <strong>{routeText(d)}</strong>
+            <strong><SubscriptText text={routeText(d, sim.model.params.fRad)} /></strong>
+            <small className="lab-num">f<sub>rad</sub> {d.fRad.toFixed(2)} → {d.seeding.toFixed(2)}</small>
             <dl>{values.map((v,k) => <div key={k}><dt>{k === 0 ? 'Bean' : 'Triangular'}</dt>
               <dd>{v.field.toFixed(5)} B<sub>ref</sub></dd></div>)}</dl>
           </li>)}</ol>

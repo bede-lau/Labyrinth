@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatNumber } from '../../design';
 import type { AppliedControls } from './controlRamp';
 import { decideSteps, LoopController, type LoopOutcome, type LoopProgress } from './loopPolicy';
 import type { Simulation } from './sim';
@@ -13,14 +14,46 @@ export const INCREMENTAL_RATE = 3;
 /** The most of a frame's forecast budget a guard decision may take while a full decision is also running. */
 export const GUARD_SHARE = 2 / 3;
 
+/** The same coil switches and the same seeding target: a decision asked about other controls is stale. */
 const sameControls = (a: AppliedControls, b: AppliedControls) =>
-  a.coils.length === b.coils.length && a.coils.every((v, i) => Boolean(v) === Boolean(b.coils[i]));
+  a.coils.length === b.coils.length && a.coils.every((v, i) => Boolean(v) === Boolean(b.coils[i])) && a.seeding === b.seeding;
 
 export interface LoopDecision {
   time: number;
   peakTileC: number[];
   coils: readonly number[];
+  /** The seeding target the decision commanded (fRad: none). */
+  seeding: number;
+  /** The radiated fraction f when the decision was applied (it follows the target with the lag τ_rad). */
+  fRad: number;
   drive: Float32Array<ArrayBuffer>;
+}
+
+/**
+ * The radiated fraction now, its seeding target and whether the loop seeds (model values, D-047). Re-renders only when
+ * a printed number changes.
+ */
+export function RadiationReadout({ sim }: { sim: Simulation }) {
+  const [now, setNow] = useState(() => readRadiation(sim));
+  useEffect(() => {
+    const update = () => setNow((old) => {
+      const next = readRadiation(sim);
+      return next.f === old.f && next.r === old.r && next.seeded === old.seeded ? old : next;
+    });
+    update();
+    return sim.subscribe(update);
+  }, [sim]);
+  return <p className="auto-feedback__radiation" data-testid="radiation" data-seeded={now.seeded}>
+    <span className="lab-num">f<sub>rad</sub> {now.f}</span>{' → '}
+    <span className="lab-num">target {now.r}</span>{' · '}
+    <span>{now.seeded ? `seeding N₂/Ne (attached, ≤ ${now.max})` : 'no seeding'}</span>{' '}
+    <small>(model)</small>
+  </p>;
+}
+
+/** The read-out's printed values: f and its target to two decimals, whether seeding is on, and the ceiling fRadMax. */
+function readRadiation(sim: Simulation) {
+  return { f: formatNumber(sim.f, 2), r: formatNumber(sim.seeding, 2), seeded: sim.seeded, max: formatNumber(sim.model.params.fRadMax, 2) };
 }
 
 interface ControlLoopProps {
@@ -33,11 +66,14 @@ interface ControlLoopProps {
   play: () => void;
   onToggle?: (enabled: boolean) => void;
   onChange?: () => void;
+  /** Show the radiated-fraction read-out while the loop is off too (default true). */
+  showRadiation?: boolean;
 }
 
-export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision }: ControlLoopProps) {
+export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision, showRadiation = true }: ControlLoopProps) {
   const [enabled, setEnabled] = useState(false);
   const [active, setActive] = useState<number[]>([]);
+  const [seeding, setSeeding] = useState(false);
   const next = useRef(0);
   useEffect(() => {
     if (!enabled || !playing) return;
@@ -68,10 +104,11 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
       const flips = controller.apply(outcome);
       if (outcome.provisional) return flips; // the decision itself is logged when it ends
       onDecision?.({
-        time: sim.time, peakTileC: outcome.peakTileC, coils: outcome.coils,
+        time: sim.time, peakTileC: outcome.peakTileC, coils: outcome.coils, seeding: sim.seeding, fRad: sim.f,
         drive: Float32Array.from(sim.model.drive(sim.coils, sim.absoluteTime)),
       });
       setActive(outcome.coils.flatMap((on, k) => on ? [k + 1] : []));
+      setSeeding(sim.seeded);
       return flips;
     }
     /**
@@ -190,8 +227,9 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
       next.current = sim.state.n;
     };
   }, [sim, enabled, playing, horizonS, onDecision, openPredictor]);
+  const acting = [...(active.length ? ['Adjusting ' + active.map(k => 'D' + k).join(' · ')] : []), ...(seeding ? ['seeding'] : [])];
   return <div className="auto-feedback">
-    <span>{enabled ? (playing ? (active.length ? 'Adjusting ' + active.map(k => 'D' + k).join(' · ') : 'Monitoring heat') : 'Paused') : 'Off'}</span>
+    <span>{enabled ? (playing ? (acting.length ? acting.join(' + ').replace(/^s/, 'S') : 'Monitoring heat') : 'Paused') : 'Off'}</span>
     <label className="auto-feedback__switch">
       <input type="checkbox" role="switch" disabled={disabled} checked={enabled} onChange={e => {
         const on = e.target.checked;
@@ -201,10 +239,13 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
         if (on) play();
         else {
           sim.setCoils(sim.coils.map(() => 0));
+          sim.setSeeding(); // no seeding: f relaxes back to fRad with its lag
           setActive([]);
+          setSeeding(false);
           onChange?.();
         }
       }} /> Control loop
     </label>
+    {(enabled || showRadiation) && <RadiationReadout sim={sim} />}
   </div>;
 }

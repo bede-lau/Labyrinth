@@ -1,6 +1,6 @@
-// The edge heat model of tasks/10-heat-field/MODEL.md (version 6, D-035: two-point scrape-off layer, energy
-// conserved, CFC tiles conducting through their depth), ported from the Python reference (main/), step by step. Pure TypeScript on Float64Arrays: no DOM, no
-// three, no React.
+// The edge heat model of tasks/10-heat-field/MODEL.md (version 9, D-047: two-point scrape-off layer, energy
+// conserved, CFC tiles conducting through their depth, the radiated fraction a state that follows a seeding target),
+// ported from the Python reference (main/), step by step. Pure TypeScript on Float64Arrays: no DOM, no three, no React.
 //
 // Every input is read from artifacts/heatfield.json exactly as written there (7 significant figures):
 // B_s = surfaces[last].B, ι = surfaces[last].iota, φ_k = diverters.items[k].phi, θ_d = diverters.thetaCentre and
@@ -9,6 +9,10 @@
 //
 // The coils of step n are those of the coil-schedule entry with the largest fromStep ≤ n; they drive step n → n+1
 // and the diagnostics of the state after n steps (the reference's convention, written in model.discretization).
+// The seeding target of step n is that same entry's `seeding` (not inherited; omitted: fRad), clamped to
+// [fRad, fRadMax]. One step n → n+1 (version 9): (a) the edge at t_n with the coils of step n and f_n, and its strip
+// loads; (b) the tiles; (c) f_(n+1) = f_n + (r_n − f_n)(1 − exp(−Δt/τ_rad)); (d) the new state's LCFS temperature at
+// t_(n+1) with the coils of step n and f_(n+1).
 import type { AppliedControls } from './controlRamp';
 import type { CoilScheduleEntry, HeatfieldArtifact, ParameterName } from './types';
 
@@ -28,6 +32,8 @@ export interface ModelState {
   readonly tiles: Float64Array;
   /** Tile cells through the thickness (°C): strip cell x = k·nTheta + i, depth z (0 at the surface) at x·N_z + z. */
   readonly slab: Float64Array;
+  /** Radiated fraction f_n (version 9, D-047): the loads of step n use it; f_0 = fRad. */
+  readonly f: number;
 }
 
 export interface Diagnostics {
@@ -37,6 +43,8 @@ export interface Diagnostics {
   meanT: number;
   peakTileC: number[];
   peakHeatFlux: number[];
+  /** The state's radiated fraction f_n. */
+  fRad: number;
 }
 
 /** wrap(x) = x − 2π·floor(x/(2π) + 0.5), into [−π, π). */
@@ -49,13 +57,26 @@ export function gauss(x: number, sigma: number): number {
   return Math.exp(-(x * x) / (2 * sigma * sigma));
 }
 
-/** Coils of step n: the schedule entry with the largest fromStep ≤ n. */
-export function coilsAt(schedule: readonly CoilScheduleEntry[], n: number): Coils {
+/** The schedule entry of step n: the one with the largest fromStep ≤ n. */
+function scheduleEntry(schedule: readonly CoilScheduleEntry[], n: number): CoilScheduleEntry {
   const entries = [...schedule].sort((a, b) => a.fromStep - b.fromStep);
   if (entries.length === 0 || entries[0]!.fromStep !== 0) throw new Error('a coil schedule starts at step 0');
   let current = entries[0]!;
   for (const e of entries) if (e.fromStep <= n) current = e;
-  return current.coils;
+  return current;
+}
+
+/** Coils of step n: the schedule entry with the largest fromStep ≤ n. */
+export function coilsAt(schedule: readonly CoilScheduleEntry[], n: number): Coils {
+  return scheduleEntry(schedule, n).coils;
+}
+
+/**
+ * Seeding target of step n: the `seeding` of the same entry as coilsAt, or undefined (no seeding: fRad) when that entry
+ * has none. It is not inherited from an earlier entry (D-047).
+ */
+export function seedingAt(schedule: readonly CoilScheduleEntry[], n: number): number | undefined {
+  return scheduleEntry(schedule, n).seeding;
 }
 
 export interface HeatModel {
@@ -87,22 +108,32 @@ export interface HeatModel {
   field(coils: Coils, n: number, out?: Float64Array): Float64Array;
   /** Step 4: strike-line θ of every diverter at t_n. */
   strikeLines(coils: Coils, n: number): Float64Array;
-  /** One step n → n+1 (a new state; the input is not changed). */
-  step(state: ModelState, coils: Coils): ModelState;
-  /** `steps` steps using the supplied control envelope, or fixed coils by default. */
-  advance(state: ModelState, coils: Coils, steps: number, controlsAt?: (step: number) => AppliedControls): ModelState;
-  /** Step 9 for the state's time t_n and these coils: Q_k[i] (MW/m²) at k·nTheta + i. */
+  /**
+   * One step n → n+1 (a new state; the input is not changed) with the seeding target `seeding` (undefined: no
+   * seeding, r = fRad).
+   */
+  step(state: ModelState, coils: Coils, seeding?: number): ModelState;
+  /**
+   * `steps` steps using the supplied coil envelope, or fixed coils by default, with one seeding target held over all of
+   * them (undefined: fRad). Seeding is never cross-faded: its lag τ_rad is the physical response (D-047).
+   */
+  advance(state: ModelState, coils: Coils, steps: number, controlsAt?: (step: number) => AppliedControls, seeding?: number): ModelState;
+  /** Step 13: the clamped seeding target r = min(max(seeding, fRad), fRadMax); undefined is fRad. */
+  seedingTarget(seeding?: number): number;
+  /** Step 13: f_(n+1) = f_n + (r_n − f_n)(1 − exp(−Δt/τ_rad)). */
+  radiationStep(f: number, seeding?: number): number;
+  /** Step 9 for the state's time t_n, these coils and the state's f_n: Q_k[i] (MW/m²) at k·nTheta + i. */
   stripLoads(state: ModelState, coils: Coils): Float64Array;
-  /** Steps 6–10 at t_n: each divertor's power share, peak target load and two-point temperatures. */
-  edge(n: number, coils: Coils): EdgeSolution;
-  /** Upstream temperature of every φ plane at t_n (keV): T_u[j] = Σ_k s_k[j]·T_u,k. */
-  upstream(n: number, coils: Coils): Float64Array;
+  /** Steps 6–10 at t_n with radiated fraction f (undefined: fRad): each divertor's power share, peak target load and two-point temperatures. */
+  edge(n: number, coils: Coils, f?: number): EdgeSolution;
+  /** Upstream temperature of every φ plane at t_n with radiated fraction f (keV): T_u[j] = Σ_k s_k[j]·T_u,k. */
+  upstream(n: number, coils: Coils, f?: number): Float64Array;
   diagnostics(state: ModelState, coils: Coils): Diagnostics;
   /** Run from the initial condition with a coil schedule; diagnostics at each checkpoint step. */
   run(schedule: readonly CoilScheduleEntry[], checkpoints: readonly number[]): { checkpoints: Diagnostics[]; state: ModelState };
   /** Conducted heat flow along the field lines in angle space (renderer only): F_φ and F_θ per cell. */
   heatFlow(state: ModelState, coils: Coils): { fPhi: Float64Array; fTheta: Float64Array };
-  /** Cross-section fields at plane j (MODEL.md): T_xs and |B|_xs for surface m, θ index i at m·nTheta + i. */
+  /** Cross-section fields at plane j (MODEL.md) of the state (its f_n): T_xs and |B|_xs for surface m, θ index i at m·nTheta + i. */
   crossSection(state: ModelState, coils: Coils, j: number): { T: Float64Array; B: Float64Array; rho: Float64Array };
   /** The tile conduction's stability number (≤ 1 is monotone): the only explicit update (the edge is quasi-steady). */
   stabilityNumber(): number;
@@ -234,8 +265,13 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
       return sum / nCells;
     });
   };
-  /** Step 6: f_k = 1 − η·c_k, P_k = P_heat·(1 − f_rad)·u_k·f_k·(Σ u_m)/(Σ u_m·f_m) (MW): coils move power, never make it. */
-  const sharesAt = (t: number, coils: Coils) => {
+  /** The radiated fraction to use: f, or the intrinsic fRad when undefined. */
+  const radiated = (f?: number) => (f === undefined ? p.fRad : f);
+  /**
+   * Step 6: f_k = 1 − η·c_k, P_k = P_heat·(1 − f_rad)·u_k·f_k·(Σ u_m)/(Σ u_m·f_m) (MW), with f_rad the state's radiated
+   * fraction f_n (version 9): coils move power, never make it.
+   */
+  const sharesAt = (t: number, coils: Coils, fRad: number) => {
     const u = sectorsAt(t);
     const f = Float64Array.from(u, (_, k) => 1 - p.shareShift * (coils[k] ?? 0));
     let total = u[0]!;
@@ -246,7 +282,7 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     }
     // No heating reaches the edge (a scenario's cold start): nothing to share.
     if (!(weighted > 0)) return new Float64Array(nDiv);
-    return Float64Array.from(u, (uk, k) => (((p.Pheat * (1 - p.fRad)) * uk) * f[k]! * total) / weighted);
+    return Float64Array.from(u, (uk, k) => (((p.Pheat * (1 - fRad)) * uk) * f[k]! * total) / weighted);
   };
 
   /** Step 8b (version 8): footprint width relative to T_λ, w = (T_u/T_λ)^e_λ (conduction-limited SOL, e_λ = −5/4); 1 with no plasma. */
@@ -275,16 +311,17 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     return [qt, tu, tt, w];
   };
 
-  /** Steps 1, 4, 6–10 at t_n for these coils (the last few are cached). */
+  /** Steps 1, 4, 6–10 at t_n for these coils and radiated fraction f (undefined: fRad); the last few cached per (n, coils, f). */
   const cache = new Map<string, { a: Float64Array; strike: Float64Array; b: Float64Array; w: Float64Array; edge: EdgeSolution }>();
-  const solve = (n: number, coils: Coils) => {
-    const key = n + ':' + Array.from({ length: nDiv }, (_, k) => coils[k] ?? 0).join(',');
+  const solve = (n: number, coils: Coils, fIn?: number) => {
+    const fRad = radiated(fIn);
+    const key = n + ':' + Array.from({ length: nDiv }, (_, k) => coils[k] ?? 0).join(',') + ':' + fRad;
     const hit = cache.get(key);
     if (hit) return hit;
     const a = drive(coils, time(n));
     const strike = new Float64Array(nDiv);
     for (let k = 0; k < nDiv; k++) strike[k] = thetaD + p.sweepAmplitude * a[k]!;
-    const shares = sharesAt(time(n), coils);
+    const shares = sharesAt(time(n), coils, fRad);
     const qT = new Float64Array(nDiv);
     const Tu = new Float64Array(nDiv);
     const Tt = new Float64Array(nDiv);
@@ -334,8 +371,8 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
    * Step 12 (version 7): the LCFS sits at its plane's upstream temperature, T[c] = T_u[j] = Σ_k s_k[j]·T_u,k. The
    * island divertor's targets lie outside the LCFS: the two-point drop to T_t is at the targets (the plates).
    */
-  const lcfsInto = (n: number, coils: Coils, out: Float64Array) => {
-    const up = upstreamOf(solve(n, coils).edge);
+  const lcfsInto = (n: number, coils: Coils, f: number, out: Float64Array) => {
+    const up = upstreamOf(solve(n, coils, f).edge);
     for (let j = 0; j < nPhi; j++) out.fill(up[j]!, j * nTheta, (j + 1) * nTheta);
     return out;
   };
@@ -349,9 +386,9 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
   const loads = new Float64Array(nStrip);
   const kz = new Float64Array(nZ);
   const net = new Float64Array(nZ);
-  /** Step 11: one explicit conduction step of every tile from the loads at t_n, and the new surface temperatures. */
-  const tilesInto = (n: number, slab: Float64Array, coils: Coils, slabN: Float64Array, tilesN: Float64Array) => {
-    loadsInto(solve(n, coils), loads);
+  /** Step 11: one explicit conduction step of every tile from the loads at t_n (coils of step n, f_n), and the new surface temperatures. */
+  const tilesInto = (n: number, f: number, slab: Float64Array, coils: Coils, slabN: Float64Array, tilesN: Float64Array) => {
+    loadsInto(solve(n, coils, f), loads);
     for (let x = 0; x < nStrip; x++) {
       const o = x * nZ;
       const q = loads[x]! * p.MW;
@@ -381,47 +418,58 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
    * A state whose LCFS map (step 12) is computed only when read: the edge is quasi-steady, so a forecast that reads
    * only the tiles (the control loop's look-ahead) never pays for the map.
    */
-  const stateAt = (n: number, coils: Coils, tiles: Float64Array, slab: Float64Array): ModelState => {
+  const stateAt = (n: number, coils: Coils, tiles: Float64Array, slab: Float64Array, f: number): ModelState => {
     const fixed = Array.from({ length: nDiv }, (_, k) => coils[k] ?? 0);
     let T: Float64Array | undefined;
     return {
       n,
       tiles,
       slab,
+      f,
+      // Step 12 at t_n with the coils of the step into this state and this state's own f_n.
       get T() {
-        T ??= lcfsInto(n, fixed, new Float64Array(nCells));
+        T ??= lcfsInto(n, fixed, f, new Float64Array(nCells));
         return T;
       },
     };
   };
   const initialState = (): ModelState => ({
     n: 0,
-    T: lcfsInto(0, off, new Float64Array(nCells)),
+    T: lcfsInto(0, off, p.fRad, new Float64Array(nCells)),
     tiles: new Float64Array(nStrip).fill(p.Tcool),
     slab: new Float64Array(nStrip * nZ).fill(p.Tcool),
+    f: p.fRad,
   });
 
-  const step = (st: ModelState, coils: Coils): ModelState => {
+  /** Step 13: r = min(max(seeding, fRad), fRadMax); undefined (no seeding) is fRad. */
+  const seedingTarget = (seeding?: number) => Math.min(Math.max(seeding === undefined ? p.fRad : seeding, p.fRad), p.fRadMax);
+  /** Step 13: f_(n+1) = f_n + (r_n − f_n)(1 − exp(−Δt/τ_rad)) (exact for a target held over the step). */
+  const radiationStep = (f: number, seeding?: number) => f + (seedingTarget(seeding) - f) * (1 - Math.exp(-p.dt / p.tauRad));
+
+  const step = (st: ModelState, coils: Coils, seeding?: number): ModelState => {
     const tiles = new Float64Array(nStrip);
     const slab = new Float64Array(nStrip * nZ);
-    tilesInto(st.n, st.slab, coils, slab, tiles);
-    return stateAt(st.n + 1, coils, tiles, slab);
+    tilesInto(st.n, st.f, st.slab, coils, slab, tiles); // (a) the loads with f_n, (b) the tiles
+    const f = radiationStep(st.f, seeding); // (c)
+    return stateAt(st.n + 1, coils, tiles, slab, f); // (d) T at t_(n+1) with the same coils and f_(n+1)
   };
 
-  const advance = (st: ModelState, coils: Coils, steps: number, controlsAt?: (step: number) => AppliedControls): ModelState => {
+  const advance = (st: ModelState, coils: Coils, steps: number, controlsAt?: (step: number) => AppliedControls, seeding?: number): ModelState => {
     if (steps <= 0) return st;
     const tiles = new Float64Array(nStrip);
     let slab = new Float64Array(nStrip * nZ);
     let slab2 = new Float64Array(nStrip * nZ);
     let last: Coils = controlsAt?.(st.n)?.coils ?? coils;
-    tilesInto(st.n, st.slab, last, slab, tiles);
+    tilesInto(st.n, st.f, st.slab, last, slab, tiles);
+    let f = radiationStep(st.f, seeding);
     for (let s = 1; s < steps; s++) {
       last = controlsAt?.(st.n + s)?.coils ?? coils;
-      tilesInto(st.n + s, slab, last, slab2, tiles);
+      tilesInto(st.n + s, f, slab, last, slab2, tiles);
+      f = radiationStep(f, seeding);
       [slab, slab2] = [slab2, slab];
     }
-    // The edge is quasi-steady: only the final state's LCFS temperature is needed (with the coils of its last step).
-    return stateAt(st.n + steps, last, tiles, slab);
+    // The edge is quasi-steady: only the final state's LCFS temperature is needed (the coils of its last step, its f).
+    return stateAt(st.n + steps, last, tiles, slab, f);
   };
 
   const field = (coils: Coils, n: number, out = new Float64Array(nCells)) => fieldFromDrive(drive(coils, time(n)), out);
@@ -431,10 +479,10 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     return a.map((ak) => thetaD + p.sweepAmplitude * ak);
   };
 
-  const stripLoads = (st: ModelState, coils: Coils) => loadsInto(solve(st.n, coils), new Float64Array(nDiv * nTheta));
+  const stripLoads = (st: ModelState, coils: Coils) => loadsInto(solve(st.n, coils, st.f), new Float64Array(nDiv * nTheta));
 
-  const edge = (n: number, coils: Coils): EdgeSolution => solve(n, coils).edge;
-  const upstream = (n: number, coils: Coils) => upstreamOf(solve(n, coils).edge);
+  const edge = (n: number, coils: Coils, f?: number): EdgeSolution => solve(n, coils, f).edge;
+  const upstream = (n: number, coils: Coils, f?: number) => upstreamOf(solve(n, coils, f).edge);
 
   const maxPerDiverter = (arr: Float64Array) =>
     Array.from({ length: nDiv }, (_, k) => {
@@ -453,6 +501,7 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
       meanT: sum / nCells,
       peakTileC: maxPerDiverter(st.tiles),
       peakHeatFlux: maxPerDiverter(stripLoads(st, coils)),
+      fRad: st.f,
     };
   };
 
@@ -464,11 +513,11 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     for (;;) {
       if (wanted.includes(st.n)) out.push(diagnostics(st, coilsAt(schedule, st.n)));
       if (st.n >= last) return { checkpoints: out, state: st };
-      // Advance with fixed coils up to the next schedule change or checkpoint.
+      // Advance with fixed coils and seeding target up to the next schedule change or checkpoint.
       const coils = coilsAt(schedule, st.n);
       const nextChange = schedule.map((e) => e.fromStep).filter((s) => s > st.n);
       const nextStop = Math.min(last, ...wanted.filter((s) => s > st.n), ...nextChange);
-      st = advance(st, coils, nextStop - st.n);
+      st = advance(st, coils, nextStop - st.n, undefined, seedingAt(schedule, st.n));
     }
   };
 
@@ -487,10 +536,10 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     return { fPhi, fTheta };
   };
 
-  /** Cross-section at plane j: the core profile from the plane's upstream temperature to T_0 on the axis. */
+  /** Cross-section at plane j: the core profile from the plane's upstream temperature (the state's f_n) to T_0 on the axis. */
   const crossSection = (st: ModelState, coils: Coils, j: number) => {
     const nSurf = surfaces.length;
-    const s = solve(st.n, coils);
+    const s = solve(st.n, coils, st.f);
     const a = s.a;
     const Txs = new Float64Array(nSurf * nTheta);
     const Bxs = new Float64Array(nSurf * nTheta);
@@ -570,6 +619,8 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     strikeLines,
     step,
     advance,
+    seedingTarget,
+    radiationStep,
     stripLoads,
     edge,
     upstream,
@@ -617,5 +668,5 @@ export function spunUpState(model: HeatModel): ModelState {
 }
 
 export function cloneState(st: ModelState): ModelState {
-  return { n: st.n, T: Float64Array.from(st.T), tiles: Float64Array.from(st.tiles), slab: Float64Array.from(st.slab) };
+  return { n: st.n, T: Float64Array.from(st.T), tiles: Float64Array.from(st.tiles), slab: Float64Array.from(st.slab), f: st.f };
 }

@@ -273,6 +273,8 @@
 
 .auto-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; font-size: .88rem; }
 .auto-feedback > span { color: var(--lab-color-text-muted); }
+.auto-feedback__radiation { flex-basis: 100%; margin: 0; color: var(--lab-color-text-muted); font-size: .82rem; }
+.auto-feedback__radiation[data-seeded=true] { color: var(--lab-color-accent-text); }
 .auto-feedback__switch { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 600; }
 .auto-feedback input { appearance: none; margin: 0; width: 2rem; height: 1.15rem; border-radius: 1rem;
   border: 1px solid var(--lab-color-border-strong); background: var(--lab-color-surface); cursor: pointer; }

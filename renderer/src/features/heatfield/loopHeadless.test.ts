@@ -4,19 +4,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fiveTargetScenario, startupSimulation } from '../geometry/heatedEdge';
-import { LoopController } from './loopPolicy';
+import { DEFAULT_LOOP_CONFIG, LoopController } from './loopPolicy';
 import type { Simulation } from './sim';
 
 const HORIZON_S = 0.25; // PlasmaExplorer's look-ahead and decision interval
 const SAMPLE_S = 0.5;
 
-/** The loop's mechanics (cadence, frame budget, no flip-flop, the worker path) need coils that can hold the tiles under
- * the limit. The physical sweep (a few cm, D-046) cannot at this power, which scenarioRegime.test.ts and loopPolicy.test.ts
- * pin; these tests run on a copy with a strong, illustrative sweep (0.30 rad, ε 3 %). */
+/** The view's scenario on the physical artifact: the coils (a few cm of sweep, D-046) cannot hold the tiles at this
+ * power, seeding (D-047) can, which scenarioRegime.test.ts pins. */
 function scenario() {
   const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
-  saved.model.parameters.sweepAmplitude.value = 0.3;
-  saved.model.parameters.epsilon.value = 0.03;
   return startupSimulation(fiveTargetScenario(saved));
 }
 
@@ -40,6 +37,11 @@ export interface LoopRun {
   maxC: number;
   probes: number;
   finalCoils: number[];
+  /** Seeding target and radiated fraction at the end. */
+  finalSeeding: number;
+  finalF: number;
+  /** Changes of the seeding target (raise or release). */
+  seedingChanges: number;
 }
 
 /**
@@ -53,12 +55,14 @@ export function runLoop(sim: Simulation, seconds: number, decideEvery = Math.rou
   const sampleEvery = Math.round(SAMPLE_S / dt);
   const total = Math.round(seconds / dt);
   const start = sim.state.n;
-  let flips = 0, switchEvents = 0, probes = 0;
+  let flips = 0, switchEvents = 0, probes = 0, seedingChanges = 0;
   const samples: number[] = [];
   for (let s = 0; s < total; s++) {
     if (s % decideEvery === 0) {
       const outcome = controller.decide();
+      const seedingBefore = sim.seeding;
       const changed = controller.apply(outcome);
+      if (sim.seeding !== seedingBefore) seedingChanges++;
       flips += changed;
       switchEvents += changed ? 1 : 0;
       probes += outcome.probed ? 1 : 0;
@@ -67,10 +71,11 @@ export function runLoop(sim: Simulation, seconds: number, decideEvery = Math.rou
     if ((sim.state.n - start) % sampleEvery === 0) samples.push(Math.max(...peaks(sim)));
   }
   const over = samples.filter((t) => t > tileLimit).length;
-  return { flips, switchEvents, samples, over, maxC: Math.max(...samples), probes, finalCoils: [...sim.commandedCoils] };
+  return { flips, switchEvents, samples, over, maxC: Math.max(...samples), probes, finalCoils: [...sim.commandedCoils],
+    finalSeeding: sim.seeding, finalF: sim.f, seedingChanges };
 }
 
-test('all five diverters overheating, then the loop on: only the settling sample is over the tile limit, and no coil flips back', () => {
+test('all five diverters overheating, then the loop on: coils and seeding engage once, the tiles come under the limit, and nothing flips back', () => {
   const sim = scenario();
   const at = overheat(sim);
   expect(at).toBeGreaterThan(0);
@@ -86,19 +91,28 @@ test('all five diverters overheating, then the loop on: only the settling sample
   // 0.5 s after switching on is the only one that can still read over the limit. From 1 s on, none does.
   expect(run.samples.slice(2).every((t) => t <= tileLimit)).toBe(true);
   expect(run.over).toBeLessThanOrEqual(1);
-  // Five coils switch on, once, and none switches off again while the heating persists.
+  // Five coils and the seeding switch on, in one decision (the guard forecast with every coil on is still hot), and
+  // none switches off again while the heating persists.
   expect(run.switchEvents).toBe(1);
-  expect(run.flips).toBe(5);
-  expect(run.probes).toBeGreaterThan(0); // it did look for a chance to release, and the look-ahead refused
+  expect(run.flips).toBe(6);
+  expect(run.seedingChanges).toBe(1);
+  expect(run.probes).toBeGreaterThan(0); // it did look for a chance to release the seeding, and the look-ahead refused
   expect(run.finalCoils).toEqual([1, 1, 1, 1, 1]);
+  expect(run.finalSeeding).toBe(sim.model.params.fRadMax);
+  expect(run.finalF).toBeCloseTo(sim.model.params.fRadMax, 6);
 }, 300_000);
 
-test('loop on from the cold start of the five-target scenario: the tiles never pass the limit', () => {
+test('loop on from the cold start of the W7-X view scenario (1.1x): seeding engages and every tile stays under the limit', () => {
   const sim = scenario();
   const run = runLoop(sim, 60);
   if (process.env.LOOP_REPORT) writeFileSync(process.env.LOOP_REPORT + '.cold', JSON.stringify({ ...run, samples: undefined }, null, 1));
   expect(run.over).toBe(0);
   expect(run.switchEvents).toBe(1);
+  expect(run.seedingChanges).toBe(1); // raised once, never released while the heating persists
+  expect(run.finalSeeding).toBe(sim.model.params.fRadMax);
+  expect(run.finalCoils).toEqual([1, 1, 1, 1, 1]);
+  // The coils alone pass the limit at this power (scenarioRegime.test.ts): seeding holds the tiles well below it.
+  expect(Math.max(...run.samples.slice(20))).toBeLessThan(sim.model.params.tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
 }, 300_000);
 
 test.each([255, 272])('at a live decision cadence (every %i steps: 1x and 4x frames of 17 steps) the tiles never pass the limit', (every) => {
@@ -109,5 +123,8 @@ test.each([255, 272])('at a live decision cadence (every %i steps: 1x and 4x fra
   const run = runLoop(sim, 60, every);
   if (process.env.LOOP_REPORT) writeFileSync(`${process.env.LOOP_REPORT}.live${every}`, JSON.stringify({ ...run, samples: undefined }, null, 1));
   expect(run.over).toBe(0);
-  expect(run.switchEvents).toBe(1);
+  // Coils and seeding go on once each (in one decision, or the seeding at a later one), and nothing is released.
+  expect(run.switchEvents).toBeLessThanOrEqual(2);
+  expect(run.flips).toBe(6);
+  expect(run.seedingChanges).toBe(1);
 }, 300_000);
