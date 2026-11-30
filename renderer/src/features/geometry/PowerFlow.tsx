@@ -40,7 +40,7 @@ export function twoSignificantDecimals(v: number): number {
 
 /** Extra words for each fixture beyond the artifact's description (MODEL.md version 10, D-051). */
 const FIXTURE_NOTES: Record<string, string> = {
-  'rstd-trim-worst': 'b11 doubled to 10⁻⁴, the edge of the linear range: one unit\'s weight clips at 0. κ is not tuned to hit the measurement.',
+  'rstd-trim-worst': 'b11 about doubled (the worst scanned trim phase) to 10⁻⁴, the edge of the linear range: one unit\'s weight clips at 0. κ is not tuned to hit the measurement.',
   'rstd-full': 'The model has no residual field after full correction, so it computes 0 where W7-X measured 0.067.',
   'rstd-trim-best': 'κ is not tuned to hit the measurement.',
 };
@@ -182,7 +182,7 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
       {outsideIds.length > 0 && (
         <p className="geo-flow__outside" role="note" data-testid="flow-outside-note">
           <Icon name="alert" size={14} /> {outsideIds.join(', ')}: target temperature below {formatNumber(1000 * tMin, 0)} eV at the coldest point of the
-          coil sweep, outside the attached two-point model. The numbers are
+          coil sweep (sampled at 8 phases), outside the attached two-point model. The numbers are
           shown as computed, not clamped, but are not valid there: so cold a divertor would detach (volume losses, a falling particle flux),
           which this model does not include.
         </p>

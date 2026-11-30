@@ -1038,16 +1038,21 @@ still".
   - **none:** both modes are left.
 - **Parameters:**
   - κ₁ = 0.72 and κ₂ = 0.70 per 10⁻⁴, from the EMC3-Lite example;
-  - ψ₁ = 117°, from the intrinsic b11 phase and the example's offset. It puts the most power on the module-2 upper unit,
-    as measured;
+  - ψ₁ = 117°, from the intrinsic b11 phase and the example's offset. Checked against GAO26's worst-trim pattern, the
+    module-2 upper unit is the hottest, as measured. The cold units do not match: GAO26 found 4u significantly low,
+    the model puts it near the mean, and the model drives 5u to zero, which GAO26 does not list as low. The hot-unit
+    agreement also rests on δ = +15° and on the illustrative ψ₂, so it is a partial check, not a validation of the
+    pattern;
   - ψ₂ = 84°, illustrative;
   - δ = 15°: each target stands for a module's upper unit, an inference.
 - **Fixtures,** claimed vs computed:
   - Rstd best trim: 0.27 vs 0.25;
-  - worst trim: 0.75 vs 0.54, at the edge of the linear range; κ was not tuned to hit it;
+  - worst trim: 0.75 vs 0.54, at the edge of the linear range, with b11 about doubled (the worst scanned phase); κ was
+    not tuned to hit it;
   - full: 0.067 vs 0. The model has no residual.
 
-  The view shows all three with a Mismatch flag. No forward-field uncorrected measurement exists.
+  The view shows all three with a Mismatch flag. No forward-field uncorrected measurement exists. GAO26's Rstd is the
+  mean of the upper and lower halves; the model evaluates the upper half only.
 - **Validity floor:** `tTargetMin` (8 eV) is now in the artifact. Uncorrected, the coldest divertor's target falls to
   about 2–8 eV, outside the attached two-point model. It is labelled, never clamped.
 - **The view:** an "Error-field correction" control (Full / Trim only / None) sits in the W7-X Model view. The power

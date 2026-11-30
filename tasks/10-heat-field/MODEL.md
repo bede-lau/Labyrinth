@@ -98,9 +98,9 @@ document exactly; a change here changes both implementations and the golden valu
 | errorFieldB2 | b₂₂ | 5e-05 | – | intrinsic |b22| at the LCFS, ≈ 0.5·10⁻⁴ (GAO26) (version 10) |
 | shareKappa1 | κ₁ | 0.72 | per 1e-4 | n = 1 power modulation per 10⁻⁴ of |b11|: A1/a0 = 29/80 ≈ 0.36 at 0.5·10⁻⁴ in GAO26's EMC3-Lite example (800 kW, χ⊥ = 1 m²/s), linear; valid up to |b| ≈ 10⁻⁴ (GAO26: the cosine fit fails above) |
 | shareKappa2 | κ₂ | 0.7 | per 1e-4 | n = 2 power modulation per 10⁻⁴ of |b22|: A2/a0 = 28/80 ≈ 0.35 at 0.5·10⁻⁴, same example |
-| errorFieldPhase1 | ψ₁ | 2.04204 | rad | 117°: GAO26's simulated example peaks at −45° for a b11 phase of 0; the intrinsic b11 phase is 162°. ASSUMPTION: the power pattern turns with the field phase (sign convention not stated). Check: the most power goes to the module-2 upper unit, as measured (LAZ18, GAO26: 2u hottest) |
-| errorFieldPhase2 | ψ₂ | 1.46608 | rad | 84°: intrinsic b22 phase −126° (GAO26, forward field) plus the example's −150° offset, −276° ≡ 84°; ILLUSTRATIVE (no measured unit pattern for n = 2 alone) |
-| unitPhaseOffset | δ | 0.261799 | rad | 15°: each modelled divertor stands for the upper unit of a module, centred 15° from the module centre (control coils at ±15°, GAO26); which half-module holds the upper unit is an inference |
+| errorFieldPhase1 | ψ₁ | 2.042035 | rad | 117°: GAO26's simulated example peaks at −45° for a b11 phase of 0; the intrinsic b11 phase is 162°. ASSUMPTION: the power pattern turns with the field phase (sign convention not stated). Check, conditional on δ = +15° (an inference; with δ = −15° the n = 1 term alone peaks at module 3) and on the illustrative ψ₂: at GAO26's worst trim phase the model's upper ring gives 1u 1.06, 2u 1.62, 3u 1.33, 4u 1.04, 5u 0.00 of the mean. It agrees that 2u is hottest (LAZ18; GAO26: heat "concentrated on … 2u and 4l"), but GAO26 lists 4u among the units that "receive significantly less heat" (the model has it near the mean), and the model's coldest unit 5u (clipped at 0) is not among those listed low. GAO26's own EMC3-Lite runs show the trend "although the asymmetry level is rather reduced", consistent with computed Rstd below claimed (κ not tuned) |
+| errorFieldPhase2 | ψ₂ | 1.466077 | rad | 84°: intrinsic b22 phase −126° (GAO26, forward field) plus the example's −150° offset, −276° ≡ 84°; ILLUSTRATIVE (no measured unit pattern for n = 2 alone) |
+| unitPhaseOffset | δ | 0.2617994 | rad | 15°: each modelled divertor stands for the upper unit of a module, centred 15° from the module centre (control coils at ±15°, GAO26); which half-module holds the upper unit is an inference |
 | trimCurrent | I_trim | 109 | A | trim-coil amplitude for b11 = 0.5·10⁻⁴ (GAO26); display only |
 | controlCurrent | I_cc,2 | 480 | A | control-coil n = 2 amplitude for b22 = 0.5·10⁻⁴ (GAO26); display only |
 | tTargetMin | T_t,min | 0.008 | keV | attached two-point validity floor: below it volume losses and detachment dominate, and the model's numbers are outside its validity (D-047, D-051); the build refuses an fRadMax that takes the operating point below it, and a divertor below it is marked outside the attached model |
@@ -308,10 +308,12 @@ D3 1007, D4 1419 °C with full correction and D1 1823, D2 1322, D3 1598, D4 353 
 no seeding, and 18.2, 12.6, 15.7, **2.23** eV at the coldest point of the sweep with every coil on and the seeding
 target at fRadMax: D4 falls below T_T_MIN (8 eV) in both, outside the attached model. It is not clamped; the build
 labels it in `model.limitations` (the attached-validity guard runs at the operating point, full correction).
-Fixtures (`model.shareFixtures`, GAO26 forward field, 1.8 MW; Rstd = population std/mean over the five unit weights,
+Fixtures (`model.shareFixtures`, GAO26 forward field, 1.8 MW; GAO26's Rstd is the mean of the upper and lower halves'
+population std/mean; the model evaluates the upper half only, its five unit weights, equivalent while no weight clips;
 2 significant figures): rstd-trim-best claimed 0.27, computed 0.247; rstd-trim-worst claimed 0.75, computed 0.543
-(β₁ = 10⁻⁴ at the edge of the linear range: the m = 4 weight clips at 0, so it is below the unclipped closed form
-0.566); rstd-full claimed 0.067, computed 0 (no residual field in the model). None matches; κ is not tuned to hit them.
+(b11 ≈ doubled at the worst scanned phase, 144° from the optimum: 2·sin72° ≈ 1.90·b11, Rstd 0.537–0.544; β₁ = 10⁻⁴ is
+used, at the edge of the linear range: the m = 4 weight clips at 0, so it is below the unclipped closed form 0.566,
+which δ = −15° would give); rstd-full claimed 0.067, computed 0 (no residual field in the model). None matches; κ is not tuned to hit them.
 No forward-field uncorrected measurement exists (GAO26's reference discharge was lost), so "none" has no fixture.
 Sources: GAO26 = Y. Gao et al., Nucl. Fusion 66 (2026) 076015, doi:10.1088/1741-4326/ae738e; LAZ18 = S.A. Lazerson et
 al., Plasma Phys. Control. Fusion 60 (2018) 124002, doi:10.1088/1361-6587/aae96b.

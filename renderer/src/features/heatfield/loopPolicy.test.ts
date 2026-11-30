@@ -259,9 +259,14 @@ test('D-051 the loop forecasts with the error-field correction in force and neve
     expect(req.correction).toBe(correction);
     expect(req.target.correction).toBe(correction);
     const outcome = decideLoop(model, req);
-    // The guard forecast equals a plain run of the model with that correction.
+    // The guard forecast runs the model with that correction: its peak over the horizon includes the end state of a plain
+    // run with the same correction, so it can be no lower than that state's peak (a forecast under another correction
+    // would put a hot divertor's peak below it).
     const ahead = model.advance(sim.state, sim.coils, guardSteps(model, req), undefined, sim.seeding, correction);
-    for (let k = 0; k < model.nDiverters; k++) expect(outcome.peakTileC[k]).toBeGreaterThanOrEqual(sim.peakTileC(k));
+    for (let k = 0; k < model.nDiverters; k++) {
+      const end = Math.max(...Array.from(ahead.tiles.subarray(k * model.nTheta, (k + 1) * model.nTheta)));
+      expect(outcome.peakTileC[k]).toBeGreaterThanOrEqual(end - 1e-9);
+    }
     controller.apply(outcome);
     expect(sim.correction).toBe(correction); // a loop decision never touches the correction
     return { outcome, ahead };

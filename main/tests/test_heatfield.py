@@ -1080,7 +1080,8 @@ def test_H4_full_correction_is_exactly_version_9():
                     total, weighted = total + u[k], weighted + u[k] * fk[k]
                 v9 = [p["Pheat"] * (1 - f) * u[k] * fk[k] * total / weighted for k in range(4)]
                 assert mm.power_shares(coils, f, "full").tolist() == v9
-    # a fresh run of the four version-9 scenarios is the written golden, and none of them names a correction
+    # the four version-9 scenarios name no correction, so every step of them runs with "full" (e = 1, the shares above);
+    # their written values equal a fresh run (test_H5_golden_values_equal_a_fresh_run_on_the_written_inputs)
     for sc in built()["model"]["golden"]["scenarios"][:4]:
         assert all("errorFieldCorrection" not in e for e in sc["coilSchedule"])
         assert all(model.correction_at(sc["coilSchedule"], n) == "full" for n in (0, 999, 1000, 3000))
@@ -1148,6 +1149,11 @@ def test_H5_share_fixtures_claimed_against_computed():
     # (0.543) falls below the unclipped closed form sqrt(0.72^2 + 0.35^2)/sqrt(2) = 0.566
     worst = model.error_field_weights(p, [model.TWO_PI * k / 5 for k in range(5)], (1e-4, 0.5e-4))
     assert worst[4] == 0.0
+    # the ring the texts quote (1u..5u at the worst trim phase): 2u hottest as measured, 4u near the mean (measured low)
+    assert [round(w, 2) for w in worst] == [1.06, 1.62, 1.33, 1.04, 0.0]
+    psi1 = built()["model"]["parameters"]["errorFieldPhase1"]["description"]
+    for text in (psi1, built()["model"]["limitations"]):
+        assert "1u 1.06, 2u 1.62, 3u 1.33, 4u 1.04, 5u 0.00" in text and "receive significantly less heat" in text
     assert fx["rstd-trim-worst"]["computed"] == pytest.approx(0.542691, rel=1e-5)
     assert fx["rstd-trim-worst"]["computed"] < math.hypot(0.72, 0.35) / math.sqrt(2)
     assert fx["rstd-full"]["computed"] == 0.0  # the model has no residual field after full correction

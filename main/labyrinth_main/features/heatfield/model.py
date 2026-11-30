@@ -131,8 +131,13 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "errorFieldPhase1": (2.042035, "rad", "ψ₁", "angle of the n = 1 power peak (117°): Gao et al.'s simulated example "
                          "(Nucl. Fusion 66 (2026) 076015) peaks at −45° for a b11 phase of 0, and the intrinsic b11 "
                          "phase is 162°, so 117°. ASSUMPTION: the power pattern turns with the field phase (the sign "
-                         "convention is not stated). Check: it puts the most power on the upper unit of module 2, as "
-                         "measured (Lazerson et al., PPCF 60 (2018) 124002; Gao et al. 2026: 2u hottest)"),
+                         "convention is not stated). Check, conditional on δ = +15° (an inference; with δ = −15° "
+                         "the n = 1 term alone peaks at module 3) and on the illustrative ψ₂: at Gao et al.'s worst "
+                         "trim phase the model's upper ring gives 1u 1.06, 2u 1.62, 3u 1.33, 4u 1.04, 5u 0.00 of the "
+                         "mean. It agrees that 2u is hottest (Lazerson et al., PPCF 60 (2018) 124002; Gao et al. 2026: "
+                         "heat \"concentrated on … 2u and 4l\"), but Gao et al. measured 4u among the units that "
+                         "\"receive significantly less heat\", where the model has 4u near the mean, and the model's "
+                         "coldest unit (5u, clipped at 0) is not among those listed low"),
     "errorFieldPhase2": (1.466077, "rad", "ψ₂", "angle parameter of the n = 2 power pattern (84°): the intrinsic b22 "
                          "phase −126° (Gao et al., Nucl. Fusion 66 (2026) 076015, forward field) plus the example's "
                          "−150° offset, −276° ≡ 84°. ILLUSTRATIVE: no measured unit pattern for n = 2 alone"),
@@ -151,11 +156,12 @@ CORRECTIONS: dict[str, tuple[int, int]] = {"full": (1, 1), "trim": (1, 0), "none
 DEFAULT_CORRECTION = "full"
 FIVE_UNITS = 5  # the fixtures' ring: five upper units at phi = 72 deg * m (GAO26's Rstd is per half, N = 5)
 # claimed (Gao et al. 2026, forward field, standard configuration, 1.8 MW ECRH): id, description, claimed, decimals,
-# residual (beta_1, beta_2) in units of the intrinsic |b11|, |b22|
+# residual (beta_1, beta_2) in units of the intrinsic |b11|, |b22|. Worst trim phase: b11 ≈ doubled (the worst scanned
+# phase is 144° from the optimum: 2·sin72° ≈ 1.90·b11; Rstd 0.537–0.544, printed 0.54 unchanged); 2 is used.
 SHARE_FIXTURES: tuple[tuple[str, str, float, int, tuple[float, float]], ...] = (
     ("rstd-trim-best", "Rstd of the five units' power, trim coils at their best phase (b11 cancelled, b22 left)",
      0.27, 2, (0.0, 1.0)),
-    ("rstd-trim-worst", "Rstd of the five units' power, trim coils at their worst phase (b11 doubled, b22 left)",
+    ("rstd-trim-worst", "Rstd of the five units' power, trim coils at their worst phase (b11 about doubled, b22 left)",
      0.75, 2, (2.0, 1.0)),
     ("rstd-full", "Rstd of the five units' power, trim coils (109 A) and the n = 2 control-coil pattern (480 A)",
      0.067, 3, (0.0, 0.0)),
@@ -185,12 +191,13 @@ SCENARIOS: tuple[dict, ...] = (
                       {"fromStep": 1000, "coils": (0, 0, 0, 0), "errorFieldCorrection": "none"}),
      "checkpoints": (1000, 1500, 3000)},
 )
-ALL_ON =({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tuning"), not golden
+ALL_ON = ({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tuning"), not golden
 ALL_OFF = SCENARIOS[0]["coilSchedule"]
 # D-047: every coil on with the seeding target at fRadMax from step 0 (regime check, not golden)
 ALL_ON_SEEDED = ({"fromStep": 0, "coils": (1, 1, 1, 1), "seeding": PARAMETERS["fRadMax"][0]},)
-T_T_MIN = PARAMETERS["tTargetMin"][0]  # keV (written as parameter tTargetMin): the build refuses an fRadMax whose coils-off target temperature falls below 8 eV (D-047: the
-# attached two-point model fails below ~10 eV; the 0.6 ceiling gives ~9 eV)
+# keV, written as parameter tTargetMin: the build refuses an fRadMax whose coils-off target temperature falls below
+# 8 eV (D-047: the attached two-point model fails below ~10 eV; the 0.6 ceiling gives ~9 eV)
+T_T_MIN = PARAMETERS["tTargetMin"][0]
 REGIME_STEP = 3000
 
 

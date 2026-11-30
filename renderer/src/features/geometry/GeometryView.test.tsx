@@ -350,5 +350,7 @@ test('D-051 the error-field correction and the power panel are reachable before 
   expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('img', { name: /Top view of the torus/ })).toHaveAccessibleName(/Arrows round the plasma edge: D\d to D\d/);
   await user.click(screen.getByRole('button', { name: 'Start reactor' }));
+  // Start keeps the chosen correction (only Power off, which builds a new simulation, returns to Full).
+  expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByTestId('error-field-story')).toHaveTextContent(/never from one plate to another/);
 });

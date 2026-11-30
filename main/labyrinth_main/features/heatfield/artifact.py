@@ -190,8 +190,10 @@ LAZ18 = ("S.A. Lazerson, S. Bozhenkov, B. Israeli, M. Otte, H. Niemann et al., \
 GAO26_URL = "https://doi.org/10.1088/1741-4326/ae738e"
 LAZ18_URL = "https://doi.org/10.1088/1361-6587/aae96b"
 FIXTURE_SOURCE = ("Gao et al., Nucl. Fusion 66 (2026) 076015, doi:10.1088/1741-4326/ae738e: forward field, standard "
-                  "configuration, 1.8 MW ECRH; Rstd = population standard deviation over the mean of the five upper "
-                  "(or lower) units' integrated power (eq. 7), global error bar 0.03")
+                  "configuration, 1.8 MW ECRH; Rstd (eq. 7) = the mean of the upper and lower halves' Rstd, each the "
+                  "population standard deviation over the mean of the five units' integrated power; global error bar "
+                  "0.03. The model evaluates the upper half only (five units at φ = 72°·m + δ): equivalent while no "
+                  "weight clips, but under clipping trim-worst is 0.543 at δ = +15° against 0.566 at δ = −15°")
 IAEA_URL = "https://conferences.iaea.org/event/394/contributions/37601"
 
 
@@ -246,7 +248,11 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
         "average power. By default every schedule entry is fully corrected (e ≡ 1, so every version-9 golden is "
         "unchanged). The modulation per 10⁻⁴ of field (κ_1 0.72, κ_2 0.70) comes from one EMC3-Lite example (800 kW, "
         "χ⊥ = 1 m²/s) and is taken as linear, valid only up to |b| ≈ 10⁻⁴; the n = 1 phase assumes the power pattern "
-        "turns with the field phase (it puts the most power on the module-2 upper unit, as measured in 2018 and 2026); "
+        "turns with the field phase. Conditional on δ = +15° (with −15° the n = 1 term alone peaks at module 3) and on "
+        "the illustrative ψ_2, at Gao et al.'s worst trim phase the model's upper ring gives 1u 1.06, 2u 1.62, 3u 1.33, "
+        "4u 1.04, 5u 0.00 of the mean: it agrees that 2u is hottest (measured 2018 and 2026: heat \"concentrated on … "
+        "2u and 4l\"), but Gao et al. measured 4u among the units that \"receive significantly less heat\" (the model "
+        "has it near the mean), and the model's coldest unit 5u (clipped at 0) is not among those listed low; "
         "the n = 2 phase ψ_2 is illustrative; the unit offset δ = 15° is an inference. Gao et al. measured at 1.8 MW "
         "and low density: the same relative asymmetry at this scenario's power is an assumption, and Gao et al. note "
         "that a higher χ⊥ reduces it. Five targets stand for one half (upper) of W7-X's ten units; the upper/lower "
@@ -254,7 +260,9 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
         "setting in the experiments (one setting per shot in Gao et al.'s tables); the view lets it be changed live "
         "for illustration, and it is not part of the fast control loop. Fixtures (Rstd of the five units' power, "
         f"computed from the model's five unit weights at φ = 72°·m, 2 significant figures): {fx}. κ is not tuned to "
-        "hit them: the worst-phase case (b11 doubled to 10⁻⁴) is at the edge of the linear range, where one unit's "
+        "hit them (Gao et al.'s own EMC3-Lite runs are \"qualitatively consistent\" with the experiment, \"although "
+        "the asymmetry level is rather reduced\", consistent with computed below claimed): the worst-phase case (b11 "
+        "about doubled, taken as 10⁻⁴) is at the edge of the linear range, where one unit's "
         "weight clips at 0; the model has no residual field after full correction, so it gives 0 where W7-X "
         "measured 0.067. No forward-field measurement without correction exists (Gao et al.'s reference discharge "
         "was lost), so the uncorrected setting has no fixture. "
