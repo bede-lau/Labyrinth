@@ -972,3 +972,27 @@ Verifier run: 2026-11-22, commit 9e017b6
 The independent browser run used a static server with live API responses set to 404. It made no live jobs or API writes and recorded no page errors.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit 1595603
+Tree state: `git status --short` was empty for the owned paths (`renderer/src/shell/`, `renderer/src/lib/`) at the start of the run (other verifiers' VERIFY.md files may show as modified).
+Method: no WSL, so native equivalents; verify.sh, test_live_gx and test_server not run. Changes since 9e017b6: `git diff --stat 9e017b6 1595603 -- renderer/src/shell renderer/src/lib` shows 9 files, 177 insertions, 401 deletions (commits 6c4b092 and ceb0689). `ProvenanceLegend.tsx` is deleted, `ModeIndicator` no longer exports `ModeIndicator`, `routes.ts` has four routes (locate relabelled "W7-X Model", validation, forecast, spatial), and `App.tsx` no longer renders the decision question.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Seven views, hash routes, Heat link labelled as illustrative model | `App.test.tsx:84` is now titled "three keyboard-accessible views" | `routes.ts` ROUTES has 4 entries: W7-X Model, Validation, Forecast replay, Spatial parallelism. Advance plasma, Check transport, Budget and Heat & field are gone | FAIL (3 of 7 views removed; TASK.md not updated) |
+| A2 | Global REPLAY $0 vs LIVE indicator from `/api/live/status` | `App.test.tsx:246` now asserts "nothing marked live" | `App.tsx` no longer imports or renders `ModeIndicator`; only `ModeAlert` remains. No global mode pill exists | FAIL (indicator removed) |
+| A3 | Typed artifact loader with named error panel | `ArtifactGate.test.tsx`, `lib.test.tsx`, `App.test.tsx:469` | vitest passes the shell and lib suites; the named error panel test is unchanged in intent | PASS |
+| A4 | Header states the decision question plus global provenance legend | `App.test.tsx:547` asserts the header strip and legend are absent | `grep "justify a longer" renderer/src` hits only `design/Gallery.tsx:482` and `DESIGN.md`, not the shell | FAIL (question and legend removed from the shell) |
+| A5 | `npm run build` ships `dist/artifacts/*.json` | `build.test.ts` passes | Build not run here; `artifacts/` holds seven JSON files and `build.test.ts` is green | PASS (build not rerun; test only) |
+| A6 | Legend explains the `model` kind from the schema enum | none: the legend component is deleted | `ProvenanceLegend.tsx` does not exist at 1595603 | FAIL (legend removed) |
+### Real output
+`npx vitest run src/shell src/lib` (from `renderer`): `Test Files  10 passed (10)`, `Tests  123 passed (123)`.
+`npx tsc --noEmit -p .`: no output, exit 0.
+The suites are green only because the tests were rewritten to assert the removal (`App.test.tsx:547` "the shared header strip and provenance legend are absent on each tab").
+### Findings
+1. A1, A2, A4 and A6 in TASK.md describe a seven-view shell with a global mode indicator, decision header and provenance legend. The code at 1595603 has four views and none of the other three. Passing tests do not show that TASK.md holds.
+2. The owner must either restore these features or amend TASK.md (and the decision log) to the four-view shell, then re-verify. A verifier cannot change the contract.
+3. Not run: full verify.sh, native `npm run build`, boundary check, browser probe.
+
+Verdict: FAIL

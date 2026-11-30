@@ -618,3 +618,32 @@ Verifier run: 2026-11-22, commit 9e017b6
 The static browser replay intercepted live API requests with 404 responses. It made no API writes and recorded no page errors.
 
 Verdict: PASS
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit 1595603
+Tree state: `git status --short` showed status.md and the VERIFY.md files of tasks 00, 04, 07 and 08 modified (other verifiers, expected for the VERIFY.md files; status.md is not owned by task 03). No owned file of task 03 is modified.
+Changed since 9e017b6 (`git diff --stat 9e017b6 1595603 -- <owned paths>`): 13 renderer files, 563 insertions, 2276 deletions. No backend file, test_forecast.py or artifact changed. The changes come from 6c4b092 and 899359b: ForecastView.tsx went from about 570 to 76 lines, ForecastView.test.tsx from about 1500 to 116 lines, and AccuracyPanel.tsx and accuracy.ts were added.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps over 1500-1900, init 1450-1500 | `test_forecast.py` (8 passed) | Artifact has 8 steps and rebuilds byte-identically | PASS |
+| F2 | Persistence and frozen forecasts, per-step errors, MAE, method text | `test_forecast.py` | Recomputed MAE from steps: 0.043967875 and 0.0417945, equal to the artifact | PASS |
+| F3 | Claimed 0.0444 / 0.0423 versus computed, mismatch shown, sample-and-hold note | `test_forecast.py` | Fixtures: computed 0.04396792 and 0.04179437, both matches false | PASS |
+| F4 | Overview on all windows, keyboard Predict, Reveal, Update, Run to end, Show all windows returns to overview and focuses Start replay | `ForecastView.test.tsx` (4 view tests passed) | Grep of `renderer/src/features/forecast` finds no "Show all windows"; the test asserts it is absent (line 65). `Run to end` is now a Pause/Run toggle, not disabled at completion (test line 96 expects it enabled) | FAIL |
+| F5 | MAE of both forecasters in overview and replay; PRD scores claimed versus recomputed panel with mismatch flag and link | `ForecastView.test.tsx` | The view shows MAPE tiles and a t-test; the test asserts that no "PRD scores" or "MAE" text exists (line 46). No claimed-versus-recomputed section | FAIL |
+| F6 | `errorStats` equals recomputation from steps | `test_F6_*` | Recomputed n, MSE, RMSE and error ranges; they agree with the artifact at 7 significant figures (for example persistence mse 0.0032762952 against 0.003276294) | PASS |
+| F7 | Predicted selector (persistence or frozen), Absolute error toggle with signed ranges, text summary, table under a disclosure | `ForecastView.test.tsx` | The selector is absent (test line 48 asserts no Frozen radio). The toggle is now "Percentage error". There is no table and no signed-range display (test line 46 asserts none). The chart still has Predicted and Actual lines and a text description | FAIL |
+| F8 | MSE, RMSE, range of MSE and range of errors for the selected forecaster, running over scored windows | none | Grep finds no RMSE or range display in any `.tsx` of the feature; the only matches are in model.ts and tests | FAIL |
+### Real output
+`main` `python -m pytest -q tests/test_forecast.py`: `8 passed in 0.92s`.
+`renderer` `npx vitest run src/features/forecast`: `Test Files 6 passed (6)`, `Tests 32 passed (32)`.
+`renderer` `npx tsc --noEmit -p .`: no output, exit 0.
+`python scripts/check_boundaries.py`: `boundary: OK (259 files scanned)`.
+`python -m labyrinth_main.build_artifacts --only forecast --out <scratch>`: `wrote forecast.json 88f753423da1`. sha256 of the rebuilt file, of `artifacts/forecast.json` and of the manifest entry are all `88f753423da163b4bf50717fa42146e50a7b3e705fa6ddf00892f83f04fa658c`.
+Not run: `verify.sh all` (no WSL), test_live_gx and test_server (need POSIX signals), the full renderer suite (other verifiers running).
+### Findings
+1. The frontend was redesigned after the last verified run (899359b, 6c4b092), and TASK.md and the tests were not updated. The 32 passing tests pass because they were rewritten to the new design, and some assert the absence of what TASK.md requires (`ForecastView.test.tsx:46,48,65`). F4 (Show all windows, Run to end disabling at completion), F5 (PRD scores panel), F7 (selector, Absolute error toggle, table) and F8 (MSE, RMSE, ranges) are not implemented in the renderer. The owner or maintainer must either restore the features or amend TASK.md with a decision.
+2. The backend (F1 to F3, F6) is unchanged and still reproduces. The mismatch with the PRD (0.0440 / 0.0418 against 0.0444 / 0.0423) stays visible in the artifact, but the renderer no longer shows it.
+3. Info: the former tests for the removed behaviour (hidden-observation checks over 25 states, wording rules) no longer exist.
+
+Verdict: FAIL — F4, F5, F7 and F8 no longer match the code after the renderer redesign (no Show all windows, no PRD claimed-versus-recomputed panel, no frozen selector or Absolute error toggle, no MSE/RMSE/range display); backend F1-F3, F6 pass

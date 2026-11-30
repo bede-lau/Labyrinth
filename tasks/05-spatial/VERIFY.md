@@ -679,3 +679,46 @@ spatial Chromium: label exact; 6 rank nodes; 4 directed exchanges; CPU field; ti
 Run 4's S5 and S6 browser findings are fixed by 41a506b. The new component test covers the exact scope label and the timing-provenance control, and the independent Chromium probe reproduced both. No live GENE-X job was run.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit 1595603
+
+Tree state: `git status --short` empty for owned files (other verifiers' VERIFY.md files only). Branch control-loop-hysteresis.
+Changed since 41a506b (owned paths): `renderer/src/features/spatial/{ScaleComparison.tsx,SpatialReplay.tsx,SpatialView.tsx,SpatialView.test.tsx,spatial.css}` (5 files, +116/-42). No backend or artifact change.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | Two GPU ranks own planes 1-3 and 4-6, periodic exchanges, CPU field solve | `main/tests/test_spatial.py::test_S1_...` | Backend and artifact unchanged since the previous PASS; artifact rebuilt into scratch dir | PASS |
+| S2 | 4 controlled runs passed, 184.69 s / 145.44 s, speedup 1.27 recomputed | `main/tests/test_spatial.py::test_S2_...` | Rebuilt spatial.json is byte-identical to the committed file | PASS |
+| S3 | Provenance derived from saved inputs | `main/tests/test_spatial.py::test_S3_...` | Rebuilt sha256 equals committed file and manifest | PASS |
+| S4 | Independence note: live W7-X tubes do not exchange | `main/tests/test_spatial.py::test_S4_...` | Artifact unchanged | PASS |
+| S5 | Ring diagram, exchange arrows, CPU node, labelled "Dommaschk geometry — not W7-X" | `SpatialView.test.tsx` S5 test | Source grep: the visible label is gone. SpatialView.tsx:52 Panel has no subtitle, and "not W7-X" appears nowhere in renderer/src/features/spatial outside the test. The updated test asserts `queryByText('GENE-X · Dommaschk geometry — not W7-X')` is null | FAIL (label removed, test inverted to expect absence) |
+| S6 | Timing comparison (CPU vs GPU, 1.27x) and run tally; provenance badge shows verification outcome | `SpatialView.test.tsx` S6 test | Timings and 1.27x still render. The run tally (4/4) and the ProvenanceBadge were deleted from SpatialView.tsx; the test now asserts the Provenance button is absent and the "matched the reference" text is absent | FAIL (tally and badge removed, test inverted) |
+
+### Real output
+```
+$ main: python -m pytest -q tests/test_spatial.py
+6 passed in 0.72s
+$ python -m labyrinth_main.build_artifacts --only spatial --out <scratch>
+wrote spatial.json eb32c63f5ddc
+sha256 artifacts/spatial.json == scratch spatial.json == manifest spatial entry == eb32c63f5ddc0c747e26c272c30f8a7651c08b371c4265daabfc35278ebc68bf
+$ python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+$ renderer: npx vitest run src/features/spatial
+Test Files  1 passed (1)
+Tests  5 passed (5)
+$ renderer: npx tsc --noEmit -p .
+(no output, exit 0)
+```
+Not run: verify.sh (no WSL), test_live_gx and test_server (need POSIX signals), the full renderer suite, and a browser probe.
+
+### Findings
+The spatial tests pass only because they were rewritten to assert the removal of what TASK.md requires. Run 4 failed this task for the same reason (the missing "Dommaschk geometry — not W7-X" label), and 41a506b fixed it. This change reintroduces it and goes further.
+- S5: the scope label is gone. `SpatialView.tsx` Panel "One ring, two GPUs" lost its `subtitle`. `SpatialView.test.tsx` S5 test now has `expect(screen.queryByText('GENE-X · Dommaschk geometry — not W7-X')).toBeNull()`. The only remaining mention is the SVG title ("on the Dommaschk geometry"), which does not say "not W7-X".
+- S6: the "4/4 runs matched the reference" tally and the `ProvenanceBadge` were deleted from the runtime section. The test asserts they are absent.
+- Honesty: with the badge gone, the replayed Dommaschk timings carry no visible provenance, and the "$0 replay" and "Saved run" captions were also removed. This weakens the repo's rule that claimed values are labelled by origin.
+- TASK.md was not updated to match the new design. Either the UI must restore the label, tally and badge, or the owner must amend S5 and S6 through a decision.md entry. Neither has been done.
+- Backend S1-S4 and the artifact are unaffected and reproduce byte-identically.
+
+Verdict: FAIL — S5 and S6 regress: the "Dommaschk geometry — not W7-X" label, run tally and provenance badge were removed from the spatial view (SpatialView.tsx) and the tests inverted to expect their absence

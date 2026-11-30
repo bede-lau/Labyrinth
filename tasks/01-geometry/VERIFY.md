@@ -876,3 +876,54 @@ geometry: triangular selector, Three canvas, validation outcome, and ζ=36° cro
 No defects found. The offline Chromium probe used a dedicated Vite server in an isolated worktree at 628d997. Earlier verification text describing the 129-sample acceptance as blocked is historical. The merged artifact and the current task test now correctly record the saved Modal comparison as passed under D-029.
 
 Verdict: PASS
+
+## Run 5 — whole task
+Verifier run: 2026-11-30, commit 1595603
+
+Tree state: `git status --short` showed only other tasks' VERIFY.md files modified (05, 08, 09). Owned files clean. No WSL: `verify.sh all` was not run; native equivalents below. test_live_gx and test_server need POSIX signals and were not run. `scripts/probe-copy.sh` could not run (no python on PATH), so no mutation probes were done in this run.
+
+`git diff --stat 628d997 1595603` over the owned paths: only `renderer/src/features/geometry/` changed (42 files, +4046 -209: new PlasmaExplorer, PowerFlow, flowArrows, heatedEdge, GeometryView rewrite, tests). `main/labyrinth_main/features/geometry/` is unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99, radial interpolation | `test_vmec_reader_header` (18 passed in tests/test_geometry.py) | Backend code unchanged since 628d997; artifact rebuilt byte-identical | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | Rebuilt artifact byte-identical to committed | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | Rebuilt artifact byte-identical, so allWithinPrintedPrecision unchanged | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | Same rebuild sha256 match | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | Same rebuild sha256 match | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | Same rebuild sha256 match | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | `GeometryView.test.tsx:47` G7 (passes) | `tsc --noEmit` exit 0; FluxScene.tsx changed by one line | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | `GeometryView.test.tsx:151` G8 (passes; selector is now in the header GPU assignments popup) | Test reads colour-bar range, inset paths and centre dot per tube | PASS |
+| G9 | Inset and chart with units | `GeometryView.test.tsx:214` G9 (passes) | PlotlyChart.test.tsx passes | PASS |
+| G10 | Validation panel: stella result and acceptance-129 status with details | No test. The `G10 …` test that existed at 628d997 (old GeometryView.test.tsx:281) was deleted. `ValidationView.test.tsx` only asserts the 25-sample stella text. Nothing asserts the acceptance129 block (`ValidationPanel.tsx:82`) or its outcome. | `ValidationPanel.tsx` still has the acceptance129 and float64 blocks and is mounted at `ValidationView.tsx:21` | FAIL (no test covers G10) |
+
+### Real output
+```
+$ python -m pytest -q tests/test_geometry.py        (from main)
+18 passed in 9.49s
+
+$ python -m labyrinth_main.build_artifacts --only geometry --out <scratch>
+wrote geometry.json 53194e1b065c
+sha256 rebuilt   53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+sha256 committed 53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+manifest geometry sha256 53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+
+$ python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+
+$ npx vitest run src/features/geometry              (from renderer)
+ Test Files  14 passed (14)
+      Tests  42 passed (42)
+
+$ npx tsc --noEmit -p .
+tsc=0
+```
+
+### Findings
+1. G10 has no test (blocking). TASK.md:32 requires a `test()` named `G10 …`. The previous one was removed when the validation panel moved to the Validation route, and `grep G10` across renderer/src finds nothing. The acceptance-129 status, result and comparison details have no assertion anywhere. Fix: add a `G10` test (for example in `features/validation/ValidationView.test.tsx` or `GeometryView.test.tsx`) that asserts the stella max error, the pass/fail pill and the acceptance129 block, and update TASK.md's test column if the file moves.
+2. `GeometryView.test.tsx:285` asserts acceptance129 is absent from Locate, which is consistent with the move but is not coverage of G10.
+3. Not checked: WebGL rendering in a browser, since the scene changed heavily (PlasmaExplorer, PowerFlow). Only jsdom tests ran (canvas getContext not implemented messages are jsdom noise).
+4. Backend G1–G6 are unaffected by the diff. The byte-identical rebuild supports that.
+
+Verdict: FAIL — G10 (validation panel) has no test since the `G10` test was deleted after 628d997; add one and re-verify

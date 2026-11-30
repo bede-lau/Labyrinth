@@ -822,3 +822,36 @@ Verifier run: 2026-11-22, commit 9e017b6
 Colour-vision checks are deterministic simulations. The Chromium probe at 390, 900 and 1440 px loaded Heat and field, opened the model provenance explanation and recorded no page errors. It does not substitute for usability testing with colour-deficient people or a screen-reader session.
 
 Verdict: PASS
+
+## Run 4 — whole task
+Verifier run: 2026-11-30, commit 1595603
+Tree state: `git status --short` empty before the run (no uncommitted owned files). Native run, no WSL: `verify.sh` and the POSIX-signal backend tests (test_live_gx, test_server) were not run. Task 08 has no artifact.
+Changed since the verified commit 9e017b6 (`git diff --stat 9e017b6 1595603 -- renderer/src/design tasks/08-design-system`): DESIGN.md, Gallery.tsx, Gallery.test.tsx, designDoc.test.ts, ramps.test.ts, sceneTheme.ts (rampColor now exported), tokens.css, tokens.ts (heat ramp widened from 9 to 11 stops, yellow to magenta to plum, D-038; new `plasmaMaterials` export), TASK.md, VERIFY.md. 10 files, 136 insertions, 67 deletions.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `renderer/src/design/designDoc.test.ts` (passes against the changed DESIGN.md and tokens) | Read DESIGN.md lines 390-449: heat text now names 11 stops and the D-038 magenta end, matching tokens.ts | PASS |
+| D2 | Light and dark themes, WCAG AA contrast from token values | `renderer/src/design/contrast.test.ts` | Whole design suite run, 11 files, all pass | PASS |
+| D3 | Colour-blind-safe series palette | `renderer/src/design/palette.test.ts` | Same run; series tokens not in the diff | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | `renderer/src/design/noHardcodedColors.test.ts` and scene/plot theme tests | Diff of sceneTheme.ts is only the `export` keyword; the new hex in tokens.ts sit inside the token file | PASS |
+| D5 | Primitives with tests | `renderer/src/design/components/components.test.tsx` | Same run; no component file in the diff | PASS |
+| D6 | Heat and field ramps, diverter, model status | `renderer/src/design/ramps.test.ts` (D6 tests), `Gallery.test.tsx` | Node one-liner computed relative luminance of both new heat ramps: light 0.789 down to 0.025, dark 0.865 down to 0.141, strictly decreasing, so lightness is monotonic | PASS (see Findings: the TASK.md wording is stale and the hue test was rewritten) |
+### Real output
+```
+> cd renderer && npx vitest run src/design
+ Test Files  11 passed (11)
+      Tests  1353 passed (1353)
+> npx tsc --noEmit -p .
+tsc=0
+> python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+> node luminance probe, heat ramp light then dark
+0.789 0.644 0.508 0.400 0.304 0.225 0.175 0.131 0.088 0.050 0.025
+0.865 0.704 0.568 0.464 0.399 0.348 0.308 0.276 0.240 0.191 0.141
+```
+### Findings
+- `tasks/08-design-system/TASK.md:12` (D6) still says "yellow = coldest → orange → red = hottest". The shipped ramp ends in magenta and plum (D-038, decision.md:519, DESIGN.md:390). The test was changed to match (`ramps.test.ts:74-84`, hottest hue between -45 and -5 degrees). The doc and code agree with each other; the TASK wording is out of date and should be updated by the maintainer. Not a code defect.
+- `renderer/src/design/tokens.ts` `plasmaMaterials.temperature` (blue to red Turbo map, the owner's 2026-11-26 choice) is a different temperature colouring from `scene.heat`. It is a scene-only ramp. The design suite passes, but I did not check that the two ramps are shown in separate views with their own colour bars, and I did not probe `plasmaMaterials` for contrast or colour-vision separation.
+- Not checked: browser rendering, real colour-deficient viewers, `verify.sh all`, backend tests.
+
+Verdict: PASS
