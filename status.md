@@ -7,11 +7,13 @@
 
 ## Current state
 
-### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048, in progress)
+### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048): all PASS at cd3d7e7
 - Verifiers at 1595603: 08 PASS; 01, 03, 05, 09 FAIL because 6c4b092 / 899359b / ceb0689 (the owner's redesign)
   removed features their TASK.md still required. Honesty labels are restored: the W7-X Model nav reads "illustrative model",
   the forecast PRD claimed-vs-computed mismatches are shown again, the spatial "not W7-X" label, timings source and
   badge are back, and a G10 test was added. The other removals are accepted and TASK.md is amended (D-048 lists each).
+- Reviewed (CHANGES REQUESTED, then APPROVED). Verifiers at cd3d7e7: 01, 03, 05, 08, 09 all Verdict PASS; `check_docs.py`: OK
+  (11 task folders); real `npm run build` puts every artifact in dist/artifacts (A5). Renderer 1796/1796, tsc clean.
 - **Owner decision open:** BudgetView (task 04), LiveView (task 06) and HeatFieldView (task 10's view outcomes) are
   mounted nowhere since 6c4b092. Their tests stay green on the components, but users cannot reach them. Re-mount or
   retire each.
