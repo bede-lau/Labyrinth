@@ -1592,3 +1592,54 @@ HEAD 8a85c67
 - My probes agree with the D-025 claims, the h5 and the 77fd8b6 numbers; five of five mutations of the D-025 code go red.
 
 Verdict: PASS
+
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit 7f4273b
+
+Native checks (Git Bash on Windows) stand in for `verify.sh`; WSL is not available and native Python lacks `jsonschema`, so `main/tests/test_transport.py` was not re-executed. Backend outcomes T1-T7 are carried forward from run 6 (commit 8a85c67) on the evidence of an empty diff (see Real output). Context: D-050 removed the Validation route, so `TransportView` is not reachable in the app; its outcomes are tested on the components. `LiveComparisonPanel` (T13) now also renders inside `LiveView` (task 06).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| T1 | Traces from pinned h5, units, gradients recorded | `test_T1_*` | `git diff --stat 8a85c67 HEAD` over `features/transport`, `test_transport.py`, `renderer/src/features/transport`: empty. Not re-run (jsonschema missing). | PASS (carried from run 6, source unchanged) |
+| T2 | Time-weighted means 2.242 and 2.474 | `test_T2_*` | Same empty diff. | PASS (carried from run 6, source unchanged) |
+| T3 | Window stats, stationarity, claim gate | `test_T3_*` | Same empty diff. | PASS (carried from run 6, source unchanged) |
+| T4 | Reduced run 5.79 and fixtures 2.55 / 2.68 | `test_T4_*` | Same empty diff. | PASS (carried from run 6, source unchanged) |
+| T5 | `gx_to_archive` conversion and refusal | `test_T5_*` | Same empty diff. | PASS (carried from run 6, source unchanged) |
+| T6 | `compare_window` verdict / no claim | `test_T6_*` | Same empty diff. | PASS (carried from run 6, source unchanged) |
+| T7 | Triangular published mean 2.22, unverified | `test_T7_*` | Same empty diff; `contracts/` changes since 8a85c67 are common, forecast, geometry, heatfield, manifest, spatial only, not transport or live-status. | PASS (carried from run 6, source unchanged) |
+| T8 | Plotly overlay with window bands | `TransportView.test.tsx` T8 (2 tests) | Ran the transport suite natively: 47 passed. `TransportView.tsx` unchanged since run 6. | PASS |
+| T9 | Window table with explicit claim per row | `TransportView.test.tsx` T9, FF-2, FF-3, FF-15 | Same run. | PASS |
+| T10 | Discrepancy card and fixture rows | `TransportView.test.tsx` T10, FB-3 | Same run. | PASS |
+| T11 | Triangular card separate | `TransportView.test.tsx` T11 | Same run. | PASS |
+| T12 | GX overlay only when API live | `TransportView.test.tsx` T12 | Same run. | PASS |
+| T13 | Live comparison, honest in both places | 11 `T13` tests in `TransportView.test.tsx`; `L9 T13` in `LiveView.test.tsx` | Read `comparisonClaim` and `liveComparison` (`model.ts:373,532`): allowed only with flag and a backed `agree`; flag without agree and agree without flag give an inconsistency; stale, non-live or missing gives null. In a scratch copy, mutation 1 (removed the two flag-without-agree guards in `comparisonClaim`) turned the `LiveView` L9 T13 test red; mutation 2 (dropped the freshness and mode check in `liveComparison`) turned the T13 pure test red. Both copies deleted. LiveView renders the panel only when `comparison` is non-null, which `liveComparison` yields only for fresh live snapshots. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/transport src/features/live-gx src/shell
+ Test Files  10 passed (10)
+      Tests  187 passed (187)
+$ cd renderer && npx vitest run src/features/transport
+ Test Files  2 passed (2)
+      Tests  47 passed (47)
+$ cd renderer && npx tsc --noEmit -p .
+(no output, exit 0)
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+$ git diff --stat 8a85c67 HEAD -- main/labyrinth_main/features/transport main/tests/test_transport.py renderer/src/features/transport contracts/live-status.schema.json contracts/transport.schema.json
+(empty)
+mutation 1 (comparisonClaim guards removed), live-gx suite:
+ FAIL L9 T13 ... comparison-summary text   Tests  1 failed | 63 passed (64)
+mutation 2 (liveComparison freshness/mode check removed), transport+live-gx:
+ FAIL T13 liveComparison: only a fresh, ready, live snapshot ... (pure)   Tests  1 failed | 110 passed (111)
+```
+
+### Findings
+- Backend T1-T7 is a carry-forward, not a fresh run: `test_transport.py` could not be collected natively (no `jsonschema`). The transport source, its tests and the transport/live-status schemas are unchanged since 8a85c67 (run 6 passed `verify.sh all` there).
+- D-050: `TransportView` has no route now; T8-T12 hold at component level only. T13 is additionally exercised in `LiveView` (`LiveView.test.tsx` L9 T13: summary line, headline, inconsistency callout, hidden when not live or in fallback). The flag-and-agree rule is enforced by shared code (`comparisonClaim`), so the same guarantee applies there.
+- The `LiveView` test does not assert the per-window table in the new location; that is covered by the component's own T13 tests.
+- Real browser rendering not checked.
+
+Verdict: PASS

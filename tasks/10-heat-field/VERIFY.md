@@ -676,3 +676,50 @@ boundary: OK (260 files scanned)
 - Stale-tree caveat: while this run was in progress, uncommitted edits appeared in HeatFieldView.test.tsx, routes.ts and TASK.md (the maintainer working concurrently). The vitest runs may have read some of them, so the run is only valid for b6115d2 if those edits are discarded or re-verified after they are committed.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-11-30, commit 7f4273b
+
+Tree state: `git status --short` showed no path owned by task 10 as modified (only other tasks' VERIFY.md files, written by a parallel verifier). Native checks from Git Bash stand in for verify.sh (WSL not available); verify.sh, check_docs.py and lint were not run. No code changed, nothing committed. `git diff --stat 3d477f0 7f4273b -- main artifacts contracts` printed nothing: backend heatfield code, artifact and contract are unchanged since Run 6, so H1 to H6 and the backend half of H17 are carried forward from Run 6 (34 passed, sha256 9d4ac25f... rebuilt equal to artifact and manifest), not re-run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_heatfield.py `test_H1_*` | carried forward from Run 6 (main, artifacts, contracts diff empty) | PASS |
+| H2 | Eight LCFS field lines | test_heatfield.py `test_H2_*` | carried forward from Run 6 | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_heatfield.py `test_H3_*` | carried forward from Run 6 | PASS |
+| H4 | Reference model implements MODEL.md v9 and its named properties | test_heatfield.py `test_H4_*` | carried forward from Run 6 | PASS |
+| H5 | Four golden scenarios, regime requirements | test_heatfield.py `test_H5_*` | carried forward; renderer H8 test reproduces the goldens in this run | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_heatfield.py `test_H6_*` | carried forward from Run 6 | PASS |
+| H7 | Artifact gate and validator, broken artifact names the file (component-level, route retired D-050) | HeatFieldView.test.tsx `H7 the view loads artifacts/heatfield.json through the artifact gate and renders` renders `<HeatFieldView/>` directly and asserts the loading text, the heading and the fetch of /artifacts/heatfield.json; `H7 a broken or missing artifact ...`; `the retired #/heat route opens W7-X Model ...` | read the tests: they assert real outcomes (loading text, heading, fetch URL, hash changes to #/locate, no Heat & field link); `routes.ts` has no heat route | PASS |
+| H8 | TS model reads artifact, reproduces goldens | model.test.ts `H8 ...` now has `{ timeout: 60_000 }` (line 21) | passed in the combined run (no timeout) | PASS |
+| H9 | 3D scene, colour bars, WebGL fallback | renderer `H9 ...` | none beyond test | PASS |
+| H10 | Hover and keyboard read-outs | renderer `H10 ...` | none beyond test | PASS |
+| H11 | Cross-section slider, 5 deg steps, jump buttons | renderer `H11 ...` | none beyond test | PASS |
+| H12 | Diverter panel, status text+icon, aria-pressed, all off | renderer `H12 ...` | none beyond test | PASS |
+| H13 | Playback, reduced motion, snapshot | renderer `H13 ...` | none beyond test | PASS |
+| H14 | B-magnitude graph, markers, freeze snapshot | renderer `H14 ...` | none beyond test | PASS |
+| H15 | Control loop with predicted vs achieved | renderer `H15 ...`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, model/illustrative statements | renderer `H16 ...` | none beyond test | PASS |
+| H17 | Radiative edge actuator | backend seeding tests carried forward from Run 6; renderer `loopPolicy.test.ts`, `scenarioRegime.test.ts`, `ControlLoop.test.tsx` pass in this run | none beyond test | PASS |
+
+### Real output
+```
+$ git diff --stat 3d477f0 7f4273b -- main artifacts contracts
+(empty)
+$ cd renderer && npx vitest run src/shell src/lib src/design/Gallery.test.tsx src/features/heatfield
+ Test Files  22 passed (22)
+      Tests  244 passed (244)
+   Duration  430.01s
+$ npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+```
+
+### Findings
+- H8 timeout: model.test.ts:21 now carries an explicit 60 s timeout and passed in the loaded combined run (about 430 s total, with another verifier running in parallel). The earlier load-sensitivity finding is addressed.
+- H7 as written: the header of the Frontend section says the route is retired and the view is tested as a component; the component test and the retired-route test both assert real behaviour. The retired route is covered in the shell tests too.
+- Native checks, not verify.sh; backend carried forward, not re-run; H9 to H16 rest on passing named tests with no visual or mutation probe.
+
+Verdict: PASS

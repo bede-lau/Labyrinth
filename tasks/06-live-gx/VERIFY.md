@@ -1380,3 +1380,49 @@ DOCS ERROR: tasks/06-live-gx/TASK.md ... changed after the verified commit a9b12
 - Real Modal, GPU execution and billing remain unverified (fakes only).
 
 Verdict: PASS
+
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit 7f4273b
+
+Native checks (Git Bash on Windows) stand in for `verify.sh`; WSL is not available. Native Python lacks `jsonschema`, so `main/tests/test_live_gx.py` cannot be collected here. Backend outcomes rest on unchanged source and the earlier runs. Change under verification: D-050 moved the T13 live comparison (`LiveComparisonPanel`) into `LiveView` under the live chart and removed the link to `#/transport`.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Guard enforces prices, ceiling and reconciliation | `test_L1_*` | `git diff --stat 3d477f0 HEAD -- main contracts`: empty. Not re-run (jsonschema missing). | PASS (carried from the 3d477f0 run, source unchanged) |
+| L2 | Workers overlap on assigned GPUs and archive units | `test_L2_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L3 | Worker failures create labelled fallback and stop peers | `test_L3_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L4 | Missing Modal access is unavailable without network calls | `test_L4_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L5 | Restart resumes at checkpoint time | `test_L5_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L6 | Workers terminate after retrieval and exceptions | `test_L6_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L7 | Status snapshots validate | `test_L7_every_status_snapshot_validates` | Same empty diff; no contract change. | PASS (carried, source unchanged) |
+| L8 | Modal declaration isolated, invalid qualification blocks launch | `test_L8_*` | Same empty diff. | PASS (carried, source unchanged) |
+| L11 | Live comparison remains conservative | `test_L11_*` | Same empty diff; transport feature unchanged. | PASS (carried, source unchanged) |
+| L9 | Live panel states; live comparison honest in its new place | `LiveView.test.tsx` (incl. `L9 T13`), `Playback.test.tsx` | Ran live-gx and shell suites: pass. Diff 3d477f0..HEAD in `live-gx` is only `LiveView.tsx` and its test (panel added, link removed). Mutation in a scratch copy: removing the flag-without-agree guards in `comparisonClaim` turned `L9 T13` red; removing the freshness/mode check in `liveComparison` turned the transport T13 pure test red. Panel is rendered only when `comparison` is non-null, which needs a fresh live snapshot; the fallback case is asserted to show nothing. Copies deleted. | PASS |
+| L10 | Launch needs eligible status and exact-cost confirmation | `LiveView.test.tsx` | The diff touches only the chart component, not the launch path; suite passed. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/transport src/features/live-gx src/shell
+ Test Files  10 passed (10)
+      Tests  187 passed (187)
+$ cd renderer && npx tsc --noEmit -p .
+(no output, exit 0)
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)
+$ git diff --stat 3d477f0 HEAD -- main contracts
+(empty)
+$ git diff --stat 3d477f0 HEAD -- renderer/src/features/live-gx
+ renderer/src/features/live-gx/LiveView.test.tsx | 14 +++++++++-----
+ renderer/src/features/live-gx/LiveView.tsx      | 10 ++++++++--
+mutation 1 (comparisonClaim guards removed): L9 T13 red, Tests 1 failed | 63 passed (64)
+mutation 2 (liveComparison freshness/mode check removed): transport T13 pure test red, Tests 1 failed | 110 passed (111)
+```
+
+### Findings
+- Backend L1-L8 and L11 were not re-executed (no `jsonschema` natively); `main/` is byte-identical to the commit of the previous run, so this is a carry-forward, not a fresh run.
+- The new location shows the live comparison with the same shared model and component as task 02, so the claim rule (flag and agree) and the inconsistency warning hold; `LiveView.test.tsx` asserts the headline, summary, inconsistency callout and absence when not live or in fallback.
+- Real Modal, GPU execution and billing remain unverified (fakes only). Real browser rendering not checked.
+
+Verdict: PASS

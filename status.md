@@ -12,7 +12,8 @@
   parallelism. Their old hashes open W7-X Model. The components and their tests stay, so tasks 01 (G10), 02 (transport
   view), 04 and 10 (H7–H16) stay green on the components but are not reachable in the app (as D-048 recorded before
   D-049). Task 09 A1 amended; D-050 notes in tasks 01, 02, 04 and 10. The live comparison (02 T13) now renders in
-  Advance plasma (the review found it had become unreachable). Pending: reviewer re-check; verifiers for 02, 06, 09, 10.
+  Advance plasma (the review found it had become unreachable). Reviewer APPROVED 7f4273b; verifiers at 7f4273b: 02, 06,
+  09, 10 all Verdict PASS (native checks; backend rows carried forward, source unchanged).
 
 ### 2026-11-30: Advance plasma, Budget and Heat & field re-mounted (D-049, the owner's decision)
 - The owner chose to re-mount the three views that 6c4b092 left mounted nowhere. The nav now has seven views:

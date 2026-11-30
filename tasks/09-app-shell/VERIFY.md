@@ -1068,3 +1068,36 @@ Method: no WSL on this machine; native checks from Git Bash stand in for `verify
 3. Not run: full verify.sh (no WSL), browser probe, mutation probe.
 
 Verdict: PASS
+
+## Run 10 — whole task
+Verifier run: 2026-11-30, commit 7f4273b
+Tree state: `git status --short` showed no path owned by task 09 as modified (only other tasks' VERIFY.md files, written by a parallel verifier). `git diff --stat 3d477f0 7f4273b -- main artifacts contracts` printed nothing (backend, artifacts and contracts unchanged).
+Method: no WSL on this machine; native checks from Git Bash stand in for `verify.sh` (vitest, tsc, check_boundaries.py, a real `npm run build`). TASK.md was read as amended by D-048 to D-050 (four views).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Four views, keyboard accessible, hash in URL, non-replay source named under the label, retired routes open W7-X Model | `App.test.tsx` (four views, keyboard reaches all four, test.each over retired hashes returns to Locate); `HeatFieldView.test.tsx` "the retired #/heat route opens W7-X Model and the nav has no Heat & field link" | `routes.ts` ROUTES: locate, advance, forecast, spatial only; `DEFAULT_ROUTE` is locate | PASS |
+| A2 | Live status drives a session alert with Terminate above every view; no backend means replay with nothing marked live | `App.test.tsx` no-backend and danger-on-every-route cases | in the 244 passing tests | PASS |
+| A3 | Typed loader with loading, error, data; error panel names the file | `ArtifactGate.test.tsx`, `lib` tests, `App.test.tsx` per-route file lists | `routes.ts` files lists: locate geometry and heatfield, advance transport, forecast, spatial | PASS |
+| A4 | Decision question stated in the design gallery | `Gallery.test.tsx` heading assertion | passes in the combined run | PASS |
+| A5 | Static build contains `dist/artifacts/*.json` | `build.test.ts` A5 | real `npm run build` built in 2.19 s; `ls dist/artifacts` lists budget, forecast, geometry, heatfield, manifest, spatial, transport (.json); `cmp dist/artifacts/heatfield.json artifacts/heatfield.json` identical | PASS |
+| A6 | Every route declares replay, model or live; nav prints non-replay source | `App.test.tsx` source-label test | `routes.ts`: locate model, advance live, forecast replay, spatial replay | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run src/shell src/lib src/design/Gallery.test.tsx src/features/heatfield
+ Test Files  22 passed (22)
+      Tests  244 passed (244)
+   Duration  430.01s
+$ npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (260 files scanned)   b=0
+$ npm run build   -> ✓ built in 2.19s
+$ ls dist/artifacts
+budget.json forecast.json geometry.json heatfield.json manifest.json spatial.json transport.json
+```
+### Findings
+1. The four-view shell matches amended A1, A2 and A6. Shell tests mock the views, so they prove routing, labels and alert wiring only.
+2. Not run: full verify.sh (no WSL), browser probe, mutation probe. Native checks stand in for verify.sh.
+
+Verdict: PASS
