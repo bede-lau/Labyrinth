@@ -647,3 +647,31 @@ Not run: `verify.sh all` (no WSL), test_live_gx and test_server (need POSIX sign
 3. Info: the former tests for the removed behaviour (hidden-observation checks over 25 states, wording rules) no longer exist.
 
 Verdict: FAIL — F4, F5, F7 and F8 no longer match the code after the renderer redesign (no Show all windows, no PRD claimed-versus-recomputed panel, no frozen selector or Absolute error toggle, no MSE/RMSE/range display); backend F1-F3, F6 pass
+
+## Run 8 — whole task
+Verifier run: 2026-11-30, commit cd3d7e7
+Tree state: `git status --short` showed only `tasks/09-app-shell/VERIFY.md` modified (another verifier, expected). No owned file of task 03 is modified.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps over 1500-1900, init 1450-1500 | `test_forecast.py` (8 passed) | Artifact has 8 steps; rebuilt forecast.json is byte-identical | PASS |
+| F2 | Persistence and frozen forecasts, per-step errors, MAE, method text | `test_forecast.py` | Recomputed MAE from steps: 0.043967875 and 0.0417945, equal to the artifact | PASS |
+| F3 | Claimed 0.0444 / 0.0423 versus computed, mismatch kept, sample-and-hold note | `test_forecast.py` | Fixtures: computed 0.04396792 and 0.04179437, both matches false | PASS |
+| F4 | Opens on all windows; Start replay keyboard sequence Predict, Reveal observed, Update; Run to end pauses, resumes, restarts at completion | `ForecastView.test.tsx` F4 tests (manual replay; Run to end with fake timers) | Read ForecastView.tsx: Run to end/Pause toggle, restart at done calls step(); test asserts the observation is absent until Reveal, prediction plotted 420 ms before the observation, pause holds, and button enabled and focused at the end; no Show all windows by design (D-048) | PASS |
+| F5 | MAPE with 95 % CI and paired t-test from revealed means, labelled computed here; PRD scores claimed vs recomputed with mismatch flagged | `ForecastView.test.tsx` F4 F5 F7 and F5 tests, `accuracy.test.ts` | AccuracyPanel.tsx renders source label and PrdFixtures via FixtureCheck, including in the empty state; test asserts rows data-outcome mismatch, claimed 0.0444/0.0423, computed 0.0440/0.0418, text Mismatch. Raw artifact agrees (matches false for both) | PASS |
+| F6 | `errorStats` equals recomputation from steps | `test_F6_*` | Persistence mse recomputed 0.0032762952 against artifact 0.003276294 (7 s.f.) | PASS |
+| F7 | Predicted (persistence) and Actual step lines, text summary, percentage-error view, no undrawn values, lazy Plotly | `ForecastView.test.tsx`, `chart.test.ts`, `lazyLoad.test.ts` | Test reads the plotted traces: only Predicted after Predict, Actual after Reveal; percentage view values equal 100*abs(p-o)/o; chart.test asserts no undrawn value in data, axes, annotations, hover; lazy import test passes | PASS |
+| F8 | Model computes MSE, RMSE, ranges per forecaster, running, equal to errorStats | `model.test.ts` F8 tests (4) | Same recomputation as F6; no display is required after the amendment | PASS |
+### Real output
+`main` `python -m pytest -q tests/test_forecast.py`: `8 passed in 1.08s`.
+`renderer` `npx vitest run src/features/forecast`: `Test Files 6 passed (6)`, `Tests 33 passed (33)`.
+`renderer` `npx tsc --noEmit -p .`: no output, exit 0.
+`python scripts/check_boundaries.py`: `boundary: OK (259 files scanned)`.
+`python -m labyrinth_main.build_artifacts --only forecast --out <scratch>`: `wrote forecast.json 88f753423da1`. sha256 of the rebuilt file, of `artifacts/forecast.json` and of the manifest entry are all `88f753423da163b4bf50717fa42146e50a7b3e705fa6ddf00892f83f04fa658c`.
+Not run: `verify.sh all` (no WSL), test_live_gx and test_server, the full renderer suite.
+### Findings
+1. The four amended outcomes (F4, F5, F7, F8) match the code and tests. The F5 honesty requirement is met: the PRD fixtures are rendered claimed versus recomputed with Mismatch flagged, in both the overview and the empty state.
+2. Not checked in a browser (jsdom with mocked Plotly only), so the visual layout is unverified.
+3. Info: F5 claims "computed from revealed window means only"; accuracy.test.ts covers that (test name at line 14).
+
+Verdict: PASS

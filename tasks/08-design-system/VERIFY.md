@@ -855,3 +855,33 @@ boundary: OK (259 files scanned)
 - Not checked: browser rendering, real colour-deficient viewers, `verify.sh all`, backend tests.
 
 Verdict: PASS
+
+## Run 5 — whole task
+Verifier run: 2026-11-30, commit cd3d7e7
+Tree state: `git status --short` empty before and after the run. Native run, no WSL: `verify.sh` and the POSIX-signal backend tests were not run. Task 08 has no artifact.
+Changed since the last verified commit 1595603 (`git diff --stat 1595603 cd3d7e7 -- renderer/src/design tasks/08-design-system`): Gallery.test.tsx (+5, a new `A4` test that the gallery heading states the decision question), TASK.md (D6 reworded to the 11-stop heat ramp, D-048), VERIFY.md. No source file under `renderer/src/design` other than a test changed.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `renderer/src/design/designDoc.test.ts` | Diff shows DESIGN.md and tokens unchanged since 1595603, so the Run 4 reading of DESIGN.md (11-stop heat text) still holds | PASS |
+| D2 | Light and dark themes, WCAG AA contrast from token values | `renderer/src/design/contrast.test.ts` | Whole design suite re-run on this commit, 11 files pass | PASS |
+| D3 | Colour-blind-safe series palette | `renderer/src/design/palette.test.ts` | Same run; palette and tokens unchanged | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | `renderer/src/design/noHardcodedColors.test.ts` | Same run; no theme or token file in the diff | PASS |
+| D5 | Primitives with tests | `renderer/src/design/components/components.test.tsx` | Same run; no component file in the diff | PASS |
+| D6 | 11-stop heat ramp and field ramp, ΔE gates, diverter, model status | `renderer/src/design/ramps.test.ts` (D6 tests), `Gallery.test.tsx` | Reworded TASK.md D6 now names the 11 stops and the plum end, matching tokens.ts and ramps.test.ts; ramp files are byte-identical to the Run 4 probe (luminance strictly decreasing, light 0.789 to 0.025, dark 0.865 to 0.141) | PASS |
+### Real output
+```
+> cd renderer && npx vitest run src/design
+ Test Files  11 passed (11)
+      Tests  1354 passed (1354)
+> npx tsc --noEmit -p .
+tsc=0
+> python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+```
+### Findings
+- The Run 4 finding about stale D6 wording in TASK.md is resolved: D6 now says "widened to 11 stops in D-038" and "yellow = coldest → ... plum = hottest".
+- Still not checked: `plasmaMaterials` (blue-to-red scene ramp) separation and separate-view placement, browser rendering, real colour-deficient viewers, `verify.sh all`, backend tests.
+- The new `A4` Gallery test is a plain heading assertion and is not tautological, but it belongs to the shell's decision-question requirement rather than to D1-D6.
+
+Verdict: PASS

@@ -996,3 +996,26 @@ The suites are green only because the tests were rewritten to assert the removal
 3. Not run: full verify.sh, native `npm run build`, boundary check, browser probe.
 
 Verdict: FAIL
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit cd3d7e7
+Tree state: `git status --short` was empty at the start and the end of the run (no modified files, no other verifier's VERIFY.md yet).
+Method: no WSL; vitest and tsc run natively from `renderer`. verify.sh, a native `npm run build` and a browser probe were not run. TASK.md was read as amended by D-048.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Four views, keyboard accessible, hash in URL, W7-X Model named as illustrative model | `App.test.tsx` "A1 navigation reaches all four views by keyboard and the URL hash names the view" | `routes.ts` ROUTES has locate (W7-X Model), validation, forecast, spatial; `App.tsx:148` renders the source line under the label | PASS |
+| A2 | Live status drives a session alert with Terminate on every view; no backend means replay with nothing marked live | `App.test.tsx:255` (no backend), `:273` (session bar with Terminate per route), `:311` (danger alert with Terminate or Retry) | `App.tsx:165` renders `ModeAlert` above the views; `ModeIndicator.tsx:37` prints "Modal session active" with `HeaderTerminate` | PASS |
+| A3 | Typed loader with loading, error, data states; named error panel | `ArtifactGate.test.tsx`, `lib` tests, `App.test.tsx` error-panel test | all in the 139 passing tests | PASS |
+| A4 | The decision question is stated in the design gallery | `Gallery.test.tsx:56` asserts the level-1 heading with the exact question | `Gallery.tsx:482` renders it; `DESIGN.md:4` repeats it | PASS |
+| A5 | Static build contains `dist/artifacts/*.json` | `build.test.ts` "A5" runs the `labyrinth-artifacts` plugin hooks into a temp outDir and compares bytes with `artifacts/` | real `npm run build` not run | PASS (plugin test only) |
+| A6 | Every route declares replay, model or live; nav prints any non-replay source | `App.test.tsx` "A6": sources are model, replay, replay, replay and the nav text is exactly `illustrative model` for W7-X Model and nothing for the others | `routes.ts:30` `sourceLabel('model')` returns "illustrative model"; locate is `source: 'model'` | PASS |
+### Real output
+`npx vitest run src/shell src/lib src/design/Gallery.test.tsx` (from `renderer`): `Test Files  11 passed (11)`, `Tests  139 passed (139)`.
+`npx tsc --noEmit -p .`: no output, `tsc=0`.
+### Findings
+1. The four amended outcomes match what the code renders. The W7-X Model nav entry prints "illustrative model" (restored by D-048), the session alert and its Terminate sit above every view, and the decision question is the gallery h1.
+2. Weak point: A5 rests on a plugin-level test, not a real build; the build was not run in this run.
+3. Not run: full suite, boundary check, verify.sh, browser.
+
+Verdict: PASS

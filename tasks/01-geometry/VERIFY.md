@@ -927,3 +927,52 @@ tsc=0
 4. Backend G1–G6 are unaffected by the diff. The byte-identical rebuild supports that.
 
 Verdict: FAIL — G10 (validation panel) has no test since the `G10` test was deleted after 628d997; add one and re-verify
+
+## Run 6 — whole task
+Verifier run: 2026-11-30, commit cd3d7e7
+
+Tree state: `git status --short` showed only other tasks' VERIFY.md files modified (03, 05, 08, 09); owned files clean. No WSL: `verify.sh all` was not run; native equivalents below. `scripts/probe-copy.sh` was not usable (no python on PATH), so no mutation probes. In place of mutations, the new G10 tests mutate their own fixture (a synthetic blocked acceptance129, a false allWithinPrintedPrecision) and assert the displayed result changes.
+
+`git diff --stat 1595603 cd3d7e7` over the owned paths: two lines in `ParticleReadout.tsx` and `StrikeMonitor.tsx`; the backend is unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99, radial interpolation | `test_vmec_reader_header` (18 passed in tests/test_geometry.py) | Artifact rebuilt byte-identical to committed and manifest | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | Same rebuild sha256 match | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | Same rebuild sha256 match | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | Same rebuild sha256 match | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | Same rebuild sha256 match | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | Same rebuild sha256 match | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | `GeometryView.test.tsx:47` G7 | `tsc --noEmit` exit 0 | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | `GeometryView.test.tsx:151` G8 | Test reads colour-bar range, inset paths and centre dot per tube | PASS |
+| G9 | Inset and chart with units | `GeometryView.test.tsx:214` G9 | PlotlyChart test passes in the same run | PASS |
+| G10 | Validation panel: stella result and acceptance-129 status with details | `ValidationView.test.tsx:47, :63, :81` (three tests named G10, matching the TASK.md test column) | Read the tests: values are taken from the committed geometry.json (samplesCompared, maxAbsError to 6 decimals, maxRelError percent, acceptance129 outcome and details) and compared with the rendered panel. Fixture mutations (blocked acceptance129 with a synthetic reason, allWithinPrintedPrecision false) change the pill and text, so they are not tautological. | PASS |
+
+### Real output
+```
+$ python -m pytest -q tests/test_geometry.py        (from main)
+18 passed in 9.11s
+
+$ python -m labyrinth_main.build_artifacts --only geometry --out <scratch>
+wrote geometry.json 53194e1b065c
+sha256 rebuilt   53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+sha256 committed 53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+manifest geometry sha256 53194e1b065c047a86754c3cb85542a3da865f5471f840f2299d9abb8b375e3f
+
+$ python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+
+$ npx vitest run src/features/geometry src/features/validation   (from renderer)
+ Test Files  15 passed (15)
+      Tests  47 passed (47)
+
+$ npx tsc --noEmit -p .
+tsc=0
+```
+
+### Findings
+1. The blocker from Run 5 is resolved: three `G10` tests now exist in `renderer/src/features/validation/ValidationView.test.tsx` and TASK.md's test column names that file.
+2. Not checked: WebGL rendering in a real browser (jsdom only; the "getContext not implemented" lines are jsdom noise). `verify.sh all` and the POSIX-signal tests did not run (no WSL).
+
+Verdict: PASS

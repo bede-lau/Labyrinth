@@ -722,3 +722,41 @@ The spatial tests pass only because they were rewritten to assert the removal of
 - Backend S1-S4 and the artifact are unaffected and reproduce byte-identically.
 
 Verdict: FAIL — S5 and S6 regress: the "Dommaschk geometry — not W7-X" label, run tally and provenance badge were removed from the spatial view (SpatialView.tsx) and the tests inverted to expect their absence
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit cd3d7e7
+
+Tree state: `git status --short` empty at start (no modified files, including other verifiers' VERIFY.md files at that moment). Branch control-loop-hysteresis.
+Changed since 41a506b (owned paths): SpatialReplay.tsx, SpatialView.tsx, SpatialView.test.tsx, spatial.css (restyle plus the D-048 restorations). No backend or artifact change.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | Two GPU ranks own planes 1-3 and 4-6, periodic exchanges, CPU field solve | `main/tests/test_spatial.py::test_S1_...` | Artifact rebuilt into scratch dir, byte-identical | PASS |
+| S2 | 4 controlled runs passed, 184.69 s / 145.44 s, speedup 1.27 recomputed | `main/tests/test_spatial.py::test_S2_...` | Rebuilt spatial.json sha256 equals committed file | PASS |
+| S3 | Provenance derived from saved inputs | `main/tests/test_spatial.py::test_S3_...` | Rebuilt sha256 equals manifest entry | PASS |
+| S4 | Independence note: live W7-X tubes do not exchange | `main/tests/test_spatial.py::test_S4_...` | Artifact unchanged since last PASS | PASS |
+| S5 | Ring diagram, exchange arrows, CPU node, labelled "Dommaschk geometry — not W7-X" | `SpatialView.test.tsx` S5 test (asserts exact text GENE-X · Dommaschk geometry — not W7-X is visible) | Source grep: SpatialView.tsx:69 Panel subtitle `${a.code} · ${a.geometry} geometry — not W7-X` restored | PASS |
+| S6 | Timing comparison (CPU vs GPU, 1.27x) and run tally; provenance badge shows verification outcome | `SpatialView.test.tsx` S6 tests (recorded and reported backings) | Source grep: SpatialView.tsx:160 footer "N/M runs matched the reference" and :161 ProvenanceBadge restored; tests assert the Provenance button and the tally | PASS |
+
+### Real output
+```
+$ main: python -m pytest -q tests/test_spatial.py
+6 passed in 0.69s
+$ python -m labyrinth_main.build_artifacts --only spatial --out <scratch>
+wrote spatial.json eb32c63f5ddc
+sha256 artifacts/spatial.json == scratch spatial.json == manifest spatial entry == eb32c63f5ddc0c747e26c272c30f8a7651c08b371c4265daabfc35278ebc68bf
+$ python scripts/check_boundaries.py
+boundary: OK (259 files scanned)
+$ renderer: npx vitest run src/features/spatial
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+$ renderer: npx tsc --noEmit -p .
+(no output, exit 0)
+```
+Not run: verify.sh (no WSL), test_live_gx and test_server, the full renderer suite, a browser probe.
+
+### Findings
+The Run 6 regressions are fixed: the scope label, run tally and provenance badge are back and the tests assert their presence again. The "$0 replay" and "Saved run" captions stay removed; they are not TASK.md outcomes and D-048 accepts that. No defects found. No live GENE-X job was run.
+
+Verdict: PASS
