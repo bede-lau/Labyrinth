@@ -976,3 +976,44 @@ tsc=0
 2. Not checked: WebGL rendering in a real browser (jsdom only; the "getContext not implemented" lines are jsdom noise). `verify.sh all` and the POSIX-signal tests did not run (no WSL).
 
 Verdict: PASS
+
+## Run 7 — whole task
+Verifier run: 2026-11-30, commit fe1c014
+
+Tree state: `git status --short` was clean at the start (branch control-loop-hysteresis). No WSL: `verify.sh all` was not run; the native checks below stand in for it. `scripts/probe-copy.sh` mutation probes were not possible without WSL; probes are diffs and source/test reads.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | `git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py`: empty (main/ changed only in features/heatfield and test_heatfield.py). Native venv re-ran test_geometry.py: pass. | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | `GeometryView.test.tsx` G7 | Geometry view files changed for heat model v10 (D-051): ErrorFieldControl, PowerFlow, StrikeMonitor, ParticleReadout, CalculationLog, PlasmaExplorer, flowArrows, heatedEdge, CoreSlice, SectionHeat. The geometry suite (incl. new ErrorFieldPanel.test.tsx) passes in the 166-test run; tsc exit 0. | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | `GeometryView.test.tsx` G8 | Geometry view files changed for heat model v10 (D-051): ErrorFieldControl, PowerFlow, StrikeMonitor, ParticleReadout, CalculationLog, PlasmaExplorer, flowArrows, heatedEdge, CoreSlice, SectionHeat. The geometry suite (incl. new ErrorFieldPanel.test.tsx) passes in the 166-test run; tsc exit 0. | PASS |
+| G9 | Inset and chart with units | `GeometryView.test.tsx` G9 | Geometry view files changed for heat model v10 (D-051): ErrorFieldControl, PowerFlow, StrikeMonitor, ParticleReadout, CalculationLog, PlasmaExplorer, flowArrows, heatedEdge, CoreSlice, SectionHeat. The geometry suite (incl. new ErrorFieldPanel.test.tsx) passes in the 166-test run; tsc exit 0. | PASS |
+| G10 | Validation panel: stella result and acceptance-129 status | `ValidationView.test.tsx` G10 tests | No validation path appears in the diff since cd3d7e7; suite passes. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/transport src/features/live-gx src/features/validation
+ Test Files  20 passed (20)
+      Tests  166 passed (166)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ git diff --stat cd3d7e7 fe1c014 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py
+(empty)
+$ venv python -m pytest -q main/tests/test_geometry.py main/tests/test_transport.py
+34 passed in 17.38s
+```
+
+### Findings
+- Geometry-view changes since cd3d7e7 are D-051 additions (error-field control, power flow, outside-the-attached-model marker) plus the particle table now scrolling inside its card (`ParticleReadout.tsx`, `geometry.css` `.particle-readout__scroll`, region with tabIndex 0). Tests: `ErrorFieldPanel.test.tsx`, `flowArrows.test.ts`, `GeometryView.test.tsx`. The scroll behaviour is CSS only and is not asserted visually.
+- The G1-G6 artifact rebuild was not repeated; geometry backend code, its tests and `contracts/geometry.schema.json` are unchanged (the contracts diff touches only heatfield).
+- Not checked: WebGL in a real browser (jsdom only), `verify.sh all`.
+
+Verdict: PASS

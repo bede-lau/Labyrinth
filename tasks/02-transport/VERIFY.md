@@ -1643,3 +1643,47 @@ mutation 2 (liveComparison freshness/mode check removed), transport+live-gx:
 - Real browser rendering not checked.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-11-30, commit fe1c014
+
+Tree state: `git status --short` was clean at the start (branch control-loop-hysteresis). No WSL: `verify.sh all` was not run; the native checks below stand in for it. `scripts/probe-copy.sh` mutation probes were not possible without WSL; probes are diffs and source/test reads.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| T1 | Traces from pinned h5, units, gradients recorded | `test_T1_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T2 | Time-weighted means 2.242 and 2.474 | `test_T2_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T3 | Window stats, stationarity, claim gate | `test_T3_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T4 | Reduced run 5.79 and fixtures 2.55 / 2.68 | `test_T4_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T5 | gx_to_archive conversion and refusal | `test_T5_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T6 | compare_window verdict / no claim | `test_T6_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T7 | Triangular published mean 2.22, unverified | `test_T7_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py`: empty. Native venv re-ran test_transport.py: pass (34 passed with test_geometry). | PASS |
+| T8 | Plotly overlay with window bands | `TransportView.test.tsx` T8 | `TransportView.tsx` unchanged since 7f4273b; suite passes in the 166-test run. | PASS |
+| T9 | Window table with explicit claim per row | `TransportView.test.tsx` T9 | `TransportView.tsx` unchanged since 7f4273b; suite passes in the 166-test run. | PASS |
+| T10 | Discrepancy card and fixture rows | `TransportView.test.tsx` T10 | `TransportView.tsx` unchanged since 7f4273b; suite passes in the 166-test run. | PASS |
+| T11 | Triangular card separate | `TransportView.test.tsx` T11 | `TransportView.tsx` unchanged since 7f4273b; suite passes in the 166-test run. | PASS |
+| T12 | GX overlay only when API live | `TransportView.test.tsx` T12 | `TransportView.tsx` unchanged since 7f4273b; suite passes in the 166-test run. | PASS |
+| T13 | Live comparison, honest in both places | `TransportView.test.tsx` T13 tests; `LiveView.test.tsx` L9 T13 | Diff 7f4273b..fe1c014 of `LiveComparison.tsx` adds optional `eyebrow` (default Check transport) and `headingLevel` (default 2) only; defaults keep old behaviour and the claim logic (`comparisonClaim`, `liveComparison` in `model.ts`) is untouched. LiveView passes eyebrow 'Advance plasma · live comparison' and level 3; its test asserts the level-3 heading. Summary wording is at `LiveView.tsx:632` and asserted exactly at `LiveView.test.tsx:536`. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/transport src/features/live-gx src/features/validation
+ Test Files  20 passed (20)
+      Tests  166 passed (166)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/transport main/tests/test_transport.py
+(empty)
+$ venv python -m pytest -q main/tests/test_geometry.py main/tests/test_transport.py
+34 passed in 17.38s
+```
+
+### Findings
+- Only `LiveComparison.tsx` changed in transport since 7f4273b (two optional props); backend and transport tests are unchanged and were re-run natively with the venv.
+- D-050 still applies: TransportView has no route; T8-T12 hold at component level, T13 is also shown in Advance plasma.
+- Not checked: real browser rendering, `verify.sh all`.
+
+Verdict: PASS

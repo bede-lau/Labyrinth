@@ -1426,3 +1426,45 @@ mutation 2 (liveComparison freshness/mode check removed): transport T13 pure tes
 - Real Modal, GPU execution and billing remain unverified (fakes only). Real browser rendering not checked.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-11-30, commit fe1c014
+
+Tree state: `git status --short` was clean at the start (branch control-loop-hysteresis). No WSL: `verify.sh all` was not run; the native checks below stand in for it. `scripts/probe-copy.sh` mutation probes were not possible without WSL; probes are diffs and source/test reads.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Guard enforces prices, ceiling and reconciliation | `test_L1_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L2 | Workers overlap on assigned GPUs and archive units | `test_L2_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L3 | Worker failures create labelled fallback and stop peers | `test_L3_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L4 | Missing Modal access is unavailable without network calls | `test_L4_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L5 | Restart resumes at checkpoint time | `test_L5_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L6 | Workers terminate after retrieval and exceptions | `test_L6_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L7 | Status snapshots validate | `test_L7_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L8 | Modal declaration isolated, invalid qualification blocks launch | `test_L8_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). | PASS (carried forward, source unchanged) |
+| L11 | Live comparison remains conservative | `test_L11_*` | `git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx`: empty. Not re-run: `test_live_gx.py` cannot be collected natively (`signal.SIGHUP` missing on Windows, line 1089). `contracts/live-status.schema.json` unchanged. | PASS (carried forward, source unchanged) |
+| L9 | Live panel states; live comparison honest in its place | `LiveView.test.tsx` incl. `L9 T13` | Diff 7f4273b..fe1c014: `LiveView.tsx` passes eyebrow and headingLevel 3 to the panel, and the summary says 'the reason is below' when `comparison.windows` is empty, else 'the window-by-window comparison is below'. The test asserts the level-3 heading and the exact new text (`LiveView.test.tsx:536`). Live-gx suite passes. | PASS |
+| L10 | Launch needs eligible status and exact-cost confirmation | `LiveView.test.tsx` | The diff does not touch the launch path; suite passes. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/transport src/features/live-gx src/features/validation
+ Test Files  20 passed (20)
+      Tests  166 passed (166)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ git diff --stat 7f4273b fe1c014 -- main/labyrinth_main/features/live_gx
+(empty)
+$ venv python -m pytest -q main/tests/test_live_gx.py
+ERROR collecting: AttributeError: module 'signal' has no attribute 'SIGHUP' (Windows)
+```
+
+### Findings
+- Backend L1-L8 and L11 are a carry-forward, not a fresh run: `test_live_gx.py` does not collect on native Windows, and `main/labyrinth_main/features/live_gx` is unchanged since 7f4273b.
+- The frontend change is two props plus one summary string; the wording change is covered by an exact-string assertion.
+- Real Modal, GPU and billing remain unverified (fakes only). Real browser rendering not checked.
+
+Verdict: PASS

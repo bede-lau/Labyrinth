@@ -723,3 +723,61 @@ boundary: OK (260 files scanned)
 - Native checks, not verify.sh; backend carried forward, not re-run; H9 to H16 rest on passing named tests with no visual or mutation probe.
 
 Verdict: PASS
+
+## Run 9 — whole task (heat model version 10, D-051)
+Verifier run: 2026-11-30, commit fe1c014
+Native Windows checks (venv from the scratchpad, Node on PATH) stand in for `verify.sh`; WSL was not available. Owned files were clean at the start (`git status` showed no change under main/, renderer/, tasks/10-heat-field/ except other tasks' VERIFY.md files written by a parallel verifier).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_heatfield.py `test_H1_*` | artifact rebuilt from a `git archive` copy of fe1c014: sha256 equals the committed one | PASS |
+| H2 | Eight LCFS field lines | `test_H2_*` | same rebuild, byte-identical | PASS |
+| H3 | Four schematic diverters, ten-unit note | `test_H3_*` | same rebuild | PASS |
+| H4 | Reference model implements MODEL.md v10 with the error-field step 6a and named properties | `test_H4_*` incl. `full_correction_is_exactly_version_9`, `power_is_conserved_under_every_correction`, `no_correction_moves_power_as_the_closed_form_says`, `the_correction_belongs_to_its_schedule_entry` | version 9 goldens compared bit-for-bit with the v9 artifact (below) | PASS |
+| H5 | Five golden scenarios, regime requirements, share fixtures | `test_H5_*` incl. `share_fixtures_claimed_against_computed`, `uncorrected_golden_and_the_attached_validity` | coils-off, coils-D1-D3, switch-at-1s, seeding-at-1s identical to `git show 7f4273b:artifacts/heatfield.json`; new uncorrected-at-1s differs only as a new scenario (peak tile 1017 C on D1 against the corrected case) | PASS |
+| H6 | Provenance, determinism, schema, manifest | `test_H6_*` | rebuild sha256 293fa5c8… equals artifacts/heatfield.json and the manifest entry; `validate_artifacts.py` schema-valid | PASS |
+| H7 | Artifact gate and validator | HeatFieldView.test.tsx `H7 …`, types.test.ts `H7 version 10 …` | whole directory run, no failure | PASS |
+| H8 | TS model reads artifact, reproduces goldens incl. uncorrected-at-1s, `sim.setCorrection` | model.test.ts `H8 …` | passed in the combined run, no timeout | PASS |
+| H9 | 3D scene, colour bars, WebGL fallback | renderer `H9 …` | none beyond test | PASS |
+| H10 | Hover and keyboard read-outs | renderer `H10 …` | none beyond test | PASS |
+| H11 | Cross-section slider, jump buttons | renderer `H11 …` | none beyond test | PASS |
+| H12 | Diverter panel, status text and icon, all off | renderer `H12 …` | none beyond test | PASS |
+| H13 | Playback, reduced motion, snapshot | renderer `H13 …` | none beyond test | PASS |
+| H14 | B-magnitude graph, markers, freeze | renderer `H14 …` | none beyond test | PASS |
+| H15 | Control loop, predicted vs achieved | renderer `H15 …`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, model statements | renderer `H16 …` | none beyond test | PASS |
+| H17 | Radiative edge actuator | backend seeding tests, `loopPolicy.test.ts`, `scenarioRegime.test.ts`, `ControlLoop.test.tsx` | seeding-at-1s golden identical to v9 | PASS |
+| H18 | Error field and its correction move power between divertors | backend tests listed in TASK.md; renderer `H8 version 10 …`, `H8 sim.setCorrection …`, `H7 version 10 …`, `D-051 …` (ErrorFieldPanel, GeometryView, flowArrows, loopPolicy) | v9 goldens unchanged; shareFixtures read from the artifact: rstd-trim-best claimed 0.27 computed 0.2474874 matches=false, rstd-trim-worst claimed 0.75 computed 0.5426909 matches=false, rstd-full claimed 0.067 computed 0.0 matches=false; ErrorFieldPanel.test.tsx:108 asserts each shows claimed, computed, source and the text Mismatch | PASS |
+
+### Real output
+```
+$ python -m pytest -q main/tests/test_heatfield.py
+40 passed in 66.39s (0:01:06)
+$ sha256sum artifacts/heatfield.json
+293fa5c878c4998b4e21916e5f4be99bc45eb9cc7bafb1a5fa8a2536bfe99fa9
+manifest heatfield sha256: 293fa5c878c4998b4e21916e5f4be99bc45eb9cc7bafb1a5fa8a2536bfe99fa9
+$ (git archive fe1c014 copy) cd main && python -m labyrinth_main.build_artifacts --only heatfield
+wrote heatfield.json 293fa5c878c4
+sha256 of rebuilt copy: 293fa5c878c4998b4e21916e5f4be99bc45eb9cc7bafb1a5fa8a2536bfe99fa9
+$ python scripts/validate_artifacts.py
+artifacts: schema-valid
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ golden compare against git show 7f4273b:artifacts/heatfield.json
+coils-off IDENT / coils-D1-D3 IDENT / switch-at-1s IDENT / seeding-at-1s IDENT; new: uncorrected-at-1s
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ npx vitest run src/features/heatfield src/features/geometry src/shell
+ Test Files  32 passed (32)
+      Tests  235 passed (235)
+   Duration  424.65s
+```
+No test file timed out, so no solo re-run was needed.
+
+### Findings
+- The rstd-full fixture computes exactly 0.0 against a claimed 0.067 and is shown as a Mismatch; all three share fixtures mismatch and none is hidden (the artifact's own descriptions explain the clipping caveat). This is honest, not a defect.
+- Native checks, not verify.sh; the renderer H9 to H16 outcomes rest on passing named tests with no visual or mutation probe; no mutation probe was run on H18 (probes were artifact-level: v9 golden identity, rebuild hash, fixture values).
+- The working tree has modified VERIFY.md files of tasks 01, 02 and 06, written by the parallel verifier, not part of this task's owned files.
+
+Verdict: PASS

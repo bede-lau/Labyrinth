@@ -18,8 +18,8 @@
 - Every v9 golden is bit-identical under Full; new golden `uncorrected-at-1s`. Backend 40/40 heatfield tests; renderer
   1817/1817, tsc clean (engineers' native runs). Also: the particle table scrolls inside its card (it pushed the page
   sideways), and the reviewer's three live-comparison nits are fixed.
-- Review: CHANGES REQUESTED (the ψ₁ check quoted only the agreeing half; fixed, with the minor findings).
-  Pending: re-review, then re-verification of tasks 01, 02, 06 and 10.
+- Review: CHANGES REQUESTED (the ψ₁ check quoted only the agreeing half), fixed, then APPROVED at fe1c014.
+  Verifiers at fe1c014: 01, 02, 06, 10 (H1–H18) all Verdict PASS (native checks; 06's backend carried forward).
 
 ### 2026-11-30: Validation, Budget and Heat & field removed from the nav (D-050, the owner's decision)
 - The owner judged them not important. The nav has four views: W7-X Model, Advance plasma, Forecast replay, Spatial
