@@ -955,3 +955,26 @@ or retire each view: the owner's call. It is recorded in status.md.
 **Consequences.**
 - The owner can reverse any accepted removal: restore it from 9e017b6 or 628d997 and revert its TASK.md amendment.
 - A verifier round re-checks tasks 01, 03, 05, 08 and 09 after this commit.
+
+## D-049 · Re-mount Advance plasma, Budget and Heat & field (maintainer, on the owner's decision, 2026-11-30)
+**Context.** D-048 left open whether to re-mount or retire three views that 6c4b092 mounted nowhere: BudgetView
+(task 04), LiveView (task 06) and HeatFieldView (task 10's view outcomes H7–H16). The owner answered "Re-mount them".
+
+**Decision.**
+- `renderer/src/shell/routes.ts` gains the three routes as they were before 6c4b092, with the same labels, sources and
+  files:
+  - `advance`, "Advance plasma", source `live` (the nav prints "GX run · gated"), files `/api/live/status` and
+    transport.json. It sits after Validation, as it did after Locate before.
+  - `budget`, "Budget", source `replay`, budget.json.
+  - `heat`, "Heat & field", source `model` (the nav prints "illustrative model"), heatfield.json.
+- `App.tsx` mounts them with their pre-redesign glyphs. LiveView gets `shellAnnouncesDanger`, because the shell's
+  session alert already announces a billing danger.
+- The views are not changed. Their task outcomes (04, 06, 10) were tested on the components throughout and are now
+  reachable again.
+- Task 09 A1 and A2 are amended to seven views. The W7-X Model view keeps the heat model as well, so the model is
+  shown in two places: W7-X Model (the owner's redesign) and Heat & field (task 10).
+
+**Consequences.**
+- Live GX spend is still gated: LiveView launches only after its cost confirmation and the budget guard.
+- The verifiers re-check tasks 04, 06, 09 and 10 at the commit that re-mounts them.
+

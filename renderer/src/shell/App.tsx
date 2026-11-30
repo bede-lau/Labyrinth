@@ -3,6 +3,9 @@ import { GeometryView } from '../features/geometry/GeometryView';
 import { ValidationView } from '../features/validation/ValidationView';
 import { ForecastView } from '../features/forecast/ForecastView';
 import { SpatialView } from '../features/spatial/SpatialView';
+import { LiveView } from '../features/live-gx/LiveView';
+import { BudgetView } from '../features/budget/BudgetView';
+import { HeatFieldView } from '../features/heatfield/HeatFieldView';
 import { ViewActive } from '../lib/viewActive';
 import { useLiveStatus } from '../lib/liveStatus';
 import { ViewErrorBoundary } from './ArtifactGate';
@@ -16,8 +19,12 @@ import './shell.css';
 
 const VIEWS: Record<Exclude<RouteId, 'locate'>, ComponentType> = {
   validation: ValidationView,
+  // The shell's session alert already announces a billing danger, so the live panel does not repeat it aloud.
+  advance: () => <LiveView shellAnnouncesDanger />,
   forecast: ForecastView,
   spatial: SpatialView,
+  budget: BudgetView,
+  heat: HeatFieldView,
 };
 
 // Each navigation glyph describes the view beside it. Text carries the accessible name.
@@ -26,6 +33,10 @@ const ROUTE_GLYPHS: Record<RouteId, string> = {
   validation: 'M4 12.5l5 5L20 6.5',
   forecast: 'M3 17l5-6 4 2 3-6m3-2 1-1m1 5 1-1M14 7l-1 4',
   spatial: 'M12 2.5 21 7l-9 4.5L3 7zM3 12l9 4.5 9-4.5M3 17l9 4.5 9-4.5',
+  advance: 'M13 2 5 13h6l-1 9 9-12h-6l1-8Z',
+  budget: 'M4 5h16v14H4zM8 15v-3m4 3V8m4 7v-5',
+  // A thermometer beside a field line: temperature and |B|.
+  heat: 'M8 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0Z M10 10v6 M16 5c3 2 4 4.5 4 7s-1 5-4 7',
 };
 
 function Wordmark() {

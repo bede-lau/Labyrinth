@@ -20,6 +20,9 @@ vi.mock('../features/geometry/GeometryView', () => ({ GeometryView: () => <p>vie
 vi.mock('../features/forecast/ForecastView', () => ({ ForecastView: () => <p>view:forecast</p> }));
 vi.mock('../features/spatial/SpatialView', () => ({ SpatialView: () => <p>view:spatial</p> }));
 vi.mock('../features/heatfield/HeatFieldView', () => ({ HeatFieldView: () => <p>view:heat</p> }));
+vi.mock('../features/live-gx/LiveView', () => ({ LiveView: () => <p>view:advance</p> }));
+vi.mock('../features/budget/BudgetView', () => ({ BudgetView: () => <p>view:budget</p> }));
+vi.mock('../features/validation/ValidationView', () => ({ ValidationView: () => <p>view:validation</p> }));
 
 beforeEach(() => {
   history.replaceState(null, '', '/');

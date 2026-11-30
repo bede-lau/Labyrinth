@@ -1,7 +1,7 @@
 // Hash routes in rail order. `#gallery` is handled separately by main.tsx.
 import type { ArtifactId } from '../lib/artifacts';
 
-export type RouteId = 'locate' | 'validation' | 'forecast' | 'spatial';
+export type RouteId = 'locate' | 'validation' | 'advance' | 'forecast' | 'spatial' | 'budget' | 'heat';
 
 export interface RouteDef {
   id: RouteId;
@@ -21,8 +21,13 @@ const artifactFile = (id: ArtifactId) => `artifacts/${id}.json`;
 export const ROUTES: readonly RouteDef[] = [
   { id: 'locate', label: 'W7-X Model', source: 'model', files: [artifactFile('geometry'), artifactFile('heatfield')] },
   { id: 'validation', label: 'Validation', source: 'replay', files: [artifactFile('geometry'), artifactFile('transport')] },
+  // D-049: the live GX run (gated by the budget guard; nothing launches without confirmation), re-mounted.
+  { id: 'advance', label: 'Advance plasma', source: 'live', files: ['/api/live/status', artifactFile('transport')] },
   { id: 'forecast', label: 'Forecast replay', source: 'replay', files: [artifactFile('forecast')] },
   { id: 'spatial', label: 'Spatial parallelism', source: 'replay', files: [artifactFile('spatial')] },
+  { id: 'budget', label: 'Budget', source: 'replay', files: [artifactFile('budget')] },
+  // D-027: real VMEC geometry and |B| with an illustrative edge heat model computed in the browser (re-mounted, D-049).
+  { id: 'heat', label: 'Heat & field', source: 'model', files: [artifactFile('heatfield')] },
 ];
 
 /** The words for a route's source: the nav prints them under the label of every view that is not a replay. */

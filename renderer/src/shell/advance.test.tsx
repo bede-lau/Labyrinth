@@ -14,6 +14,8 @@ vi.mock('../features/forecast/ForecastView', () => ({ ForecastView: () => <p>vie
 vi.mock('../features/validation/ValidationView', () => ({ ValidationView: () => <p>view:validation</p> }));
 vi.mock('../features/spatial/SpatialView', () => ({ SpatialView: () => <p>view:spatial</p> }));
 vi.mock('../features/heatfield/HeatFieldView', () => ({ HeatFieldView: () => <p>view:heat</p> }));
+vi.mock('../features/live-gx/LiveView', () => ({ LiveView: () => <p>view:advance</p> }));
+vi.mock('../features/budget/BudgetView', () => ({ BudgetView: () => <p>view:budget</p> }));
 
 const REASON =
   'TERMINATE FAILED — check Modal dashboard; GPUs may still be billing: GPU 0 (bean) terminate unconfirmed after 4 attempts: RuntimeError: boom. GPU 1 (triangular) worker failed: CUDA error.';
@@ -38,7 +40,7 @@ afterEach(() => {
 });
 
 test('the billing-alert cases cover every route in the nav', () => {
-  expect(ROUTES.map((r) => r.id)).toEqual(['locate', 'validation', 'forecast', 'spatial']);
+  expect(ROUTES.map((r) => r.id)).toEqual(['locate', 'validation', 'advance', 'forecast', 'spatial', 'budget', 'heat']);
 });
 
 test.each(ROUTES.map((r) => r.id))('existing billing alert offers Terminate on %s', async route => {

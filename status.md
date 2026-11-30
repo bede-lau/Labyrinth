@@ -1,11 +1,18 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-11-29 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-11-30 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-11-30: Advance plasma, Budget and Heat & field re-mounted (D-049, the owner's decision)
+- The owner chose to re-mount the three views that 6c4b092 left mounted nowhere. The nav now has seven views:
+  W7-X Model, Validation, Advance plasma (LiveView, `#/advance`, "GX run · gated"), Forecast replay, Spatial
+  parallelism, Budget (`#/budget`) and Heat & field (HeatFieldView, `#/heat`, "illustrative model"). Routes, glyphs and
+  file lists are the pre-redesign ones; the views are unchanged. Task 09 A1/A2 amended.
+- Shell tests updated (seven views, sources, files, nav scroll). Checked in the dev server: all three render.
 
 ### 2026-11-30: re-verification of tasks 01, 03, 05, 08, 09 after the owner's redesign (D-048): all PASS at cd3d7e7
 - Verifiers at 1595603: 08 PASS; 01, 03, 05, 09 FAIL because 6c4b092 / 899359b / ceb0689 (the owner's redesign)
@@ -14,9 +21,8 @@
   badge are back, and a G10 test was added. The other removals are accepted and TASK.md is amended (D-048 lists each).
 - Reviewed (CHANGES REQUESTED, then APPROVED). Verifiers at cd3d7e7: 01, 03, 05, 08, 09 all Verdict PASS; `check_docs.py`: OK
   (11 task folders); real `npm run build` puts every artifact in dist/artifacts (A5). Renderer 1796/1796, tsc clean.
-- **Owner decision open:** BudgetView (task 04), LiveView (task 06) and HeatFieldView (task 10's view outcomes) are
-  mounted nowhere since 6c4b092. Their tests stay green on the components, but users cannot reach them. Re-mount or
-  retire each.
+- **Owner decision (resolved by D-049):** BudgetView (task 04), LiveView (task 06) and HeatFieldView (task 10's view
+  outcomes) were mounted nowhere since 6c4b092; the owner chose to re-mount them.
 
 ### 2026-11-30: radiative edge actuator, attached — MODEL.md version 9 (D-047): reviewed APPROVED, verified PASS
 - Sources (primary abstracts): Effenberg et al., Nucl. Fusion 2019 (f_rad ≥ 80 % cut divertor loads by 2/3; ≥ 15 %
