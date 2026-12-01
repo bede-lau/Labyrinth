@@ -8,6 +8,8 @@ import { DEFAULT_LOOP_CONFIG, LoopController } from './loopPolicy';
 import type { Simulation } from './sim';
 
 const HORIZON_S = 0.25; // PlasmaExplorer's look-ahead and decision interval
+/** Margin below the tile limit every loop run must keep (°C, review of D-052 finding 7). */
+const MARGIN_C = 25;
 const SAMPLE_S = 0.5;
 
 /** The view's scenario on the physical artifact: the coils (a few cm of sweep, D-046) cannot hold the tiles at this
@@ -46,6 +48,8 @@ export interface LoopRun {
   finalF: number;
   /** Changes of the seeding target (raise or release). */
   seedingChanges: number;
+  /** Model time (s, from the loop's start) of each seeding change, and its new target. */
+  seedingTimes: [number, number][];
 }
 
 /**
@@ -60,13 +64,17 @@ export function runLoop(sim: Simulation, seconds: number, decideEvery = Math.rou
   const total = Math.round(seconds / dt);
   const start = sim.state.n;
   let flips = 0, switchEvents = 0, probes = 0, seedingChanges = 0;
+  const seedingTimes: [number, number][] = [];
   const samples: number[] = [];
   for (let s = 0; s < total; s++) {
     if (s % decideEvery === 0) {
       const outcome = controller.decide();
       const seedingBefore = sim.seeding;
       const changed = controller.apply(outcome);
-      if (sim.seeding !== seedingBefore) seedingChanges++;
+      if (sim.seeding !== seedingBefore) {
+        seedingChanges++;
+        seedingTimes.push([s * dt, sim.seeding]);
+      }
       flips += changed;
       switchEvents += changed ? 1 : 0;
       probes += outcome.probed ? 1 : 0;
@@ -76,7 +84,7 @@ export function runLoop(sim: Simulation, seconds: number, decideEvery = Math.rou
   }
   const over = samples.filter((t) => t > tileLimit).length;
   return { flips, switchEvents, samples, over, maxC: Math.max(...samples), probes, finalCoils: [...sim.commandedCoils],
-    finalSeeding: sim.seeding, finalF: sim.f, seedingChanges };
+    finalSeeding: sim.seeding, finalF: sim.f, seedingChanges, seedingTimes };
 }
 
 test('four of the five diverters overheating (version 11), then the loop on: coils and seeding engage, the tiles come under the limit and stay there', () => {
@@ -95,14 +103,15 @@ test('four of the five diverters overheating (version 11), then the loop on: coi
   // 0.5 s after switching on is the only one that can still read over the limit. From 1 s on, none does.
   expect(run.samples.slice(2).every((t) => t <= tileLimit)).toBe(true);
   expect(run.over).toBeLessThanOrEqual(1);
+  expect(Math.max(...run.samples.slice(2))).toBeLessThan(tileLimit - MARGIN_C);
   // Five coils and the seeding switch on in one decision (the guard forecast with every coil on is still hot).
-  // Version 11 (D-052, not retuned): with ~5 % less on the plates the 3 s release look-ahead now sometimes passes, so
-  // the seeding (and then coils) are released and switched on again a few times in 60 s, never over the limit. In
-  // version 10 nothing was released (switchEvents 1, flips 6, seedingChanges 1).
+  // Version 11 (D-052, not retuned), measured (LOOP_REPORT): seeding on at 0 s, released at 5 s (the 3 s release
+  // look-ahead now passes), on again at 8.75 s; switchEvents 4, flips 18, seedingChanges 3, max after settling
+  // 1019 °C. Bounds: the measured values plus one. Version 10 released nothing (1, 6, 1).
   expect(run.switchEvents).toBeGreaterThanOrEqual(1);
-  expect(run.switchEvents).toBeLessThanOrEqual(6);
+  expect(run.switchEvents).toBeLessThanOrEqual(5);
   expect(run.seedingChanges).toBeGreaterThanOrEqual(1);
-  expect(run.seedingChanges).toBeLessThanOrEqual(5);
+  expect(run.seedingChanges).toBeLessThanOrEqual(4);
   expect(run.probes).toBeGreaterThan(0); // it did look for a chance to release the seeding
   expect(run.finalCoils).toEqual([1, 1, 1, 1, 1]);
   expect(run.finalSeeding).toBe(sim.model.params.fRadMax);
@@ -118,6 +127,8 @@ test('loop on from the cold start of the W7-X view scenario (1.1x): seeding enga
   expect(run.seedingChanges).toBe(1); // raised once, never released while the heating persists
   expect(run.finalSeeding).toBe(sim.model.params.fRadMax);
   expect(run.finalCoils).toEqual([1, 1, 1, 1, 1]);
+  // Measured (D-052): seeding on at 5.75 s, never released in 60 s at this cadence; max 1147 °C.
+  expect(run.maxC).toBeLessThan(sim.model.params.tileLimit - MARGIN_C);
   // The coils alone pass the limit at this power (scenarioRegime.test.ts): seeding holds the tiles well below it.
   expect(Math.max(...run.samples.slice(20))).toBeLessThan(sim.model.params.tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
 }, 300_000);
@@ -130,11 +141,14 @@ test.each([255, 272])('at a live decision cadence (every %i steps: 1x and 4x fra
   const run = runLoop(sim, 60, every);
   if (process.env.LOOP_REPORT) writeFileSync(`${process.env.LOOP_REPORT}.live${every}`, JSON.stringify({ ...run, samples: undefined }, null, 1));
   expect(run.over).toBe(0);
-  expect(run.maxC).toBeLessThan(sim.model.params.tileLimit);
-  // Coils and seeding go on (in one decision, or the seeding at a later one). Version 11 (D-052, not retuned): at these
-  // cadences the seeding is now released and raised again a few times (a ~10 s limit cycle, tiles ~270 → ~1150 °C);
-  // version 10 released nothing (switchEvents ≤ 2, flips 6, seedingChanges 1).
+  expect(run.maxC).toBeLessThan(sim.model.params.tileLimit - MARGIN_C);
+  // Coils and seeding go on (in one decision, or the seeding at a later one). Version 11 (D-052, not retuned), measured
+  // (LOOP_REPORT): every 255 steps seeding on 5.87 s, off 36.47 s, on 40.80 s (switchEvents 4, seedingChanges 3); every
+  // 272 steps on 5.71, off 26.38, on 31.01, off 46.51, on 50.86 s (switchEvents 6, seedingChanges 5): released for
+  // 4.3–4.6 s, raised again ~20 s apart; max 1147 °C in both. Bounds: the measured values plus one. Version 10 released
+  // nothing (switchEvents ≤ 2, flips 6, seedingChanges 1).
   expect(run.seedingChanges).toBeGreaterThanOrEqual(1);
-  expect(run.seedingChanges).toBeLessThanOrEqual(6);
+  expect(run.seedingChanges).toBeLessThanOrEqual(every === 255 ? 4 : 6);
+  expect(run.switchEvents).toBeLessThanOrEqual(every === 255 ? 5 : 7);
   expect(run.finalCoils).toEqual([1, 1, 1, 1, 1]);
 }, 300_000);

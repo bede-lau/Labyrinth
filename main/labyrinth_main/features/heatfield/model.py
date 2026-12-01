@@ -74,7 +74,7 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                       "τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), so with χ_⊥ and n fixed e_λ = −5/4 (a hotter edge drains faster "
                       "along the field, so the heat spreads less across it; the sheath-limited estimate would give −1/4, "
                       "and measured widths depend mainly on the poloidal field: a modelling choice, not a fit)"),
-    "widthRefTu": (0.216022, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
+    "widthRefTu": (0.2160215, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
                    "nominal T_u, so the nominal operating point is unchanged"),
     "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046)"),
     "sweepFrequency": (5.0, "Hz", "f", "coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020)"),
@@ -226,29 +226,49 @@ T_T_MIN = PARAMETERS["tTargetMin"][0]
 REGIME_STEP = 3000
 
 # version 11 (D-052): the steady coils-off detachment scan (f = r, full correction, beyond the seeding clamp) and its
-# fixtures: id, description, claimed, printed decimals (the claim's printed precision), source key
+# fixtures: id, description, claimed, claimedMax (range only, else None), comparison, printed decimals, source key.
+# comparison "equal": equal at printedDecimals; "atLeast": computed >= claimed; "range": claimed <= computed <= claimedMax
 DETACHMENT_SCAN = tuple(round(0.30 + 0.05 * i, 2) for i in range(13))  # 0.30 ... 0.90
-ROLLOVER_BISECTIONS = 60  # fixed count (deterministic): the radiated fraction at which the target closure folds
-DETACHMENT_FIXTURES: tuple[tuple[str, str, float, int, str], ...] = (
-    ("rollover-frad", "radiated fraction at which the target ion flux rolls over (machine-wide: the first divertor to "
-     "reach the fold of the closure, steady, every coil off). Feng et al.: the particle-flux response starts \"at which "
-     "frad exceeds 50%\" (experiment; EMC3-EIRENE gives 0.43); compared at the printed 50 % (2 decimals)",
-     0.5, 2, "feng"),
-    ("peak-heat-flux-reduction-085", "peak target heat flux of the hottest divertor at f_rad 0.35 over that at 0.85 "
+ROLLOVER_BISECTIONS = 60  # fixed count (deterministic): the radiated fraction at which a divertor's closure folds
+TOTAL_FLUX_GRID = 0.001  # step of the scan that brackets the peak of the total target particle flux
+TOTAL_FLUX_REFINE = 60  # fixed golden-section steps inside that bracket
+COMPARISONS = ("equal", "atLeast", "range")
+F_EXCLUDES = ("The model's f excludes the hydrogen ionisation and excitation loss Γ_t·(E_ion − E_rec), which a bolometric "
+              "f_rad includes (the artifact reports the total radiated fraction f + (1 − f)(1 − p̄) at each point used)")
+DETACHMENT_FIXTURES: tuple[tuple[str, str, float, float | None, str, int, str], ...] = (
+    ("rollover-frad", "radiated fraction f at which the total target particle flux, Σ_k Γ_t,k·sin α·A_wet·w_k/b_k (the "
+     "ion flux integrated over each footprint, as the strip deposits it), peaks (steady, every coil off; the "
+     "individual divertors fold at their own f, listed in the limitations). Feng et al.: the particle-flux response "
+     "starts \"at which frad exceeds 50%\" (experiment; EMC3-EIRENE has its maximum at 0.43); compared at the printed "
+     "50 % (2 decimals). " + F_EXCLUDES,
+     0.5, None, "equal", 2, "feng"),
+    ("peak-heat-flux-reduction-085", "peak target heat flux of the hottest divertor at f 0.35 over that at 0.85 "
      "(plate load, steady, every coil off). Schmitz et al.: peak heat flux falls from > 5 to < 0.5 MW/m², \"drop by an "
-     "order of magnitude\", with 0.8 < f_rad < 0.9 detached; claimed 10, compared as a whole number. 0.85 lies above "
-     "fRadMax: a steady value of the closure, not a state the actuator reaches",
-     10.0, 0, "schmitz"),
-    ("ion-flux-ratio-085", "target ion flux of the hottest divertor at f_rad 0.85 relative to f_rad 0.35 (steady, every "
-     "coil off). Schmitz et al.: \"decrease of the particle flux measurements to 30% of the attached values\" (I_sat, "
-     "probe ~5 cm from the strike line, attached at f_rad 0.35–0.4); compared at 2 decimals. 0.85 lies above fRadMax",
-     0.30, 2, "schmitz"),
-    ("ion-flux-drop-peak-to-09", "target ion flux of the hottest divertor at its roll-over over that at f_rad 0.9 "
-     "(steady, every coil off). Feng et al. (EMC3-EIRENE): from f_rad 0.43 to 0.9 the recycling flux falls by a factor of "
-     "3–5; claimed 4 (the middle of 3–5), compared as a whole number. Feng's quantity is the total recycling flux, the "
-     "model's the peak target flux density; 0.9 lies above fRadMax",
-     4.0, 0, "feng"),
+     "order of magnitude\", with 0.8 < f_rad < 0.9 detached: at least 10. 0.85 lies above fRadMax: a steady value of "
+     "the closure, not a state the actuator reaches. " + F_EXCLUDES,
+     10.0, None, "atLeast", 0, "schmitz"),
+    ("ion-flux-ratio-085", "target ion flux density of the hottest divertor's strike point at f 0.85 relative to f 0.35 "
+     "(steady, every coil off). Schmitz et al.: \"decrease of the particle flux measurements to 30% of the attached "
+     "values\" (I_sat, probe ~5 cm from the strike line, attached at f_rad 0.35–0.4); a single value, compared at 2 "
+     "decimals. 0.85 lies above fRadMax. " + F_EXCLUDES,
+     0.30, None, "equal", 2, "schmitz"),
+    ("ion-flux-drop-peak-to-09", "total target particle flux (as in rollover-frad) at its peak over that at f 0.9 "
+     "(steady, every coil off). Feng et al. (EMC3-EIRENE): from f_rad 0.43 to 0.9 the recycling flux falls by a factor "
+     "of 3–5 (a total flux, so the model's total is compared; the hottest divertor's peak flux density falls about "
+     "twice as far, since its footprint widens as T_u falls). 0.9 lies above fRadMax. " + F_EXCLUDES,
+     3.0, 5.0, "range", 0, "feng"),
 )
+
+
+def fixture_matches(computed: float, claimed: float, claimed_max: float | None, comparison: str, decimals: int) -> bool:
+    """A claim as the paper states it: equal at its printed precision, at least the claim, or inside the claimed range."""
+    if comparison == "equal":
+        return bool(round(computed, decimals) == round(claimed, decimals))
+    if comparison == "atLeast":
+        return bool(computed >= claimed)
+    if comparison == "range" and claimed_max is not None:
+        return bool(claimed <= computed <= claimed_max)
+    raise ValueError(f"unknown comparison {comparison!r} (or a range without claimedMax)")
 
 
 def wrap(x):
@@ -739,14 +759,6 @@ class Model:
         g, e_ion, e_rec = p["sheathGamma"], p["ionisationCost"], p["recombinationEnergy"]
         if not (g > 0 and e_ion >= 0 and 0 <= e_rec <= e_ion):
             raise ValueError("the target closure needs sheathGamma > 0 and 0 <= recombinationEnergy <= ionisationCost")
-        # The closure is continuous at the fold: at D = 0 the hot root s = R/(2 gamma), R = 2 sqrt(gamma E), is exactly
-        # the detached branch's T* = E/gamma (and so are Gamma_t, n_u,out and the plate fraction, which depend on T_t
-        # only through the same formulas).
-        if e_ion > 0:
-            r_fold = 2 * math.sqrt(g * e_ion)
-            s_fold = (r_fold + math.sqrt(max(r_fold * r_fold - 4 * g * e_ion, 0.0))) / (2 * g)
-            if not abs(s_fold * s_fold / self.fold_temperature() - 1) < 1e-12:
-                raise ValueError("the target closure is not continuous at the fold")
         # The fixed N_2pt iterations converge while the layer is conduction-limited (the map's slope stays small).
         # Check the result at the operating loads, every coil off and every coil on, with no seeding (fRad) and at the
         # seeding ceiling (fRadMax): everything finite; an attached divertor must satisfy the target power balance
@@ -771,6 +783,27 @@ class Model:
                 if not abs(balance / q_par - 1) < 1e-6:
                     raise ValueError(f"two-point iteration not converged at the operating loads (target power balance "
                                      f"residual, f_rad {f:g})")
+        # The closure across its fold, on a real solve: the hottest divertor, every coil off, scanned in f across its fold
+        # (fixed bisection on its detached flag). T_t must arrive at T* continuously from the attached side, and its ion
+        # flux must be largest at the fold (rising while attached, falling once detached).
+        if e_ion > 0:
+            off = (0,) * N_DIVERTERS
+            hot = int(np.argmax(self.solve(0, off, p["fRad"])["q_t"]))
+            r_fold = rollover(self, hot)
+            if r_fold is not None:
+                at = self.solve(0, off, r_fold)
+                if not (not at["detached"][hot] and abs(at["Tt"][hot] / self.fold_temperature() - 1) < 1e-3):
+                    raise ValueError("the target closure is not continuous at the fold")
+                g_fold = at["Gamma"][hot]
+                for dr in (-0.01, 0.01):
+                    if not g_fold >= self.solve(0, off, r_fold + dr)["Gamma"][hot]:
+                        raise ValueError("the target ion flux is not largest at the fold")
+        # widthRefTu is the self-consistent mean coils-off upstream temperature (D-041): with the written T_lambda the
+        # mean T_u at t = 0, every coil off and no seeding, returns it (7 significant figures)
+        mean_tu = float(self.solve(0, (0,) * N_DIVERTERS, p["fRad"])["Tu"].mean())
+        if not abs(mean_tu / p["widthRefTu"] - 1) < 1e-6:
+            raise ValueError(f"widthRefTu {p['widthRefTu']:.7g} keV is not the mean coils-off T_u {mean_tu:.7g} keV "
+                             "(MODEL.md step 8b)")
         axis = self.confinement()["axisT"]
         if not abs(axis / p["Tcore0"] - 1) < 1e-6:
             raise ValueError(f"Tcore0 {p['Tcore0']:.7g} keV is not the ISS04 axis temperature {axis:.7g} keV (MODEL.md)")
@@ -920,10 +953,56 @@ def rollover(model: Model, k: int, lo: float = 0.0, hi: float = 0.99) -> float |
     return lo
 
 
+def total_flux(model: Model, r: float) -> float:
+    """The total target particle flux (s^-1), steady, every coil off, f = r: sum_k Gamma_t,k sin(alpha) A_wet w_k / b_k,
+    the ion flux on the target (Gamma_t along B times sin alpha) integrated over each footprint (A_wet w_k / b_k, the
+    area over which the strip deposits the divertor's power)."""
+    p = model.inp.params
+    s = model.solve(0, (0,) * N_DIVERTERS, r)
+    total = 0.0
+    for k in range(N_DIVERTERS):
+        total = total + float(s["Gamma"][k]) * math.sin(p["incidence"]) * p["wettedArea"] * float(s["w"][k]) / float(s["b"][k])
+    return total
+
+
+def total_flux_peak(model: Model, lo: float = 0.0, hi: float = 0.99) -> float:
+    """The f at which the total target particle flux peaks: the largest value on a grid of step TOTAL_FLUX_GRID over
+    [lo, hi], then TOTAL_FLUX_REFINE golden-section steps inside its two neighbours (fixed counts, deterministic)."""
+    n = int(round((hi - lo) / TOTAL_FLUX_GRID))
+    grid = [lo + i * TOTAL_FLUX_GRID for i in range(n + 1)]
+    vals = [total_flux(model, r) for r in grid]
+    i = max(range(len(vals)), key=lambda j: vals[j])
+    a, b = grid[max(i - 1, 0)], grid[min(i + 1, n)]
+    inv = (math.sqrt(5) - 1) / 2
+    c, d = b - inv * (b - a), a + inv * (b - a)
+    fc, fd = total_flux(model, c), total_flux(model, d)
+    for _ in range(TOTAL_FLUX_REFINE):
+        if fc >= fd:
+            b, d, fd = d, c, fc
+            c = b - inv * (b - a)
+            fc = total_flux(model, c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + inv * (b - a)
+            fd = total_flux(model, d)
+    return 0.5 * (a + b)
+
+
+def total_radiated(model: Model, r: float) -> float:
+    """The total radiated fraction at f = r, steady, every coil off: f + (1 - f)(1 - p_bar), p_bar the power-weighted
+    plate fraction; the second term is the hydrogen ionisation and excitation loss Gamma_t (E_ion - E_rec) that the
+    model's f excludes and a bolometric f_rad includes."""
+    s = model.solve(0, (0,) * N_DIVERTERS, r)
+    shares = model.power_shares((0,) * N_DIVERTERS, r)
+    p_bar = float((shares * s["plateFraction"]).sum() / shares.sum())
+    return r + (1 - r) * (1 - p_bar)
+
+
 def detachment_scan(model: Model) -> dict:
     """Steady coils-off scan (f = r directly, beyond the seeding clamp; full correction; t = 0, where every coil off
     makes the time irrelevant): the hottest divertor's T_t, Gamma_t, plate load and detached flag at each r of
-    DETACHMENT_SCAN, every divertor's roll-over, and the quantities the fixtures compare."""
+    DETACHMENT_SCAN, every divertor's fold, the peak of the total target particle flux, the total radiated fractions,
+    and the quantities the fixtures compare."""
     p = model.inp.params
     off = (0,) * N_DIVERTERS
     hot = int(np.argmax(model.solve(0, off, p["fRad"])["q_t"]))
@@ -933,28 +1012,35 @@ def detachment_scan(model: Model) -> dict:
         return {"r": r, "Tt": float(s["Tt"][hot]), "Tu": float(s["Tu"][hot]), "gamma": float(s["Gamma"][hot]),
                 "qPlate": float(s["q_plate"][hot]), "qConducted": float(s["q_t"][hot]),
                 "detached": bool(s["detached"][hot]), "nUpOut": float(s["nUpOut"][hot]),
-                "nDetached": int(sum(s["detached"]))}
+                "nDetached": int(sum(s["detached"])), "totalFlux": total_flux(model, r),
+                "totalRadiated": total_radiated(model, r)}
 
     rows = [at(r) for r in DETACHMENT_SCAN]
     roll = [rollover(model, k) for k in range(N_DIVERTERS)]
     onset = min(r for r in roll if r is not None)
-    peak = at(roll[hot])
+    peak_r = total_flux_peak(model)
+    peak = at(peak_r)
     a35, a85, a90 = at(0.35), at(0.85), at(0.90)
-    return {"hottest": hot, "rows": rows, "rollover": roll, "onset": onset, "peak": peak,
-            "computed": {"rollover-frad": onset,
+    return {"hottest": hot, "rows": rows, "rollover": roll, "onset": onset, "totalPeak": peak, "points": {
+                "0.35": a35, "0.85": a85, "0.9": a90, "peak": peak},
+            "hotPeakDrop": at(roll[hot])["gamma"] / a90["gamma"],
+            "computed": {"rollover-frad": peak_r,
                          "peak-heat-flux-reduction-085": a35["qPlate"] / a85["qPlate"],
                          "ion-flux-ratio-085": a85["gamma"] / a35["gamma"],
-                         "ion-flux-drop-peak-to-09": peak["gamma"] / a90["gamma"]}}
+                         "ion-flux-drop-peak-to-09": peak["totalFlux"] / a90["totalFlux"]}}
 
 
 def detachment_fixtures(model: Model, scan: dict | None = None) -> list[dict]:
-    """The W7-X detachment claims (claimed) against the steady scan (computed), compared at the claim's printed
-    precision. Nothing is tuned to them."""
+    """The W7-X detachment claims (claimed, as the papers state them) against the steady scan (computed). Nothing is
+    tuned to them."""
     scan = scan or detachment_scan(model)
     out = []
-    for fid, description, claimed, decimals, src in DETACHMENT_FIXTURES:
+    for fid, description, claimed, claimed_max, comparison, decimals, src in DETACHMENT_FIXTURES:
         computed = scan["computed"][fid]
-        out.append({"id": fid, "description": description, "claimed": claimed, "computed": computed,
-                    "printedDecimals": decimals, "sourceKey": src,
-                    "matches": bool(round(computed, decimals) == round(claimed, decimals))})
+        rec = {"id": fid, "description": description, "claimed": claimed, "computed": computed,
+               "comparison": comparison, "printedDecimals": decimals, "sourceKey": src,
+               "matches": fixture_matches(computed, claimed, claimed_max, comparison, decimals)}
+        if claimed_max is not None:
+            rec["claimedMax"] = claimed_max
+        out.append(rec)
     return out

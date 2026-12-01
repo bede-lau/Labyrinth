@@ -1090,12 +1090,21 @@ two-point model's validity, and the model only labelled them.
   wettedArea, fRad and fRadMax are unchanged. The D-047 attached guard is replaced by a target-closure guard.
 - Regime checks hold: coils off 1341/929/907/1326 °C (D1, D4 above the limit); every coil on lower; every coil on +
   seeding at 0.6: 382/292/287/379 °C, every divertor detached.
-- Fixtures, claimed vs computed, all Mismatch and shown: rollover f_rad 0.5 vs 0.47; peak heat-flux reduction at
-  0.85 vs 0.35: 10 vs 12.6; ion flux at 0.85 relative to 0.35: 0.30 vs 0.43; flux drop from peak to 0.9: 3–5 vs 10.
+- Fixtures, claimed vs computed, each compared as the paper states it (equal, at least, or range; review of
+  59fddfb), all shown:
+  - rollover of the total target particle flux: Feng 0.5 (EMC3-EIRENE 0.43) vs 0.56: Mismatch. The per-divertor folds
+    are 0.47–0.56; the total flux peaks when the hottest divertors fold;
+  - peak heat-flux reduction at 0.85 vs 0.35: Schmitz "an order of magnitude" (≥ 10) vs 12.6: Match;
+  - ion flux at 0.85 relative to 0.35, at the strike point like Schmitz's probe: 0.30 vs 0.43: Mismatch;
+  - total particle-flux drop from its peak to 0.9: Feng 3–5 vs 4.4: Match.
+  The model's f excludes the hydrogen ionisation loss Γ(E_ion − E_rec), about 5 % of P, which a bolometer counts; the
+  total radiated fractions are given next to the fixtures (0.41 at f 0.35, 0.89 at 0.85).
 
 **Stated mismatches and limits.**
 - The closure puts the upstream drop in density; W7-X measured density roughly constant with temperature falling.
-- The flux drop overshoots Feng's 3–5×, mainly through the existing T_u^−5/4 footprint widening.
+- The footprint widening w ∝ T_u^−5/4 assumes fixed density, while the detached closure lowers n_u (λ_q ∝ √n would
+  narrow it again). The hottest divertor's local flux density falls 10× from its fold to 0.9 through that widening;
+  the total flux, in which the width cancels, follows the power alone (4.4×, inside Feng's 3–5).
 - T_t below T* is not computed (held there); E_rec omits the ~2.2 eV molecular part; cross-field transport in the
   islands (Feng's mechanism) is not modelled.
 - fRadMax = 0.6 was the attached-validity ceiling; every divertor now detaches at it. Kept unchanged; its rationale
@@ -1105,9 +1114,15 @@ two-point model's validity, and the model only labelled them.
 - **Scenario regime:** at SCENARIO_POWER 1.1, coils off and full correction, the 4–12 s peaks are D1 1195, D2 1309,
   D3 1246, D4 1295, D5 1214 °C. Four of five pass the limit (version 10: all five). The scenario sentence and
   `scenarioRegime.test.ts` say so; every coil on plus seeding still keeps every tile below the limit.
-- **Loop cycling:** with about 5 % less heat on the plates, the loop's 3 s release look-ahead now passes. It releases
-  seeding at about 270 °C, the tiles climb to about 1150 °C, and it re-applies seeding, about every 10 s. No sample
-  went over the limit (maximum 1147 °C). This is the policy reacting to the physics, kept as is.
+- **Loop cycling:** with about 5 % less heat on the plates, the loop's 3 s release look-ahead now passes. Measured
+  (LOOP_REPORT, 60 s runs): in the live view, seeding is first released 18–23 s after it is raised, then the loop
+  settles into a 9.9–10.1 s cycle, released for 2.3–2.6 s while the tiles climb from about 270 °C to about 1150 °C.
+  Headless at the live cadence it cycles every ~20 s or once a minute; at the exact 250-step horizon from a cold start
+  it never releases. No sample went over the limit; the hottest was 1173.4 °C (live, 68 steps a frame). The tests
+  bound the counts at the measured values plus one and assert a 25 °C margin, which that run passes by 1.6 °C. This
+  is the policy reacting to the physics, kept as is.
+- **Fixture display:** FixtureCheck (design system) gained a published lower bound ("≥ 10", "At or above published
+  bound") and "published" source wording, next to its existing range.
 - **Ions:** a detached leg holds about as many ions as before. They are about 3× slower and each is faint (γT* + E_rec),
   and they arrive less often once Γ has rolled over. The model's Γ is drawn as computed.
 

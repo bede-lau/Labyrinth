@@ -62,10 +62,10 @@ export function shareFixtureRows(fixtures: readonly ShareFixture[]): FixtureChec
 
 /** Short names of the detachment fixtures (the artifact's descriptions are long; they go in the note). */
 const DETACHMENT_LABELS: Record<string, string> = {
-  'rollover-frad': 'Radiated fraction at which the target ion flux rolls over',
+  'rollover-frad': 'Radiated fraction at which the total target particle flux rolls over',
   'peak-heat-flux-reduction-085': 'Peak heat flux at f_rad 0.35 over that at 0.85',
-  'ion-flux-ratio-085': 'Target ion flux at f_rad 0.85 over that at 0.35',
-  'ion-flux-drop-peak-to-09': 'Target ion flux at its roll-over over that at f_rad 0.9',
+  'ion-flux-ratio-085': 'Strike-point ion flux at f_rad 0.85 over that at 0.35',
+  'ion-flux-drop-peak-to-09': 'Total target particle flux at its roll-over over that at f_rad 0.9',
 };
 
 /** The first author's surname of a source ("O. Schmitz, Y. Feng, …" → "Schmitz"). */
@@ -79,12 +79,19 @@ export function detachmentClaimLabel(f: DetachmentFixture): string {
   return `Claimed (${firstAuthor(f.source)} et al.${year ? ' ' + year : ''})`;
 }
 
-/** model.detachmentFixtures as fixture rows, at the artifact's printedDecimals (the claim's printed precision). */
+/**
+ * model.detachmentFixtures as fixture rows (a published claim): "equal" at the artifact's printedDecimals, "atLeast" as a
+ * lower bound ("≥ 10"), "range" as claimed–claimedMax ("3–5"). The verdict is the artifact's `matches`, which follows the
+ * same comparison (FixtureCheck flags any disagreement between them).
+ */
 export function detachmentFixtureRows(fixtures: readonly DetachmentFixture[]): FixtureCheckData[] {
   return fixtures.map((f) => ({
     id: f.id,
     label: DETACHMENT_LABELS[f.id] ?? f.description,
     claimed: f.claimed,
+    claimSource: 'published' as const,
+    ...(f.comparison === 'range' && f.claimedMax !== undefined ? { claimedRange: [f.claimed, f.claimedMax] as const } : {}),
+    ...(f.comparison === 'atLeast' ? { claimedAtLeast: true } : {}),
     computed: f.computed,
     printedDecimals: f.printedDecimals,
     matches: f.matches,

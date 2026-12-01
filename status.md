@@ -11,11 +11,15 @@
 - Ionisation cost in the target balance (E_ion 30 eV; Krasheninnikov & Kukushkin 2017, Feng et al. 2021); past the
   fold T* = E_ion/γ ≈ 4.3 eV the closure holds T_t, rolls the particle flux over and lowers the upstream density.
   Tiles get sheath heat plus 13.6 eV recombination. Every golden regenerated; regime checks hold.
-- Fixtures claimed vs computed (all Mismatch, shown): rollover 0.5/0.47, heat-flux drop 10/13, ion flux 0.30/0.43,
-  drop from peak 4/10. Stated mismatch: the closure drops upstream density; W7-X drops temperature (Schmitz 2021).
+- Fixtures claimed vs computed (compared as each paper states it): total-flux rollover 0.5/0.56 Mismatch; heat-flux
+  drop ≥10/12.6 Match; ion flux 0.30/0.43 Mismatch; total-flux drop 3–5/4.4 Match. Stated mismatch: the closure drops upstream density; W7-X drops temperature (Schmitz 2021).
 - View: "detached (reduced closure)" and "near detachment" marks; seeding at the 0.6 ceiling detaches every divertor;
   the loop now cycles seeding about every 10 s, staying under the limit. Backend 47/47 heatfield; renderer 1824/1824.
-- Pending: browser check, review, re-verification of task 10 (and the tasks whose files changed).
+- Review of 59fddfb: CHANGES REQUESTED (fixture claims misstated, rollover mislabelled, ionisation share in the story);
+  fixed. **Open owner decision:** fRadMax = 0.6 was the attached-validity ceiling and no longer has a physical basis
+  (every divertor detaches at it); source a ceiling (e.g. W7-X's 0.8–0.9 window and its stored-energy cost) or label it
+  illustrative.
+- Pending: re-review, re-verification of tasks 01 and 10.
 - Next (v12, researched in scratchpad params_research.md): sourced wetted area (~1.5 m² machine total, Jakubowski),
   connection length (> 350 m, Feng/Pedersen), tile limit 1200 °C (Puig Sitjes 2021), NB31 conductivity, coil turns.
 

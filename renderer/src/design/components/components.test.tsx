@@ -1263,3 +1263,40 @@ describe('Callout', () => {
 test('act is available (keeps React 19 test env honest)', () => {
   expect(typeof act).toBe('function');
 });
+
+// D-052: a published lower bound ("at least 10") and a published range, with "published" in every source word.
+describe('FixtureCheck lower bound and published claims', () => {
+  test('at or above a lower bound: "≥ 10", unrounded check, Δ to bound 0, "At or above published bound"', () => {
+    const f: FixtureCheckData = { id: 'a', label: 'Heat-flux drop', claimed: 10, claimedAtLeast: true, claimSource: 'published', computed: 12.60391, printedDecimals: 0, matches: true };
+    render(<FixtureCheck fixture={f} />);
+    const g = screen.getByRole('group', { name: 'Heat-flux drop: At or above published bound. published lower bound 10, computed 12.60, distance to the bound 0.00' });
+    expect(g).toHaveAttribute('data-outcome', 'match');
+    expect(g).toHaveAttribute('data-claim', 'atLeast');
+    expect(within(g).getByTestId('claimed').textContent).toBe('≥ 10');
+    expect(within(g).getByTestId('computed').textContent).toBe('12.60');
+    expect(g.querySelector('.lab-fixture__delta')?.previousElementSibling?.textContent).toBe('Δ to bound');
+    expect(g.textContent).toContain('published lower bound');
+    expect(g.textContent).not.toContain('PRD');
+  });
+  test('below a lower bound is a mismatch with a negative distance; just below never prints as the bound', () => {
+    const f: FixtureCheckData = { id: 'b', label: 'Drop', claimed: 10, claimedAtLeast: true, claimSource: 'published', computed: 9.9999, printedDecimals: 0, matches: false };
+    render(<FixtureCheck fixture={f} />);
+    const g = screen.getByRole('group', { name: /^Drop: Below published bound\./ });
+    expect(g).toHaveAttribute('data-outcome', 'mismatch');
+    expect(within(g).getByTestId('computed').textContent).not.toBe('10.00');
+    expect(g.querySelector('.lab-fixture__delta')?.textContent).toMatch(/^−0\.0+1$/);
+  });
+  test('a flag that claims a match below the bound is a mismatch, with the bound test named', () => {
+    const f: FixtureCheckData = { id: 'c', label: 'Drop', claimed: 10, claimedAtLeast: true, computed: 8, printedDecimals: 0, matches: true };
+    expect(fixtureOutcome(f)).toEqual({ outcome: 'mismatch', inconsistent: true });
+    render(<FixtureCheck fixture={f} />);
+    expect(screen.getByText(/flag disagrees with the bound test/)).toBeInTheDocument();
+  });
+  test('a published range reads "3–5" and "Inside published range"', () => {
+    const f: FixtureCheckData = { id: 'r', label: 'Flux drop', claimed: 3, claimedRange: [3, 5], claimSource: 'published', computed: 4.388017, printedDecimals: 0, matches: true };
+    render(<FixtureCheck fixture={f} claimedLabel="Claimed (Feng et al. 2021)" />);
+    const g = screen.getByRole('group', { name: /^Flux drop: Inside published range\. published range 3 to 5, computed 4\.39/ });
+    expect(within(g).getByTestId('claimed').textContent).toBe('3–5');
+    expect(g.textContent).toContain('Claimed (Feng et al. 2021)');
+  });
+});

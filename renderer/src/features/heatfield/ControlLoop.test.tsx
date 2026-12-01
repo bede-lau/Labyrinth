@@ -68,16 +68,22 @@ test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): t
   const sim = startupSimulation(fiveTargetScenario(saved()));
   let seededFrames = 0;
   let frames = 0;
+  let seed = sim.seeding;
+  const seedingTimes: [number, number][] = [];
   const run = drive(sim, stepsPerFrame, 60, () => {
     frames++;
     if (sim.seeding === sim.model.params.fRadMax) seededFrames++;
+    if (sim.seeding !== seed) seedingTimes.push([sim.time, sim.seeding]);
+    seed = sim.seeding;
   });
   if (process.env.LOOP_REPORT) {
     writeFileSync(`${process.env.LOOP_REPORT}.component${stepsPerFrame}`,
-      JSON.stringify({ hottest: run.hottest, worstFrame: run.worstFrame, budget: run.budget, decisions: run.decisions.length }));
+      JSON.stringify({ hottest: run.hottest, worstFrame: run.worstFrame, budget: run.budget, decisions: run.decisions.length,
+        seededFraction: seededFrames / frames, seedingTimes }));
   }
-  // Switch-on early enough for the coils to ramp in before a tile crosses the limit.
-  expect(run.hottest).toBeLessThanOrEqual(sim.model.params.tileLimit);
+  // Switch-on early enough for the coils to ramp in before a tile crosses the limit, with a 25 °C margin (D-052
+  // review). Measured: hottest 1154.6 °C at 17 steps a frame, 1173.4 °C at 68 (1.6 °C inside the margin).
+  expect(run.hottest).toBeLessThan(sim.model.params.tileLimit - 25);
   // No frame runs a long forecast (a release look-ahead alone is 3,000 steps), and the loop did forecast.
   expect(run.worstFrame).toBeLessThanOrEqual(run.budget);
   expect(run.worstFrame).toBeGreaterThan(0);
@@ -86,11 +92,13 @@ test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): t
   expect(run.decisions.length).toBeGreaterThan(100);
   expect(sim.commandedCoils.every(Boolean)).toBe(true);
   // The physical sweep cannot hold the tiles at this power: the loop raised the seeding target, and it is in force most
-  // of the time. Version 11 (D-052): with ~5 % less on the plates the release look-ahead can now pass, so seeding is
-  // released from time to time (tiles ~270 °C) and raised again ~2.5 s later (~1150 °C, still below the limit): a slow
-  // limit cycle of ~10 s that ended the run seeded in version 10 and may end it either way now (not retuned).
+  // of the time. Version 11 (D-052, not retuned), measured (LOOP_REPORT): first raised at ~6 s, first released 18–23 s
+  // later, then a limit cycle of 9.9–10.1 s: released (tiles ~270 °C) for 2.3–2.6 s, raised again at ~1150 °C. Seeded
+  // 70 % of frames at 17 steps a frame (4 releases), 80 % at 68 (4 releases, the run ends released). Bounds below the
+  // measured: seeded > 60 %, at most 5 releases.
   expect(run.decisions.some((d) => d.seeding === sim.model.params.fRadMax)).toBe(true);
   expect(seededFrames / frames).toBeGreaterThan(0.6);
+  expect(seedingTimes.filter(([, r]) => r === sim.model.params.fRad).length).toBeLessThanOrEqual(5);
 }, 300_000);
 
 /** A model whose edge heating has gone away: with the coils on, everything is cool, and the coils may go off. */

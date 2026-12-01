@@ -64,7 +64,7 @@ document exactly; a change here changes both implementations and the golden valu
 | B0 | B_0 | 2.5 | T | reference field |
 | sigmaTheta | σ_θ | 0.12 | rad | width in θ of the target strip at B_0 and T_λ (illustrative) |
 | widthExponent | e_λ | -1.25 | – | footprint width ∝ T_u^e_λ: λ_q = (χ_⊥ τ_∥)^½ with the conduction-limited parallel loss time τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), χ_⊥ and n fixed (a modelling choice: the sheath-limited estimate gives −1/4, measured widths depend mainly on the poloidal field) |
-| widthRefTu | T_λ | 0.216022 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), re-derived for version 11 (0.216125 in versions 8–10) |
+| widthRefTu | T_λ | 0.2160215 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), re-derived for version 11 and written to 7 significant figures; the build checks it to 1e-6 (0.216125 in versions 8–10) |
 | sweepAmplitude | A_s | 0.0283019 | rad | strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046) |
 | sweepFrequency | f | 5 | Hz | coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020) |
 | epsilon | ε | 0.00072 | – | relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (the turn count is assumed, not sourced) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046) |
@@ -249,8 +249,11 @@ and every coil on, at f = fRad and at f = fRadMax, that the edge solution is fin
 satisfies the target power balance q_∥ = Γ_t·e·(γT_t + E_ion) (Γ_t = n_t c_s, 2n_tT_t = n_uT_u) to 1e-6 and that every
 detached one sits exactly at T* with n_u,out < n_u. Version 11 replaces version 9's refusal of an fRadMax at which T_t,
 every coil off, falls below 8 eV (the closure now detaches there instead of failing) with: γ > 0, 0 ≤ E_rec ≤ E_ion (the
-plate cannot receive more than was conducted) and the closure continuous at its fold (the hot root at D = 0 equals T*
-to 1e-12). It still requires 0 ≤ fRad ≤ fRadMax < 1 and τ_rad > 0.
+plate cannot receive more than was conducted) and the closure across its fold on a real solve: the hottest divertor,
+every coil off, scanned in f across its fold (60-step bisection on its detached flag) must reach T* from the attached
+side to 1e-3 and have its largest ion flux there (not below its value 0.01 to either side). It also checks that
+widthRefTu returns as the mean coils-off T_u at t = 0 to 1e-6 (as for Tcore0), and still requires
+0 ≤ fRad ≤ fRadMax < 1 and τ_rad > 0.
 
 ## Diagnostics (functions of a state and its time t)
 
@@ -355,7 +358,7 @@ Sources: GAO26 = Y. Gao et al., Nucl. Fusion 66 (2026) 076015, doi:10.1088/1741-
 al., Plasma Phys. Control. Fusion 60 (2018) 124002, doi:10.1088/1361-6587/aae96b.
 **Version 11 (D-052), measured, not retuned** (Pheat, wettedArea, fRad, fRadMax unchanged; the version-10 numbers above
 are superseded where they differ). Consistency values re-derived as the build derives them: `widthRefTu` 0.216125 →
-**0.216022** keV (the self-consistent mean coils-off T_u at t = 0, D-041's definition; the same fixed point with E_ion = 0
+**0.2160215** keV (the self-consistent mean coils-off T_u at t = 0, D-041's definition, 7 significant figures; the same fixed point with E_ion = 0
 gives 0.216127, so the version-8 value already sat 1·10⁻⁵ off it), then `Tcore0` 3.381326 → **3.381538** keV (ISS04 axis
 temperature with the new mean T_u). Every coil off at 3 s: T_u 225.1/207.7/206.6/224.6 eV, T_t 39.38/23.13/22.25/38.78 eV
 (version 10: 48.4/32.5/31.6/47.8), every divertor attached; conducted peak loads q_t 17.04/12.88/12.64/16.89 MW/m², plate
@@ -373,29 +376,45 @@ reaches 7.04 eV, attached but below tTargetMin (marked). All three operating-poi
 Detachment scan (version 11; a test, steady, every coil off, full correction, f = r directly, so beyond the seeding
 clamp), hottest divertor D1:
 
-| f_rad | T_t (eV) | T_u (eV) | Γ_t / Γ_t(0.3) | q_plate / q_plate(0.3) | detached | n_u,out / n_u |
-|---|---|---|---|---|---|---|
-| 0.30 | 39.38 | 225.1 | 1.000 | 1.000 | no | 1.000 |
-| 0.40 | 25.06 | 210.1 | 1.170 | 0.764 | no | 1.000 |
-| 0.50 | 12.92 | 193.7 | 1.502 | 0.540 | no (D2, D3 yes) | 1.000 |
-| 0.55 | 6.89 | 184.8 | 1.962 | 0.420 | no | 1.000 |
-| 0.60 | 4.29 | 175.4 | 2.131 | 0.321 | yes | 0.902 |
-| 0.70 | 4.29 | 154.3 | 1.362 | 0.205 | yes | 0.655 |
-| 0.80 | 4.29 | 128.9 | 0.725 | 0.109 | yes | 0.418 |
-| 0.85 | 4.29 | 113.4 | 0.463 | 0.070 | yes | 0.303 |
-| 0.90 | 4.29 | 94.7 | 0.247 | 0.037 | yes | 0.193 |
+| f | T_t (eV) | T_u (eV) | Γ_t / Γ_t(0.3) | q_plate / q_plate(0.3) | detached | n_u,out / n_u | total flux (10²³ s⁻¹) | total radiated |
+|---|---|---|---|---|---|---|---|---|
+| 0.30 | 39.38 | 225.1 | 1.000 | 1.000 | no | 1.000 | 1.408 | 0.349 |
+| 0.35 | 31.91 | 217.7 | 1.074 | 0.880 | no | 1.000 | 1.599 | 0.406 |
+| 0.40 | 25.06 | 210.1 | 1.170 | 0.764 | no | 1.000 | 1.867 | 0.465 |
+| 0.50 | 12.92 | 193.7 | 1.502 | 0.540 | no (D2, D3 yes) | 1.000 | 2.931 | 0.603 |
+| 0.55 | 6.89 | 184.8 | 1.962 | 0.420 | no | 1.000 | 3.125 | 0.659 |
+| 0.60 | 4.29 | 175.4 | 2.131 | 0.321 | yes | 0.902 | 3.121 | 0.709 |
+| 0.70 | 4.29 | 154.3 | 1.362 | 0.205 | yes | 0.655 | 2.341 | 0.782 |
+| 0.80 | 4.29 | 128.9 | 0.725 | 0.109 | yes | 0.418 | 1.560 | 0.855 |
+| 0.85 | 4.29 | 113.4 | 0.463 | 0.070 | yes | 0.303 | 1.170 | 0.891 |
+| 0.90 | 4.29 | 94.7 | 0.247 | 0.037 | yes | 0.193 | 0.780 | 0.927 |
 
-The ion flux rolls over at the fold: D1 0.561, D2 0.475, D3 0.469, D4 0.559 (fixed 60-step bisection on the detached
-flag); the colder divertors first, so the machine-wide onset is 0.469. The plate load falls faster than the power
-because the footprint widens as T_u falls (w ∝ T_u^(−5/4)) and the plate fraction drops to (E_ion + E_rec)/(2E_ion) =
-0.727 once detached. Fixtures (`model.detachmentFixtures`, claimed against computed at the claim's printed precision,
-nothing tuned; 0.85 and 0.9 lie above fRadMax, so they are steady values of the closure, not states the actuator
-reaches): rollover-frad claimed 0.5 (Feng et al. 2021, experiment: "at which frad exceeds 50%"; EMC3-EIRENE 0.43),
-computed 0.469 (2 decimals: no match); peak-heat-flux-reduction-085, q_plate(0.35)/q_plate(0.85), claimed 10 (Schmitz
-et al. 2021, "an order of magnitude"), computed 12.6 (no match); ion-flux-ratio-085, Γ_t(0.85)/Γ_t(0.35), claimed 0.30
-(Schmitz et al., "to 30% of the attached values"), computed 0.431 (no match); ion-flux-drop-peak-to-09, Γ_t at the
-roll-over over Γ_t(0.9), claimed 4 (Feng et al., EMC3-EIRENE: a factor of 3–5), computed 10.0 (no match: the closure
-drops the flux too far at 0.9, while its ion-flux fall at 0.85 is too small). Stated mismatch: the closure's upstream
+The total flux is the target particle flux integrated over the four footprints, Σ_k Γ_t,k·sin α·A_wet·w_k/b_k (the area
+over which the strip deposits each divertor's power). The total radiated fraction is f + (1 − f)(1 − p̄), p̄ the
+power-weighted plate fraction: **the model's f excludes the hydrogen ionisation and excitation loss Γ_t·(E_ion − E_rec)**
+(4.9 % of P_heat at f 0.3, 5.6 % at 0.35), which a bolometric f_rad includes; f is the radiated fraction upstream of the
+recycling region, Feng et al.'s P_in·f_rad term.
+
+Each divertor's ion flux rolls over at its fold: D1 0.561, D2 0.475, D3 0.469, D4 0.559 (fixed 60-step bisection on
+the detached flag); the colder divertors first. The **total** flux peaks at f 0.561, where D1 and D4 fold (their flux
+rises steeply into the fold, while D2 and D3 have been falling since 0.47): found on a 0.001 grid over [0, 0.99] and 60
+golden-section steps inside the best cell (`total_flux_peak`). The plate load falls faster than the power because the
+footprint widens as T_u falls (w ∝ T_u^(−5/4)) and the plate fraction drops to (E_ion + E_rec)/(2E_ion) = 0.727 once
+detached. **The widening assumes a fixed density** (step 8b: χ_⊥ and n fixed), while the detached closure lowers n_u
+(λ_q ∝ √n at fixed χ_⊥ would narrow the footprint again): the hottest divertor's peak flux density falls by 10.0 from
+its fold to f 0.9, and that overshoot rests on the widening; the total flux, in which the width cancels (Γ_t·w/b ∝ P_k
+once detached), follows the power alone: 4.4, inside Feng et al.'s 3–5.
+Fixtures (`model.detachmentFixtures`; claimed as the papers state them, `comparison` equal at the printed precision,
+atLeast, or range with `claimedMax`; nothing tuned; 0.85 and 0.9 lie above fRadMax, so they are steady values of the
+closure, not states the actuator reaches; each description states that f excludes the ionisation and excitation loss):
+rollover-frad, the f of the total-flux peak, claimed 0.5 equal at 2 decimals (Feng et al. 2021, experiment: "at which
+frad exceeds 50%"; EMC3-EIRENE has its maximum at 0.43), computed 0.561 (total radiated 0.681): **no match**;
+peak-heat-flux-reduction-085, q_plate(0.35)/q_plate(0.85) of the hottest divertor, claimed at least 10 (Schmitz et al.
+2021: > 5 → < 0.5 MW/m², "an order of magnitude"), computed 12.6: **matches**; ion-flux-ratio-085, the hottest
+divertor's Γ_t(0.85)/Γ_t(0.35) (a local flux density, like Schmitz's probe), claimed 0.30 equal at 2 decimals ("to 30%
+of the attached values"), computed 0.431: **no match**; ion-flux-drop-peak-to-09, total flux at its peak over that at
+0.9 (Feng's is a total recycling flux), claimed 3–5 (EMC3-EIRENE), computed 4.39: **matches**. Total radiated
+fraction at the points used: 0.406 at f 0.35, 0.681 at the peak, 0.891 at 0.85, 0.927 at 0.9. Stated mismatch: the closure's upstream
 drop lands in the density (n_u,out 0.30·n_u at 0.85 while T_u falls only from 225 to 113 eV), whereas W7-X measured n_sep
 roughly constant at ~4·10¹⁹ m⁻³ with the edge temperature falling (Schmitz et al., Nucl. Fusion 61 (2021) 016026,
 doi:10.1088/1741-4326/abb51e); Feng et al. trace the flux drop to the upstream (LCFS) pressure set by cross-field

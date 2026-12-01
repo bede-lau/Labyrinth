@@ -93,6 +93,13 @@ test('H7 version 11 (D-052): the closure parameters, the checkpoints’ detached
   );
   expect(broken((a) => delete (a.model as Partial<typeof a.model>).detachmentFixtures)).toBe('model.detachmentFixtures is missing or empty (D-052)');
   expect(broken((a) => (a.model.detachmentFixtures[0]!.printedDecimals = 1.5))).toMatch(/^model\.detachmentFixtures entry rollover-frad needs/);
+  expect(broken((a) => ((a.model.detachmentFixtures[0] as { comparison: string }).comparison = 'roughly'))).toBe(
+    'model.detachmentFixtures entry rollover-frad: comparison must be one of equal, atLeast, range',
+  );
+  expect(broken((a) => delete a.model.detachmentFixtures[3]!.claimedMax)).toBe(
+    'model.detachmentFixtures entry ion-flux-drop-peak-to-09: claimedMax (≥ claimed) belongs to a "range" comparison only',
+  );
+  expect(broken((a) => (a.model.detachmentFixtures[1]!.claimedMax = 20))).toMatch(/peak-heat-flux-reduction-085: claimedMax/);
   expect(ART.model.golden.scenarios.every((sc) => sc.checkpoints.every((c) => c.detached?.length === 4))).toBe(true);
 });
 

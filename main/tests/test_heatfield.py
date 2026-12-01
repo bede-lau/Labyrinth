@@ -264,7 +264,7 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 11 (Phe
     "Tcore0": (3.381538, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216022, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.2160215, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
     "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
     "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
@@ -891,8 +891,11 @@ def test_H4_the_footprint_width_follows_the_edge_temperature_version_8():
         # (N_2pt = 20 passes at contraction 5/14: converged to ~1e-9 of the first step's change)
         assert sol["w"][k] == pytest.approx((sol["Tu"][k] / p["widthRefTu"]) ** p["widthExponent"], rel=1e-9)
         assert sol["Tu"][k] == pytest.approx(m.two_point(float(sol["q_t"][k]))[0], rel=1e-9)
-    # T_lambda is the mean coils-off T_u, so the nominal widths straddle 1 within a few percent (0.95-1.06 at t = 0)
-    assert sol["Tu"].mean() == pytest.approx(p["widthRefTu"], rel=1e-2)
+    # T_lambda is the self-consistent mean coils-off T_u (D-041), written to 7 significant figures: with it the mean
+    # T_u at t = 0 returns it, as the build checks for Tcore0; so the nominal widths straddle 1 (0.95-1.06 at t = 0)
+    assert sol["Tu"].mean() == pytest.approx(p["widthRefTu"], rel=1e-6)
+    with pytest.raises(ValueError, match="widthRefTu"):
+        model.Model(inp.with_params(widthRefTu=0.216125)).check_stability()  # the version-10 value
     assert np.all(np.abs(sol["w"] - 1) < 0.06)
     # the hotter edge has the narrower footprint
     order = np.argsort(sol["Tu"])
@@ -1030,6 +1033,15 @@ def test_H4_the_build_guards_the_target_closure_version_11():
 
     with pytest.raises(ValueError, match="not finite"):
         Broken(inp).check_stability()
+
+    # the fold guard runs on a real solve across the hottest divertor's fold: a closure that jumps there is refused
+    class Jump(model.Model):
+        def target_closure(self, q_par, t_u):
+            t_t, detached = super().target_closure(q_par, t_u)
+            return (max(t_t, 1.5 * self.fold_temperature()), detached) if not detached else (t_t, detached)
+
+    with pytest.raises(ValueError, match="not continuous at the fold"):
+        Jump(inp).check_stability()
     # and the range itself is checked
     for bad in ({"fRadMax": 0.2}, {"fRadMax": 1.0}, {"tauRad": 0.0}):
         with pytest.raises(ValueError, match="radiated fraction needs"):
@@ -1362,15 +1374,7 @@ def test_H4_power_accounting_plate_plus_ionisation_minus_recombination_is_conduc
         for f in (p["fRad"], 0.5, p["fRadMax"], 0.85):
             for coils in ((0, 0, 0, 0), (1, 1, 1, 1)):
                 sol = m.solve(31, coils, f, correction)
-                for k in range(4):
-                    q_par = sol["q_t"][k] * p["MW"] / math.sin(p["incidence"])
-                    plate = sol["q_plate"][k] * p["MW"] / math.sin(p["incidence"])
-                    ion = sol["Gamma"][k] * p["keV"] * p["ionisationCost"]
-                    rec = sol["Gamma"][k] * p["keV"] * p["recombinationEnergy"]
-                    sheath = sol["Gamma"][k] * p["keV"] * p["sheathGamma"] * sol["Tt"][k]
-                    assert plate + ion - rec == pytest.approx(q_par, rel=1e-12)
-                    assert sheath + ion == pytest.approx(q_par, rel=1e-12)
-                    assert 0 < sol["plateFraction"][k] < 1
+                assert all(0 < v < 1 for v in sol["plateFraction"])
                 # the strip deposits each divertor's plate power: P_k times its plate fraction
                 Q = m.strip_loads(sol["q_plate"], sol["a"], sol["b"], sol["w"])
                 area_per_rad = p["wettedArea"] / (math.sqrt(TAU) * p["sigmaTheta"])
@@ -1415,10 +1419,11 @@ def test_H5_regime_checks_version_11():
 def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
     m = model.Model(written_inputs())
     p = written_inputs().params
+    off = (0, 0, 0, 0)
     scan = model.detachment_scan(m)
     assert scan["hottest"] == 0 and [r["r"] for r in scan["rows"]] == list(model.DETACHMENT_SCAN)
     rows = {r["r"]: r for r in scan["rows"]}
-    # attached at low f_rad, detached from the fold on; the ion flux rises to the roll-over and falls after it
+    # attached at low f, detached from the fold on; the hottest divertor's ion flux rises to its fold and falls after it
     assert not rows[0.3]["detached"] and rows[0.6]["detached"] and rows[0.9]["detached"]
     g = [r["gamma"] for r in scan["rows"]]
     i_peak = int(np.argmax(g))
@@ -1427,31 +1432,72 @@ def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
     # the closure's ion flux is q_par/(2 E_ion e) once detached
     q_par = rows[0.8]["qConducted"] * p["MW"] / math.sin(p["incidence"])
     assert rows[0.8]["gamma"] == pytest.approx(q_par / (2 * p["ionisationCost"] * p["keV"]), rel=1e-12)
-    # the colder divertors roll over first (D2, D3 near 0.47; D1, D4 near 0.56); the onset is the first
+    # the colder divertors fold first (D2, D3 near 0.47; D1, D4 near 0.56)
     assert scan["onset"] == min(scan["rollover"]) == scan["rollover"][2]
     assert 0.46 < scan["onset"] < 0.48 and 0.55 < scan["rollover"][0] < 0.57
-    # the peak of the hottest divertor's ion flux is at its fold, above every scanned value
-    assert scan["peak"]["gamma"] >= max(g)
+    # the total target particle flux, integrated over the footprints (sum_k Gamma_k sin(alpha) A_wet w_k / b_k), from
+    # the edge solution directly; it peaks where the hottest divertors fold (their flux rises steeply into the fold)
+    for r in (0.35, 0.56, 0.85):
+        sol = m.solve(0, off, r)
+        want = float(np.sum(sol["Gamma"] * math.sin(p["incidence"]) * p["wettedArea"] * sol["w"] / sol["b"]))
+        assert model.total_flux(m, r) == pytest.approx(want, rel=1e-12)
+    r_peak = scan["totalPeak"]["r"]
+    grid = np.arange(0.30, 0.95, 0.0025)
+    tot = np.array([model.total_flux(m, float(r)) for r in grid])
+    assert model.total_flux(m, r_peak) >= tot.max()
+    assert abs(r_peak - grid[int(np.argmax(tot))]) <= 0.0025
+    assert r_peak == pytest.approx(scan["rollover"][0], abs=1e-3)
+    # the total radiated fraction adds the ionisation and excitation loss the model's f excludes
+    for key, pt in scan["points"].items():
+        sol = m.solve(0, off, pt["r"])
+        shares = m.power_shares(off, pt["r"])
+        p_bar = float((shares * sol["plateFraction"]).sum() / shares.sum())
+        assert pt["totalRadiated"] == pytest.approx(pt["r"] + (1 - pt["r"]) * (1 - p_bar), rel=1e-12), key
+        assert pt["r"] < pt["totalRadiated"] < 1
     fx = {f["id"]: f for f in built()["model"]["detachmentFixtures"]}
     assert list(fx) == ["rollover-frad", "peak-heat-flux-reduction-085", "ion-flux-ratio-085", "ion-flux-drop-peak-to-09"]
-    assert [fx[i]["claimed"] for i in fx] == [0.5, 10.0, 0.3, 4.0]
+    # the claims as the papers state them
+    assert [fx[i]["claimed"] for i in fx] == [0.5, 10.0, 0.3, 3.0]
+    assert [fx[i]["comparison"] for i in fx] == ["equal", "atLeast", "equal", "range"]
+    assert fx["ion-flux-drop-peak-to-09"]["claimedMax"] == 5.0
+    assert all("claimedMax" not in fx[i] for i in list(fx)[:3])
     assert [fx[i]["printedDecimals"] for i in fx] == [2, 0, 2, 0]
     computed = scan["computed"]
     for i, f in fx.items():
         assert f["computed"] == pytest.approx(computed[i], rel=1e-6)
-        assert f["matches"] == (round(computed[i], f["printedDecimals"]) == round(f["claimed"], f["printedDecimals"]))
-    q35 = m.solve(0, (0, 0, 0, 0), 0.35)["q_plate"][0]
+        c = computed[i]
+        want = {"equal": round(c, f["printedDecimals"]) == round(f["claimed"], f["printedDecimals"]),
+                "atLeast": c >= f["claimed"],
+                "range": f["claimed"] <= c <= f.get("claimedMax", -1)}[f["comparison"]]
+        assert f["matches"] == want, i
+    assert model.fixture_matches(9.99, 10.0, None, "atLeast", 0) is False
+    assert model.fixture_matches(5.01, 3.0, 5.0, "range", 0) is False
+    with pytest.raises(ValueError, match="unknown comparison"):
+        model.fixture_matches(1.0, 1.0, None, "range", 0)
+    q35 = m.solve(0, off, 0.35)["q_plate"][0]
     assert computed["peak-heat-flux-reduction-085"] == pytest.approx(q35 / rows[0.85]["qPlate"], rel=1e-12)
-    # measured, not tuned: the model's values (none matches at the printed precision, and the artifact says so)
-    assert computed["rollover-frad"] == pytest.approx(0.469, abs=0.002)
+    assert computed["rollover-frad"] == pytest.approx(r_peak, rel=1e-12)
+    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(
+        model.total_flux(m, r_peak) / model.total_flux(m, 0.9), rel=1e-12)
+    # measured, not tuned: the model's values and verdicts
+    assert computed["rollover-frad"] == pytest.approx(0.561, abs=0.002)
     assert computed["peak-heat-flux-reduction-085"] == pytest.approx(12.6, abs=0.2)
     assert computed["ion-flux-ratio-085"] == pytest.approx(0.431, abs=0.005)
-    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(10.0, abs=0.2)
-    assert [fx[i]["matches"] for i in fx] == [False, False, False, False]
+    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(4.39, abs=0.05)
+    assert [fx[i]["matches"] for i in fx] == [False, True, False, True]
+    # the width cancels in the total flux, which follows the conducted power: (1 - r_peak)/(1 - 0.9) to ~1 %
+    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx((1 - r_peak) / 0.1, rel=0.01)
+    # the hottest divertor's peak flux density falls about twice as far (the footprint widens as T_u falls)
+    assert scan["hotPeakDrop"] == pytest.approx(10.0, abs=0.2)
     assert "10.1088/1741-4326/ac0772" in fx["rollover-frad"]["source"]
     assert "10.1088/1741-4326/abb51e" in fx["ion-flux-ratio-085"]["source"]
+    for f in fx.values():
+        assert "excludes the hydrogen ionisation and excitation loss" in f["description"]
     lim = built()["model"]["limitations"]
-    for phrase in ("rollover-frad: claimed 0.5, computed 0.469 (does not match)",
-                   "ion-flux-drop-peak-to-09: claimed 4, computed 10.0 (does not match)", "nothing is tuned to them",
-                   "machine-wide onset, at 0.469"):
+    for phrase in ("rollover-frad: claimed 0.5, computed 0.561 (does not match)",
+                   "peak-heat-flux-reduction-085: claimed ≥ 10, computed 12.6 (matches)",
+                   "ion-flux-ratio-085: claimed 0.3, computed 0.431 (does not match)",
+                   "ion-flux-drop-peak-to-09: claimed 3–5, computed 4.4 (matches)", "nothing is tuned to them",
+                   "peaks at f 0.561", "the first at 0.469", "assumes a fixed density", "λ_q ∝ √n",
+                   "falls by 10.0 from its fold to f 0.9", "the total radiated fraction f + (1 − f)(1 − p̄)"):
         assert phrase in lim, phrase

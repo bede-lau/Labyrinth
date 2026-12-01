@@ -37,14 +37,19 @@ export interface Provenance {
  * - `claimSource` is where the claim is printed: "prd" (PRD.md, also when absent) or "task" (only the
  *   feature's tasks/<NN>/TASK.md prints it; it is labelled a TASK.md figure, never a PRD one).
  * - `claimedRange` [lo, hi] is that range; then `matches` means lo ≤ computed ≤ hi, unrounded.
+ * - `claimedAtLeast` (renderer-only, D-052): `claimed` is a lower bound ("at least 10"); `matches` means
+ *   computed ≥ claimed, unrounded. A range wins over it.
+ * - `claimSource` "published" (renderer-only): the claim is a published paper's (named by the call site's
+ *   `claimedLabel`); every word that names the source says "published", never PRD.
  * - `basis` "arithmetic" marks a check that only redid arithmetic on PRD-reported inputs; absent = "data".
  */
 export interface FixtureCheckData {
   id: string;
   label: string;
   claimed: number | null;
-  claimSource?: 'prd' | 'task';
+  claimSource?: 'prd' | 'task' | 'published';
   claimedRange?: readonly [number, number];
+  claimedAtLeast?: boolean;
   computed: number | null;
   printedDecimals: number;
   matches: boolean | null;

@@ -280,18 +280,20 @@
           }
         },
         "detachmentFixtures": {
-          "description": "Version 11 (D-052): the detachment closure compared with W7-X (Schmitz et al., Nucl. Fusion 61 (2021) 016026; Feng et al., Nucl. Fusion 61 (2021) 086012). claimed = the published number; computed = the model's steady coils-off scan; matches = equal when both are rounded to printedDecimals decimals (the claim's printed precision). Mismatches are displayed.",
+          "description": "Version 11 (D-052): the detachment closure compared with W7-X (Schmitz et al., Nucl. Fusion 61 (2021) 016026; Feng et al., Nucl. Fusion 61 (2021) 086012). claimed = the published number as the paper states it (with claimedMax for a range); computed = the model's steady coils-off scan; matches follows comparison: equal = equal when both are rounded to printedDecimals decimals (the claim's printed precision), atLeast = computed >= claimed, range = claimed <= computed <= claimedMax. Mismatches are displayed.",
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["id", "description", "claimed", "computed", "printedDecimals", "matches", "source"],
+            "required": ["id", "description", "claimed", "computed", "comparison", "printedDecimals", "matches", "source"],
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
               "description": { "type": "string" },
               "claimed": { "type": "number" },
               "computed": { "type": "number" },
+              "claimedMax": { "type": "number", "description": "upper end of the claimed range (comparison range only)" },
+              "comparison": { "enum": ["equal", "atLeast", "range"] },
               "printedDecimals": { "type": "integer", "minimum": 0 },
               "matches": { "type": "boolean" },
               "source": { "type": "string" }

@@ -16,8 +16,15 @@ export type FixtureOutcome = 'match' | 'mismatch' | 'unknown';
  */
 export type FixtureBasis = 'data' | 'arithmetic';
 
-/** The claim side of a fixture: a printed value, a printed range (D-023), or nothing to compare with. */
-type Claim = { kind: 'value'; value: number } | { kind: 'range'; lo: number; hi: number } | { kind: 'none' };
+/**
+ * The claim side of a fixture: a printed value, a printed range (D-023), a lower bound ("at least", D-052), or nothing
+ * to compare with.
+ */
+type Claim =
+  | { kind: 'value'; value: number }
+  | { kind: 'range'; lo: number; hi: number }
+  | { kind: 'atLeast'; lo: number }
+  | { kind: 'none' };
 
 function claimOf(f: FixtureCheckData): Claim {
   // A range wins over `claimed`: an old artifact put the range's midpoint there, a value the PRD never printed.
@@ -25,7 +32,8 @@ function claimOf(f: FixtureCheckData): Claim {
     const [a, b] = f.claimedRange;
     return { kind: 'range', lo: Math.min(a, b), hi: Math.max(a, b) };
   }
-  return f.claimed === null || !Number.isFinite(f.claimed) ? { kind: 'none' } : { kind: 'value', value: f.claimed };
+  if (f.claimed === null || !Number.isFinite(f.claimed)) return { kind: 'none' };
+  return f.claimedAtLeast ? { kind: 'atLeast', lo: f.claimed } : { kind: 'value', value: f.claimed };
 }
 
 const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
@@ -56,9 +64,10 @@ function fixedFull(v: number): string {
   return v < 0 ? `−${out}` : out;
 }
 
-/** Where the claim is printed (contract `claimSource`): "TASK.md" for "task", else "PRD". */
-type SourceWord = 'PRD' | 'TASK.md';
-const sourceWord = (f: FixtureCheckData): SourceWord => (f.claimSource === 'task' ? 'TASK.md' : 'PRD');
+/** Where the claim is printed (contract `claimSource`): "TASK.md" for "task", "published" for "published", else "PRD". */
+type SourceWord = 'PRD' | 'TASK.md' | 'published';
+const sourceWord = (f: FixtureCheckData): SourceWord =>
+  f.claimSource === 'task' ? 'TASK.md' : f.claimSource === 'published' ? 'published' : 'PRD';
 
 /**
  * Outcome, conservatively. A match needs BOTH the data's `matches` flag and the values: identical
@@ -70,7 +79,12 @@ export function fixtureOutcome(f: FixtureCheckData): { outcome: FixtureOutcome; 
   const claim = claimOf(f);
   if (claim.kind === 'none' || f.computed === null || f.matches === null) return { outcome: 'unknown', inconsistent: false };
   const d = placesOf(f.printedDecimals);
-  const agrees = claim.kind === 'range' ? inRange(f.computed, claim.lo, claim.hi) : formatNumber(claim.value, d) === formatNumber(f.computed, d);
+  const agrees =
+    claim.kind === 'range'
+      ? inRange(f.computed, claim.lo, claim.hi)
+      : claim.kind === 'atLeast'
+        ? f.computed >= claim.lo
+        : formatNumber(claim.value, d) === formatNumber(f.computed, d);
   if (f.matches && agrees) return { outcome: 'match', inconsistent: false };
   return { outcome: 'mismatch', inconsistent: f.matches !== agrees };
 }
@@ -93,10 +107,13 @@ function words(outcome: FixtureOutcome, basis: FixtureBasis, claim: Claim, compu
   if (outcome === 'match') {
     if (claim.kind === 'range')
       return basis === 'arithmetic' ? { icon: 'equals', text: `Arithmetic in ${source} range` } : { icon: 'check', text: `Inside ${source} range` };
+    if (claim.kind === 'atLeast')
+      return basis === 'arithmetic' ? { icon: 'equals', text: `Arithmetic at or above ${source} bound` } : { icon: 'check', text: `At or above ${source} bound` };
     return basis === 'arithmetic' ? ARITHMETIC_MATCH : OUTCOME.match;
   }
   // "Outside" only when the value is outside; a flag that says no to a value inside is a plain mismatch.
   if (outcome === 'mismatch' && claim.kind === 'range' && computedInRange === false) return { icon: 'cross', text: `Outside ${source} range` };
+  if (outcome === 'mismatch' && claim.kind === 'atLeast' && computedInRange === false) return { icon: 'cross', text: `Below ${source} bound` };
   return OUTCOME[outcome];
 }
 
@@ -201,6 +218,21 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
       delta = distanceText(distance, shown.decimals);
       deltaSpoken = `, distance to the range ${spokenSigned(delta)}`;
     }
+  } else if (claim.kind === 'atLeast') {
+    // A lower bound: "≥ 10". Checked unrounded, printed as a range is (more decimals near the bound); Δ is the
+    // distance below the bound, 0 at or above it.
+    const lo = boundText(claim.lo, d);
+    claimedText = `≥ ${lo}`;
+    claimedSpoken = `${source} lower bound ${lo}${unitSpoken}`;
+    deltaKey = 'Δ to bound';
+    if (c === null) computedText = formatNumber(c, d);
+    else {
+      const shown = rangeComputed(c, claim.lo, Number.POSITIVE_INFINITY, d);
+      computedText = shown.text;
+      computedInRange = c >= claim.lo;
+      delta = distanceText(c < claim.lo ? c - claim.lo : 0, shown.decimals);
+      deltaSpoken = `, distance to the bound ${spokenSigned(delta)}`;
+    }
   } else {
     claimedText = claim.kind === 'value' ? formatNumber(claim.value, d) : '—';
     claimedSpoken = claim.kind === 'value' ? `Claimed ${claimedText}${unitSpoken}` : 'Claimed value not available';
@@ -212,7 +244,7 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
     }
   }
   const o = words(outcome, basis, claim, computedInRange, source);
-  const disagreement = claim.kind === 'range' ? 'the range test' : 'the printed values';
+  const disagreement = claim.kind === 'range' ? 'the range test' : claim.kind === 'atLeast' ? 'the bound test' : 'the printed values';
   const spoken =
     `${fixture.label}: ${o.text}. ${claimedSpoken}, ` +
     (c === null ? 'computed value not available' : `computed ${computedText}${unitSpoken}`) +
@@ -233,7 +265,9 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
         <span className="lab-fixture__name">{fixture.label}</span>
       </div>
       <div className="lab-fixture__cell">
-        <span className="lab-fixture__k">{claimedLabel ?? (claim.kind === 'range' ? `${source} range` : `Claimed (${source})`)}</span>
+        <span className="lab-fixture__k">
+          {claimedLabel ?? (claim.kind === 'range' ? `${source} range` : claim.kind === 'atLeast' ? `${source} lower bound` : `Claimed (${source})`)}
+        </span>
         <span className="lab-fixture__v lab-num" data-testid="claimed">
           {/* A range never breaks at its dash ("3100–" / "3200"); only the unit after it may wrap. */}
           {claim.kind === 'range' ? <span className="lab-fixture__range">{claimedText}</span> : claimedText}

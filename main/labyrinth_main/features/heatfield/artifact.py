@@ -251,23 +251,40 @@ DETACHMENT_SOURCES = {"feng": FENG21, "schmitz": SCHMITZ21}
 
 
 def detachment_fixtures(fixtures: list[dict]) -> list[dict]:
-    """model.detachmentFixtures: W7-X's detachment claims (claimed) against the steady scan (computed), with the
-    printed precision of each claim and its source."""
-    return [{"id": f["id"], "description": f["description"], "claimed": f["claimed"], "computed": f["computed"],
-             "printedDecimals": f["printedDecimals"], "matches": f["matches"],
-             "source": DETACHMENT_SOURCES[f["sourceKey"]]} for f in fixtures]
+    """model.detachmentFixtures: W7-X's detachment claims as the papers state them (claimed; claimedMax for a range)
+    against the steady scan (computed), with the comparison, the printed precision of each claim and its source."""
+    out = []
+    for f in fixtures:
+        rec = {"id": f["id"], "description": f["description"], "claimed": f["claimed"], "computed": f["computed"],
+               "comparison": f["comparison"], "printedDecimals": f["printedDecimals"], "matches": f["matches"],
+               "source": DETACHMENT_SOURCES[f["sourceKey"]]}
+        if "claimedMax" in f:
+            rec["claimedMax"] = f["claimedMax"]
+        out.append(rec)
+    return out
+
+
+def _claim(f: dict) -> str:
+    if f["comparison"] == "atLeast":
+        return f"≥ {f['claimed']:g}"
+    if f["comparison"] == "range":
+        return f"{f['claimed']:g}–{f['claimedMax']:g}"
+    return f"{f['claimed']:g}"
 
 
 def detachment_text(scan: dict, dfix: list[dict], params: dict) -> str:
-    """Version 11 (D-052) limitations: the closure, its fold, the stated mismatch, the steady scan and the fixtures."""
+    """Version 11 (D-052) limitations: the closure, its fold, the stated mismatches, the steady scan and the fixtures."""
     hot = scan["hottest"]
     rows = {r["r"]: r for r in scan["rows"]}
     first, r85 = rows[0.3], rows[0.85]
+    pts = scan["points"]
     fold = 1000 * params["ionisationCost"] / params["sheathGamma"]
     roll = ", ".join(f"D{k + 1} {r:.3f}" if r is not None else f"D{k + 1} none" for k, r in enumerate(scan["rollover"]))
-    fx = "; ".join(f"{f['id']}: claimed {f['claimed']:g}, computed {f['computed']:.{f['printedDecimals'] + 1}f}"
-                   f"{'' if f['matches'] else ' (does not match)'}" for f in dfix)
+    fx = "; ".join(f"{f['id']}: claimed {_claim(f)}, computed {f['computed']:.{f['printedDecimals'] + 1}f}"
+                   f"{' (matches)' if f['matches'] else ' (does not match)'}" for f in dfix)
     plate = (params["ionisationCost"] + params["recombinationEnergy"]) / (2 * params["ionisationCost"])
+    radiated = ", ".join(f"{v['totalRadiated']:.3f} at f {v['r']:.3f}" if key == "peak" else
+                         f"{v['totalRadiated']:.3f} at f {v['r']:g}" for key, v in pts.items())
     return (
         "Detachment (version 11, D-052): the conducted heat flux pays the sheath and the ionisation cost of each "
         f"recycled atom, q_∥ = Γ_t·e·(γT_t + E_ion) with E_ion = {1000 * params['ionisationCost']:g} eV (Krasheninnikov & "
@@ -276,21 +293,28 @@ def detachment_text(scan: dict, dfix: list[dict], params: dict) -> str:
         "upstream density n_u,out = 2·n_t·T*/T_u becomes the output, continuous with the attached branch (T_t approaches "
         "T* as the square root of the distance to the fold: a kink, no jump). T_t below T* is not computed. The plates "
         f"receive the sheath heat and the surface recombination energy E_rec = {1000 * params['recombinationEnergy']:g} eV "
-        f"per ion: a detached plate gets (E_ion + E_rec)/(2·E_ion) = {plate:.3f} of the conducted load. Stated mismatch: "
-        "the closure's upstream drop lands in the density (steady, every coil off, f_rad 0.85: the hottest divertor's "
+        f"per ion: a detached plate gets (E_ion + E_rec)/(2·E_ion) = {plate:.3f} of the conducted load. The model's "
+        "radiated fraction f excludes that hydrogen ionisation and excitation loss Γ_t·(E_ion − E_rec), which a "
+        "bolometric f_rad includes: the total radiated fraction f + (1 − f)(1 − p̄), p̄ the power-weighted plate "
+        f"fraction, is {radiated} (steady, every coil off). Stated mismatch: "
+        "the closure's upstream drop lands in the density (steady, every coil off, f 0.85: the hottest divertor's "
         f"n_u,out is {r85['nUpOut'] / params['nSep']:.2f} of n_u while its T_u falls only from {1000 * first['Tu']:.0f} "
         f"to {1000 * r85['Tu']:.0f} eV), whereas W7-X measured the separatrix density roughly constant at ~4·10¹⁹ m⁻³ "
         "and the edge temperature falling (Schmitz et al. 2021); Feng et al. 2021 attribute the flux drop to the falling "
-        "upstream (LCFS) pressure set by cross-field transport, which this 1D closure does not contain. Momentum loss to "
+        "upstream (LCFS) pressure set by cross-field transport, which this 1D closure does not contain. The footprint "
+        "widening w ∝ T_u^(−5/4) assumes a fixed density, while the detached closure lowers n_u (λ_q ∝ √n would narrow "
+        "the footprint again): the hottest divertor's peak flux density falls by "
+        f"{scan['hotPeakDrop']:.1f} from its fold to f 0.9 and its peak heat flux by more than the power, and both rest "
+        "on that widening; the total particle flux, in which the width cancels, follows the power alone "
+        f"({dfix[-1]['computed']:.1f} from its peak to f 0.9). Momentum loss to "
         "neutrals is omitted (nearly constant on W7-X, Feng et al.), but in tokamaks it starts below ~5–10 eV, so an "
         f"attached divertor between T* and tTargetMin = {1000 * params['tTargetMin']:g} eV is computed and marked. The "
         "ionisation cost is fixed (it rises as the target cools) and volume recombination is left out (no evidence on "
-        "W7-X, Schmitz et al.). Steady scan, every coil off and full correction, f = r beyond the seeding clamp: the ion "
-        f"flux rolls over at f_rad {roll} (the hottest divertor is D{hot + 1}); the first divertor, the machine-wide "
-        f"onset, at {scan['onset']:.3f}. Fixtures (claimed against computed at the claim's printed precision; nothing is "
-        f"tuned to them): {fx}. Between f_rad 0.35 and 0.85 the hottest divertor's peak plate load falls by more than "
-        "the power: the footprint widens as the edge cools (w ∝ T_u^(−5/4)) and the plate fraction falls to its detached "
-        f"value, so at 0.85–0.9 the computed drops overshoot W7-X's. Sources: {KK17}; {FENG21}; {SCHMITZ21}; {LEONARD18}."
+        "W7-X, Schmitz et al.). Steady scan, every coil off and full correction, f = r beyond the seeding clamp: the "
+        f"divertors fold (their ion flux rolls over) at f {roll} (the hottest divertor is D{hot + 1}; the first at "
+        f"{scan['onset']:.3f}); the total target particle flux, integrated over the footprints, peaks at "
+        f"f {scan['totalPeak']['r']:.3f}. Fixtures (claimed as the papers state them: equal at the printed precision, at "
+        f"least, or a range; nothing is tuned to them): {fx}. Sources: {KK17}; {FENG21}; {SCHMITZ21}; {LEONARD18}."
     )
 
 

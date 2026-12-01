@@ -199,11 +199,15 @@ test('D-052 a divertor near detachment (attached, below 8 eV) is marked "near de
   expect(screen.getByTestId('flow-near-note')).toHaveTextContent(/attached, but below 8 eV at the coldest point of the coil sweep/);
 });
 
-test('D-052 the four detachment fixtures: claimed (Feng et al. / Schmitz et al. 2021) vs computed at the artifact printedDecimals, each a visible Mismatch', () => {
+test('D-052 the four detachment fixtures: claimed (Feng et al. / Schmitz et al. 2021) as a value, a lower bound or a range vs computed; the verdict is the artifact\'s matches', () => {
   const fx = saved.model.detachmentFixtures;
   expect(fx.map((f) => f.id)).toEqual(['rollover-frad', 'peak-heat-flux-reduction-085', 'ion-flux-ratio-085', 'ion-flux-drop-peak-to-09']);
   const rows = detachmentFixtureRows(fx);
   expect(rows.map((r) => r.printedDecimals)).toEqual(fx.map((f) => f.printedDecimals));
+  expect(fx.map((f) => f.comparison)).toEqual(['equal', 'atLeast', 'equal', 'range']);
+  expect(rows[1]!.claimedAtLeast).toBe(true);
+  expect(rows[3]!.claimedRange).toEqual([3, 5]);
+  expect(rows.every((r) => r.claimSource === 'published')).toBe(true);
   expect(fx.map(detachmentClaimLabel)).toEqual(['Claimed (Feng et al. 2021)', 'Claimed (Schmitz et al. 2021)', 'Claimed (Schmitz et al. 2021)', 'Claimed (Feng et al. 2021)']);
   expect(firstAuthor('O. Schmitz, Y. Feng, M. Jakubowski et al.')).toBe('Schmitz');
   const sim = startupSimulation(art);
@@ -211,14 +215,29 @@ test('D-052 the four detachment fixtures: claimed (Feng et al. / Schmitz et al. 
   const list = screen.getByTestId('detachment-fixtures');
   const groups = within(list).getAllByRole('group').filter((g) => g.classList.contains('lab-fixture'));
   expect(groups).toHaveLength(4);
-  const expected = [['0.50', '0.47'], ['10', '13'], ['0.30', '0.43'], ['4', '10']];
+  // Claimed as the papers state it; computed printed at the claim's precision (two more decimals for a bound or range).
+  const expected: [string, string, string, string][] = [
+    ['0.50', '0.56', 'mismatch', 'Mismatch'],
+    ['≥ 10', '12.60', 'match', 'At or above published bound'],
+    ['0.30', '0.43', 'mismatch', 'Mismatch'],
+    ['3–5', '4.39', 'match', 'Inside published range'],
+  ];
   groups.forEach((g, i) => {
-    expect(g).toHaveAttribute('data-outcome', 'mismatch');
-    expect(within(g).getByTestId('claimed')).toHaveTextContent(expected[i]![0]!);
-    expect(within(g).getByTestId('computed')).toHaveTextContent(expected[i]![1]!);
-    expect(g).toHaveTextContent('Mismatch');
+    const [claimed, computed, outcome, words] = expected[i]!;
+    expect(fx[i]!.matches).toBe(outcome === 'match');
+    expect(g).toHaveAttribute('data-outcome', outcome);
+    expect(within(g).getByTestId('claimed').textContent).toBe(claimed);
+    expect(within(g).getByTestId('computed').textContent).toBe(computed);
+    expect(g.querySelector('.lab-fixture__outcome-text')).toHaveTextContent(words);
+    expect(within(g).queryByText(/flag disagrees/)).toBeNull();
     expect(g).not.toHaveTextContent('PRD');
+    // The note starts with the artifact's description (total vs local flux, the ~5 % hydrogen loss) and names the source.
+    const note = g.querySelector('.lab-fixture__note')!.textContent!;
+    expect(note.toLowerCase().startsWith(fx[i]!.description.slice(0, 40).toLowerCase())).toBe(true);
+    expect(note).toContain('Source: ');
   });
+  expect([fx[0]!, fx[3]!].every((f) => /total target particle flux/.test(f.description))).toBe(true);
+  expect(fx.slice(1).every((f) => /excludes the hydrogen ionisation/.test(f.description))).toBe(true);
   expect(screen.getByTestId('detachment-fixtures-note')).toHaveTextContent(/Seeding at its ceiling \(0\.60\) detaches every divertor in this model/);
   const links = within(screen.getByRole('region', { name: /Error-field sharing against W7-X/ })).getAllByRole('link').map((a) => a.getAttribute('href'));
   expect(links).toEqual(expect.arrayContaining(['https://doi.org/10.1088/1741-4326/ac0772', 'https://doi.org/10.1088/1741-4326/abb51e']));
