@@ -14,7 +14,8 @@
 - Fixtures claimed vs computed (compared as each paper states it): total-flux rollover 0.5/0.56 Mismatch; heat-flux
   drop ≥10/12.6 Match; ion flux 0.30/0.43 Mismatch; total-flux drop 3–5/4.4 Match. Stated mismatch: the closure drops upstream density; W7-X drops temperature (Schmitz 2021).
 - View: "detached (reduced closure)" and "near detachment" marks; seeding at the 0.6 ceiling detaches every divertor;
-  the loop now cycles seeding about every 10 s, staying under the limit. Backend 47/47 heatfield; renderer 1824/1824.
+  the loop now releases and re-applies seeding (live view: a 9.9–10.1 s cycle after the first release;
+  headless runs slower or never), staying under the limit (hottest 1173 °C, D-052). Backend 47/47 heatfield; renderer 1824/1824.
 - Review of 59fddfb: CHANGES REQUESTED (fixture claims misstated, rollover mislabelled, ionisation share in the story);
   fixed. **Open owner decision:** fRadMax = 0.6 was the attached-validity ceiling and no longer has a physical basis
   (every divertor detaches at it); source a ceiling (e.g. W7-X's 0.8–0.9 window and its stored-energy cost) or label it
