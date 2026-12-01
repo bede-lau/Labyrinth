@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Simulation } from '../heatfield/sim';
-import { sweepOutside } from '../heatfield/transfer';
+import { sweepRegimes, type TargetRegime } from '../heatfield/transfer';
 import { particleColours, type ParticleTracks } from './particleTracks';
 
 /** Divertors taking less than this (MW) carry no plasma to judge (the power panel's threshold). */
@@ -8,13 +8,13 @@ const MIN_MW = 0.005;
 
 export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulation; tracks: ParticleTracks; followed: number | null; onFollow: (id: number | null) => void}) {
   const [rows,setRows] = useState(() => tracks.read());
-  const judge = () => sweepOutside(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW).outside;
-  const [outside, setOutside] = useState(judge);
+  const judge = (): TargetRegime[] => sweepRegimes(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW).regimes;
+  const [regimes, setRegimes] = useState(judge);
   useEffect(() => {
     const refresh = () => {
       setRows(tracks.read());
       const next = judge();
-      setOutside((old) => (old.length === next.length && old.every((v, k) => v === next[k]) ? old : next));
+      setRegimes((old) => (old.length === next.length && old.every((v, k) => v === next[k]) ? old : next));
     };
     refresh();
     return sim.subscribe(refresh);
@@ -43,7 +43,7 @@ export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulat
           onClick={() => onFollow(followed === row.id ? null : row.id)}>
           <i style={{background: particleColours[row.id-1]}}/>P{row.id}
         </button></th>
-        <td>{'D'+(row.from+1)}{outside[row.from] && <small className="geo-outside" data-testid={'tracer-outside-'+row.id}> outside the attached model</small>}</td><td>{row.flux.toFixed(2)}</td>
+        <td>{'D'+(row.from+1)}{regimes[row.from] === 'detached' && <small className="geo-detached" data-testid={'tracer-detached-'+row.id}> detached</small>}{regimes[row.from] === 'near' && <small className="geo-outside" data-testid={'tracer-near-'+row.id}> near detachment</small>}</td><td>{row.flux.toFixed(2)}</td>
         <td>{row.field.toFixed(2)}</td><td>{row.temperature.toFixed(3)}</td>
       </tr>)}</tbody>
     </table></div>

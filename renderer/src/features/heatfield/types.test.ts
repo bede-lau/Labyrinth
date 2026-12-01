@@ -62,7 +62,7 @@ test('H7 every broken shape is rejected with a message that names the problem', 
 });
 
 test('H7 version 10 (D-051): the error-field parameters, the schedule correction and the share fixtures are checked', () => {
-  expect(ART.model.version).toBe(10);
+  expect(ART.model.version).toBeGreaterThanOrEqual(10);
   for (const name of ['errorFieldB1', 'shareKappa2', 'unitPhaseOffset', 'trimCurrent', 'controlCurrent', 'tTargetMin'] as const) {
     expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>)[name])).toBe(`model.parameters.${name}.value is missing or not finite`);
   }
@@ -77,6 +77,23 @@ test('H7 version 10 (D-051): the error-field parameters, the schedule correction
   expect(broken((a) => delete (a.model.shareFixtures[0] as Partial<(typeof a.model.shareFixtures)[0]>).matches)).toBe(
     'model.shareFixtures entry rstd-trim-best needs id, claimed, computed, matches and source',
   );
+});
+
+test('H7 version 11 (D-052): the closure parameters, the checkpoints’ detached flags and the detachment fixtures are checked', () => {
+  expect(ART.model.version).toBe(11);
+  for (const name of ['ionisationCost', 'recombinationEnergy'] as const) {
+    expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>)[name])).toBe(`model.parameters.${name}.value is missing or not finite`);
+  }
+  const closure = 'the target closure needs sheathGamma > 0 and 0 ≤ recombinationEnergy ≤ ionisationCost (D-052)';
+  expect(broken((a) => (a.model.parameters.recombinationEnergy.value = 0.05))).toBe(closure);
+  expect(broken((a) => (a.model.parameters.recombinationEnergy.value = -0.001))).toBe(closure);
+  expect(broken((a) => (a.model.parameters.sheathGamma.value = 0))).toBe(closure);
+  expect(broken((a) => a.model.golden.scenarios[3]!.checkpoints[1]!.detached!.pop())).toBe(
+    'golden scenario seeding-at-1s, step 1500: detached needs four booleans (D-052)',
+  );
+  expect(broken((a) => delete (a.model as Partial<typeof a.model>).detachmentFixtures)).toBe('model.detachmentFixtures is missing or empty (D-052)');
+  expect(broken((a) => (a.model.detachmentFixtures[0]!.printedDecimals = 1.5))).toMatch(/^model\.detachmentFixtures entry rollover-frad needs/);
+  expect(ART.model.golden.scenarios.every((sc) => sc.checkpoints.every((c) => c.detached?.length === 4))).toBe(true);
 });
 
 test('H7 the gate holds the provenance kinds the contract pins: model output "model", geometry and |B| "derived" (RV-HF-B1)', () => {

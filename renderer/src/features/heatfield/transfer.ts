@@ -2,7 +2,7 @@
 // new physics, no new parameters. Heat never jumps from one plate to another: the error field (and, with η > 0, a coil)
 // changes where the scrape-off-layer power lands, so the power one divertor sheds is taken up by the others through the
 // plasma edge. The coils' AC sweep has η = 0 (D-045) and moves no power on average.
-import type { Coils, EdgeSolution, HeatModel, Params } from './model';
+import type { Coils, HeatModel, Params } from './model';
 import { DEFAULT_CORRECTION, type Correction } from './types';
 
 export interface PowerTransfer {
@@ -54,37 +54,48 @@ export function largestFlows(t: PowerTransfer, minMW = 0): [number, number, numb
   return out.sort((a, b) => b[2] - a[2]);
 }
 
+/** A divertor's target regime (version 11, D-052): no power, attached, attached but near detachment, or detached. */
+export type TargetRegime = 'none' | 'attached' | 'near' | 'detached';
+
 /**
- * Divertors outside the attached two-point model (MODEL.md version 10, D-051): those that take power (more than
- * `minMW`) with a target temperature T_t below parameters.tTargetMin. Their numbers are shown as computed (never clamped)
- * but are not valid there: below ~10 eV volume losses and detachment dominate, which the model leaves out.
+ * Each divertor's regime from one edge solution: "detached" past the closure's fold (T_t held at T* = E_ion/γ, the
+ * upstream density is the output); "near" attached with T_t below parameters.tTargetMin (8 eV), where the momentum and
+ * volume losses the reduced closure omits start to matter; "attached" otherwise; "none" while it takes no more than
+ * `minMW` (no plasma to judge).
  */
-export function outsideAttached(edge: Pick<EdgeSolution, 'shares' | 'Tt'>, params: Pick<Params, 'tTargetMin'>, minMW = 0): boolean[] {
-  return Array.from(edge.Tt, (tt, k) => edge.shares[k]! > minMW && tt < params.tTargetMin);
+export function targetRegimes(edge: { shares: ArrayLike<number>; Tt: ArrayLike<number>; detached: readonly boolean[] }, params: Pick<Params, 'tTargetMin'>, minMW = 0): TargetRegime[] {
+  return Array.from(edge.Tt, (tt, k) =>
+    !(edge.shares[k]! > minMW) ? 'none' : edge.detached[k] ? 'detached' : tt < params.tTargetMin ? 'near' : 'attached');
 }
 
-/** Phases of one sweep period sampled for the coldest target temperature (8: every 45° of the 5 Hz sweep). */
+/** Phases of one sweep period sampled (8: every 45° of the 5 Hz sweep). */
 const SWEEP_SAMPLES = 8;
 
 /**
- * The coldest two-point target temperature of every divertor over one coil-sweep period (MODEL.md version 10: the
- * attached validity is judged "at the coldest point of the sweep", as the build reports it), with the coils, f and
- * correction given, and which divertors are then outside the attached model. The period is the last one before step n
- * (from step 0 on, the first one after it), sampled at SWEEP_SAMPLES phases; with every coil off there is no sweep and
- * this is the target temperature now. A divertor counts only while it takes power (more than `minMW` at step n).
+ * Each divertor's regime over one coil-sweep period (MODEL.md: the build judges "at the coldest point of the sweep"), so
+ * a marker does not strobe with the sweep: detached if the closure is past its fold at any sampled phase, near if it stays
+ * attached but its coldest T_t is below tTargetMin. The period is the last one before step n (from step 0, the first
+ * after it), sampled at SWEEP_SAMPLES phases; with every coil off there is no sweep and this is the regime now. Also
+ * returns the coldest T_t and the lowest upstream density the closure gives over the period (n_u,out, m⁻³).
  */
-export function sweepOutside(model: HeatModel, n: number, coils: Coils, f: number | undefined, correction: Correction, minMW = 0) {
+export function sweepRegimes(model: HeatModel, n: number, coils: Coils, f: number | undefined, correction: Correction, minMW = 0) {
   const p = model.params;
   const period = Math.max(1, Math.round(1 / (p.sweepFrequency * p.dt)));
   const step = Math.max(1, Math.round(period / SWEEP_SAMPLES));
   const now = model.edge(n, coils, f, correction);
   const coldest = Float64Array.from(now.Tt);
+  const nUpOut = Float64Array.from(now.nUpOut);
+  const detached = [...now.detached];
   if (coils.some((c) => c !== 0)) {
     for (let j = 1; j < SWEEP_SAMPLES; j++) {
       const m = n >= period ? n - j * step : n + j * step;
-      const tt = model.edge(m, coils, f, correction).Tt;
-      for (let k = 0; k < coldest.length; k++) coldest[k] = Math.min(coldest[k]!, tt[k]!);
+      const e = model.edge(m, coils, f, correction);
+      for (let k = 0; k < coldest.length; k++) {
+        coldest[k] = Math.min(coldest[k]!, e.Tt[k]!);
+        if (e.Gamma[k]! > 0) nUpOut[k] = Math.min(nUpOut[k]!, e.nUpOut[k]!);
+        detached[k] = detached[k]! || e.detached[k]!;
+      }
     }
   }
-  return { coldest, outside: outsideAttached({ shares: now.shares, Tt: coldest }, p, minMW) };
+  return { coldest, nUpOut, regimes: targetRegimes({ shares: now.shares, Tt: coldest, detached }, p, minMW) };
 }

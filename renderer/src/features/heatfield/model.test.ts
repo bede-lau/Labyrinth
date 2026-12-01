@@ -47,6 +47,9 @@ test('H8 the port reproduces every golden checkpoint of the Python reference to 
       const got = checkpoints[n] as Diagnostics;
       const where = `${sc.id} step ${want.step}`;
       expect(got.t, where).toBeCloseTo(want.t, 12);
+      // Version 11 (D-052): the closure's branch of every divertor, exactly.
+      expect(want.detached, where).toHaveLength(4);
+      expect(got.detached, where).toEqual(want.detached);
       const pairs: [string, number, number][] = [
         ['meanT', got.meanT, want.meanT],
         ['fRad', got.fRad, want.fRad],
@@ -145,11 +148,14 @@ test('H8 energy is conserved: the power on the wetted areas is the heating power
         const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
         const nu = P.conductionExponent;
         expect(relErr(e.Tu[k]! ** nu - e.Tt[k]! ** nu, (nu * qPar * P.connectionLength) / P.kappa0)).toBeLessThan(1e-9);
-        // The sheath with pressure balance (the iteration's other half; the line above holds whatever T_t is):
-        // q_∥ = γ·n_t·e·T_t·c_s(T_t), n_t = n_u·T_u/(2·T_t), c_s = √(2·T_t·keV/(m_i·amu)).
+        // Version 11 (D-052): the target power balance with the ionisation cost and pressure balance (attached here):
+        // q_∥ = n_t·c_s(T_t)·e·(γT_t + E_ion), n_t = n_u·T_u/(2·T_t), c_s = √(2·T_t·keV/(m_i·amu)).
+        expect(e.detached[k]).toBe(false);
         const nT = (P.nSep * e.Tu[k]!) / (2 * e.Tt[k]!);
         const cS = Math.sqrt((2 * e.Tt[k]! * P.keV) / (P.ionMass * P.amu));
-        expect(relErr(P.sheathGamma * nT * e.Tt[k]! * P.keV * cS, qPar)).toBeLessThan(1e-6);
+        expect(relErr(nT * cS * P.keV * (P.sheathGamma * e.Tt[k]! + P.ionisationCost), qPar)).toBeLessThan(1e-6);
+        expect(relErr(e.Gamma[k]!, nT * cS)).toBeLessThan(1e-6);
+        expect(relErr(e.nUpOut[k]!, P.nSep)).toBeLessThan(1e-6);
         expect(e.Tt[k]).toBeLessThan(e.Tu[k]!);
       }
     }
@@ -307,16 +313,17 @@ test('H8 the CFC tile conducts heat into the water and conserves energy every st
   expect(one.steadySurface(12)).toBeGreaterThan(one.steadySurface(10));
 });
 
-test('H8 each strip deposits exactly its divertor power: it narrows as 1/B and widens with w_k as A_wet does (MODEL.md step 9, versions 5 and 8)', () => {
+test('H8 each strip deposits exactly its divertor plate power P_k·p_k: it narrows as 1/B and widens with w_k as A_wet does (MODEL.md step 9, versions 5, 8 and 11)', () => {
   const areaPerRadian = P.wettedArea / (Math.sqrt(2 * Math.PI) * P.sigmaTheta);
   for (const coils of [OFF, [1, 1, 1, 1]]) {
     const st = model.advance(model.initialState(), coils, 137);
     const q = model.stripLoads(st, coils);
-    const { shares } = model.edge(st.n, coils);
+    const { shares, plateFraction } = model.edge(st.n, coils);
     for (let k = 0; k < model.nDiverters; k++) {
       let sum = 0;
       for (let i = 0; i < model.nTheta; i++) sum += q[k * model.nTheta + i]!;
-      expect(Math.abs((sum * model.dTheta * areaPerRadian) / shares[k]! - 1)).toBeLessThan(2e-4); // the grid sum of the narrowest Gaussian (σ_θ·w/b, w ≈ 0.95)
+      expect(plateFraction[k]!).toBeLessThan(1);
+      expect(Math.abs((sum * model.dTheta * areaPerRadian) / (shares[k]! * plateFraction[k]!) - 1)).toBeLessThan(2e-4); // the grid sum of the narrowest Gaussian (σ_θ·w/b, w ≈ 0.95)
     }
   }
 });
@@ -561,4 +568,98 @@ test('H8 sim.setCorrection reproduces golden uncorrected-at-1s at every checkpoi
   sim.reset();
   expect(sim.correction).toBe('full');
   expect(() => sim.setCorrection('half' as never)).toThrow(/errorFieldCorrection must be one of/);
+});
+
+// ---- version 11 (D-052): the ionisation-cost target closure and detachment ----------------------------------------
+
+test('H8 version 11: the target closure is the hot root of γs² − R·s + E_ion = 0, detached at T* = E_ion/γ past the fold', () => {
+  const g = P.sheathGamma;
+  const E = P.ionisationCost;
+  const c0 = Math.sqrt((2 * P.keV) / (P.ionMass * P.amu));
+  const Tstar = model.foldTemperature();
+  expect(Tstar).toBe(E / g);
+  expect(1000 * Tstar).toBeCloseTo(4.29, 2);
+  const tu = 0.2;
+  // R at the fold: R* = 2√(γE); q_∥ there.
+  const qFold = (2 * Math.sqrt(g * E) * P.nSep * P.keV * tu * c0) / 2;
+  for (const q of [1.05 * qFold, 2 * qFold, 10 * qFold, 100 * qFold]) {
+    const [tt, detached] = model.targetClosure(q, tu);
+    expect(detached).toBe(false);
+    const R = (2 * q) / (P.nSep * P.keV * tu * c0);
+    const s = Math.sqrt(tt);
+    expect(Math.abs(g * s * s - R * s + E) / (R * s)).toBeLessThan(1e-12); // a root
+    expect(s).toBeCloseTo((R + Math.sqrt(R * R - 4 * g * E)) / (2 * g), 12); // the hot one
+    expect(tt).toBeGreaterThanOrEqual(Tstar);
+    // The power balance with pressure balance: q_∥ = n_t c_s e (γT_t + E), n_t = n_u T_u/(2T_t).
+    const nT = (P.nSep * tu) / (2 * tt);
+    expect(relErr(nT * c0 * Math.sqrt(tt) * P.keV * (g * tt + E), q)).toBeLessThan(1e-9);
+  }
+  for (const q of [0.99 * qFold, 0.5 * qFold, 0.01 * qFold]) expect(model.targetClosure(q, tu)).toEqual([Tstar, true]);
+  // Fluxes: detached, Γ_t = q_∥/(2·e·E_ion) and the upstream density is the output, below n_u.
+  const qt = (0.5 * qFold * Math.sin(P.incidence)) / P.MW;
+  const [G, nUp, frac] = model.targetFluxes(qt, tu, Tstar);
+  expect(relErr(G, (0.5 * qFold) / (2 * P.keV * E))).toBeLessThan(1e-12);
+  expect(nUp).toBeLessThan(P.nSep);
+  expect(relErr(nUp, 0.5 * P.nSep)).toBeLessThan(1e-9); // Γ ∝ q at fixed T*: n_u,out scales with q
+  expect(frac).toBeCloseTo((E + P.recombinationEnergy) / (2 * E), 12);
+  expect(model.targetFluxes(0, tu, Tstar)).toEqual([0, 0, 1]);
+});
+
+test('H8 version 11: the closure is continuous at its fold (T_t − T* grows as √D, no jump) and Γ_t rolls over there', () => {
+  const g = P.sheathGamma;
+  const E = P.ionisationCost;
+  const c0 = Math.sqrt((2 * P.keV) / (P.ionMass * P.amu));
+  const tu = 0.2;
+  const qFold = (2 * Math.sqrt(g * E) * P.nSep * P.keV * tu * c0) / 2;
+  const Tstar = model.foldTemperature();
+  // At D = 0 the hot root is T*.
+  expect(relErr(model.targetClosure(qFold, tu)[0], Tstar)).toBeLessThan(1e-6); // D rounds to ±1e-16·R², T_t − T* ∝ √D
+  for (const eps of [1e-4, 1e-6, 1e-8]) {
+    const [above] = model.targetClosure(qFold * (1 + eps), tu);
+    const [below, det] = model.targetClosure(qFold * (1 - eps), tu);
+    expect(det).toBe(true);
+    expect(below).toBe(Tstar);
+    expect((above - Tstar) / Tstar).toBeLessThan(10 * Math.sqrt(eps)); // a kink, no jump
+  }
+  // Γ_t = q_∥/(e(γT_t + E)) peaks at the fold for fixed T_u... as q falls: attached flux rises to the fold, then ∝ q.
+  const gammaAt = (q: number) => {
+    const [tt] = model.targetClosure(q, tu);
+    return model.targetFluxes((q * Math.sin(P.incidence)) / P.MW, tu, tt)[0];
+  };
+  const qs = [4, 2, 1.3, 1.01, 0.8, 0.5, 0.2].map((m) => m * qFold);
+  const fluxes = qs.map(gammaAt);
+  expect(fluxes.indexOf(Math.max(...fluxes))).toBe(3); // just above the fold
+  expect(fluxes[6]!).toBeLessThan(fluxes[3]!);
+});
+
+test('H8 version 11: the plate fraction is applied to the strip and tile loads; q_t stays the conducted load', () => {
+  const sc = ART.model.golden.scenarios.find((s) => s.id === 'seeding-at-1s')!;
+  expect(sc.checkpoints.map((c) => c.detached)).toEqual([[false, false, false, false], [true, true, true, true], [true, true, true, true]]);
+  const st = model.advance(model.initialState(), OFF, 300);
+  for (const f of [P.fRad, P.fRadMax]) {
+    const s = { ...st, f };
+    const e = model.edge(s.n, OFF, f);
+    const loads = model.stripLoads(s, OFF);
+    for (let k = 0; k < 4; k++) {
+      const p = (P.sheathGamma * e.Tt[k]! + P.recombinationEnergy) / (P.sheathGamma * e.Tt[k]! + P.ionisationCost);
+      expect(e.plateFraction[k]).toBeCloseTo(p, 14);
+      expect(e.qPlate[k]).toBe(e.qT[k]! * e.plateFraction[k]!);
+      expect(Math.max(...loads.subarray(k * model.nTheta, (k + 1) * model.nTheta))).toBeLessThanOrEqual(e.qPlate[k]! * (1 + 1e-12));
+      // Spitzer still holds with the conducted load q_t (it alone sets T_u).
+      const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
+      expect(relErr(e.Tu[k]! ** P.conductionExponent - e.Tt[k]! ** P.conductionExponent, (P.conductionExponent * qPar * P.connectionLength) / P.kappa0)).toBeLessThan(1e-9);
+    }
+    if (f === P.fRadMax) {
+      expect(e.detached).toEqual([true, true, true, true]);
+      e.plateFraction.forEach((v) => expect(v).toBeCloseTo((P.ionisationCost + P.recombinationEnergy) / (2 * P.ionisationCost), 12));
+      e.nUpOut.forEach((v) => expect(v).toBeLessThan(P.nSep));
+    }
+  }
+  // The tiles conduct the plate load: one step from the same state with E_rec = E_ion (plate fraction 1) heats them more.
+  const all: HeatfieldArtifact = structuredClone(ART);
+  all.model.parameters.recombinationEnergy.value = ART.model.parameters.ionisationCost.value;
+  const m2 = createModel(all);
+  const a = model.step(st, OFF);
+  const b = m2.step(st, OFF);
+  expect(b.tiles[model.nTheta / 4]!).toBeGreaterThan(a.tiles[model.nTheta / 4]!);
 });

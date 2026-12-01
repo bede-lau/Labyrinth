@@ -260,14 +260,15 @@ def test_H3_four_schematic_diverters_at_quarter_turns():
 
 
 # ---- H4: the reference model ----------------------------------------------------------------------------------------
-MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 10 (Pheat and wettedArea set the operating point)
-    "Tcore0": (3.381326, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
+MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 11 (Pheat and wettedArea set the operating point)
+    "Tcore0": (3.381538, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216125, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.216022, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
     "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
     "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
+    "ionisationCost": (0.03, "keV"), "recombinationEnergy": (0.0136, "keV"),  # version 11 (D-052)
     "nSep": (4.0e19, "m⁻³"), "ionMass": (1.0, "u"), "incidence": (0.03490659, "rad"), "keV": (1.602177e-16, "J"),
     "amu": (1.660539e-27, "kg"), "MW": (1.0e6, "W"), "tileThickness": (0.006, "m"), "tileCells": (6.0, "–"),
     "tileDensity": (1900.0, "kg m⁻³"), "kRef": (350.0, "W m⁻¹ K⁻¹"), "kScale": (700.0, "°C"),
@@ -357,19 +358,6 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils, f_n: float
             b = ((1 - w) * B(i0) + w * B(i0 + 1)) / p["B0"]
             nu = p["conductionExponent"]
 
-            def two_point(q_t):  # 10
-                q_par = q_t * p["MW"] / math.sin(p["incidence"])
-                if not q_par > 0:
-                    return 0.0, 0.0
-                X = nu * q_par * p["connectionLength"] / p["kappa0"]
-                tu = X ** (1 / nu)
-                tt = 0.0
-                for _ in range(int(p["twoPointIterations"])):
-                    c = 2 * q_par / (p["sheathGamma"] * p["nSep"] * p["keV"] * tu)
-                    tt = p["ionMass"] * p["amu"] * c * c / (2 * p["keV"])
-                    tu = (tt ** nu + X) ** (1 / nu)
-                return tu, tt
-
             def width(tu):  # 8b
                 return (tu / p["widthRefTu"]) ** p["widthExponent"] if tu > 0 else 1.0
 
@@ -380,15 +368,23 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils, f_n: float
             X = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
             tu = X ** (1 / nu)
             tt = 0.0
+            c0 = math.sqrt(2 * p["keV"] / (p["ionMass"] * p["amu"]))
+            gam, e_ion, e_rec = p["sheathGamma"], p["ionisationCost"], p["recombinationEnergy"]
             for _ in range(int(p["twoPointIterations"])):
-                q_par = q_t * p["MW"] / math.sin(p["incidence"])  # 10
-                c = 2 * q_par / (p["sheathGamma"] * p["nSep"] * p["keV"] * tu)
-                tt = p["ionMass"] * p["amu"] * c * c / (2 * p["keV"])
+                q_par = q_t * p["MW"] / math.sin(p["incidence"])  # 10 (version 11: ionisation-cost target closure)
+                R = 2 * q_par / (p["nSep"] * p["keV"] * tu * c0)
+                D = R * R - 4 * gam * e_ion
+                if D >= 0:
+                    sq = (R + math.sqrt(D)) / (2 * gam)  # attached: the hot root
+                    tt = sq * sq
+                else:
+                    tt = e_ion / gam  # detached: held at the fold T*
                 tu = (tt ** nu + X) ** (1 / nu)
                 wk = width(tu)  # 8b
                 q_t = load / (p["wettedArea"] * wk)  # 8
                 X = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
-            out.append((ts[k], q_t, tu, tt, b, wk))
+            plate = (gam * tt + e_rec) / (gam * tt + e_ion) if (load > 0 and tt > 0) else 1.0
+            out.append((ts[k], q_t * plate, tu, tt, b, wk))  # the strip and the tiles get the plate load
         return out
 
     now = solve(n, f_n)
@@ -561,16 +557,20 @@ def test_H4_the_two_point_solution_satisfies_conduction_sheath_and_pressure_bala
     p = inp.params
     m = model.Model(inp)
     nu = p["conductionExponent"]
-    for q_t in (1.0, 5.0, 12.94, 20.0):
+    for q_t in (12.94, 16.0, 20.0):  # attached loads
         tu, tt = m.two_point(q_t)
         q_par = q_t * p["MW"] / math.sin(p["incidence"])
         # Spitzer conduction along L_c
         assert tu ** nu - tt ** nu == pytest.approx(nu * q_par * p["connectionLength"] / p["kappa0"], rel=1e-9)
-        # sheath with pressure balance n_t T_t = n_u T_u / 2, c_s = sqrt(2 e T_t / m_i)
+        # version 11: the target power balance with the ionisation cost, q_par = Gamma_t keV (gamma T_t + E_ion), with
+        # Gamma_t = n_t c_s, pressure balance n_t T_t = n_u T_u / 2, c_s = sqrt(2 e T_t / m_i)
         n_t = p["nSep"] * tu / (2 * tt)
         c_s = math.sqrt(2 * tt * p["keV"] / (p["ionMass"] * p["amu"]))
-        assert p["sheathGamma"] * n_t * tt * p["keV"] * c_s == pytest.approx(q_par, rel=1e-6)
-        assert tt < tu
+        assert n_t * c_s * p["keV"] * (p["sheathGamma"] * tt + p["ionisationCost"]) == pytest.approx(q_par, rel=1e-6)
+        assert m.fold_temperature() < tt < tu
+    # a low load is past the fold: the target sits exactly at T* = E_ion/gamma (the reduced, detached closure)
+    tu, tt = m.two_point(1.0)
+    assert tt == m.fold_temperature() and tu > 0
     # at the operating point: upstream ~0.2 keV, target ~0.025-0.035 keV (attached, high power)
     sol = m.solve(0, (0, 0, 0, 0))
     assert np.all((0.15 < sol["Tu"]) & (sol["Tu"] < 0.25)) and np.all((0.015 < sol["Tt"]) & (sol["Tt"] < 0.05))
@@ -764,10 +764,10 @@ def test_H5_regime_requirements_hold():
 
 def test_H5_model_text_states_what_the_model_is():
     m = built()["model"]
-    assert m["version"] == 10 and "version 10" in m["name"] and m["summary"]
+    assert m["version"] == 11 and "version 11" in m["name"] and m["summary"]
     ids = [e["id"] for e in m["equations"]]
-    assert ids == ["power", "error-field", "target-load", "two-point", "lcfs-map", "field", "strike-line", "core", "tiles",
-                   "radiation"]
+    assert ids == ["power", "error-field", "target-load", "two-point", "detachment", "lcfs-map", "field", "strike-line",
+                   "core", "tiles", "radiation"]
     assert m["equations"][-1]["text"].startswith("f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))")
     assert all(e["text"] and e["meaning"] for e in m["equations"])
     assert m["equations"][0]["text"].startswith("P_k = P_heat·(1 − f_rad)")
@@ -775,14 +775,19 @@ def test_H5_model_text_states_what_the_model_is():
                    "φ_k = diverters.items[k].phi", "θ_d = diverters.thetaCentre", "B_s = surfaces[last].B",
                    "T_u = (T_t^ν + X)^(1/ν)", "N_2pt times", "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))",
                    "f = f_(n+1)", "the coils and correction of step n and f = f_n", "fRad = f_n", "not inherited",
-                   "e_k = max(0, (1 + t_1) + t_2)", "errorFieldCorrection"):
+                   "e_k = max(0, (1 + t_1) + t_2)", "errorFieldCorrection", "D = R·R − 4·γ·E_ion",
+                   "s = (R + √D)/(2·γ)", "T_t = E_ion/γ (detached)", "q_plate,k = q_t,k·p_k", "no tolerance exit",
+                   "detached[k] = detached_k"):
         assert phrase in m["discretization"], phrase
     lim = m["limitations"]
     for phrase in ("Reduced model, not a simulation of W7-X", "not fitted to measurements", "schematic",
                    "ten island-divertor units", "coil response is not validated", "later milestone",
-                   "no 2D transport across the surface", "ISS04", "no detachment", "2.5 times the power",
+                   "no 2D transport across the surface", "ISS04", "no momentum (pressure) loss", "2.5 times the power",
                    "not the GENE-X spatial-parallel run", "remains illustrative", "Śleczka et al., EPS 2018 P2.1020",
-                   "assumed 8 turns", "radiative and attached", "f_rad ≈ 0.85 on W7-X", "≥ 15 % in Effenberg et al.",
+                   "assumed 8 turns", "Detachment (version 11, D-052)", "f_rad ≈ 0.85 on W7-X", "≥ 15 % in Effenberg et al.",
+                   "T_t below T* is not computed", "Stated mismatch", "separatrix density roughly constant",
+                   "doi:10.1017/S0022377817000654", "doi:10.1088/1741-4326/ac0772", "doi:10.1088/1741-4326/abb51e",
+                   "doi:10.1088/1361-6587/aaa7a9",
                    "\"High radiative power losses (≥ 80%) were found to reduce the divertor heat loads globally by 2/3\"",
                    "\"for the price of a loss of (≥ -15%) in the stored energy\"", "\"a rise time of less than 200 ms\"",
                    "Nucl. Fusion 59 (2019)", "contribution 37601"):
@@ -835,7 +840,12 @@ def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
                 lambda x: x["model"]["golden"]["scenarios"][0]["coilSchedule"][0].update(errorFieldCorrection="half"),
                 lambda x: x["model"]["parameters"].pop("shareKappa1"),
                 lambda x: x["model"]["parameters"].pop("tTargetMin"), lambda x: x["model"].pop("shareFixtures"),
-                lambda x: x["model"]["shareFixtures"][0].pop("matches")):
+                lambda x: x["model"]["shareFixtures"][0].pop("matches"),
+                lambda x: x["model"]["parameters"].pop("ionisationCost"),
+                lambda x: x["model"]["parameters"].pop("recombinationEnergy"),
+                lambda x: x["model"].pop("detachmentFixtures"),
+                lambda x: x["model"]["detachmentFixtures"][0].pop("printedDecimals"),
+                lambda x: x["model"]["golden"]["scenarios"][0]["checkpoints"][0].update(detached=[True])):
         doc = copy.deepcopy(a)
         bad(doc)
         assert not v.is_valid(doc)
@@ -990,18 +1000,36 @@ def test_H4_energy_is_conserved_with_the_radiated_fraction():
     assert m.confinement()["axisT"] == pytest.approx(p["Tcore0"], rel=1e-6)
 
 
-def test_H4_the_build_refuses_a_seeding_ceiling_beyond_the_attached_model():
+def test_H4_the_build_guards_the_target_closure_version_11():
+    """D-052 replaces D-047's refusal of an fRadMax whose coils-off T_t falls below 8 eV: past the fold the closure
+    detaches instead of failing, so the build requires a finite solution and a closure continuous at its fold."""
     inp = written_inputs()
     p = inp.params
     m = model.Model(inp)
     assert m.check_stability() > 0
-    cold = m.solve(0, (0, 0, 0, 0), p["fRadMax"])["Tt"]
-    assert cold.min() >= model.T_T_MIN == p["tTargetMin"] == 0.008  # ~9 eV at the 0.6 ceiling (D-047's table: 9-14 eV)
-    assert 0.008 < cold.min() < 0.011 and 0.012 < cold.max() < 0.016
-    # 0.8 takes T_t to ~2 eV: where W7-X detaches; the attached two-point model is refused
-    with pytest.raises(ValueError, match="leaves the attached two-point model"):
-        model.Model(inp.with_params(fRadMax=0.8)).check_stability()
-    assert model.Model(inp.with_params(fRadMax=0.8)).solve(0, (0, 0, 0, 0), 0.8)["Tt"].min() < 0.005
+    cold = m.solve(0, (0, 0, 0, 0), p["fRadMax"])
+    # at the 0.6 ceiling every divertor is detached: the target sits exactly at T* (below tTargetMin, now a label)
+    assert cold["detached"] == [True] * 4 and np.all(cold["Tt"] == m.fold_temperature())
+    assert m.fold_temperature() < model.T_T_MIN == p["tTargetMin"] == 0.008
+    # 0.8 (where W7-X detaches) is accepted now: still finite, still at T*, with a lower upstream density
+    deep = model.Model(inp.with_params(fRadMax=0.8))
+    assert deep.check_stability() > 0
+    sol = deep.solve(0, (0, 0, 0, 0), 0.8)
+    assert np.all(sol["Tt"] == m.fold_temperature()) and np.all(sol["nUpOut"] < cold["nUpOut"])
+    # the closure's own parameters are checked: the plate cannot receive more than was conducted
+    for bad in ({"recombinationEnergy": 0.031}, {"recombinationEnergy": -0.001}, {"ionisationCost": -0.01},
+                {"sheathGamma": 0.0}):
+        with pytest.raises(ValueError, match="target closure needs"):
+            model.Model(inp.with_params(**bad)).check_stability()
+
+    # a non-finite edge solution is refused
+    class Broken(model.Model):
+        def solve(self, n, coils, f=None, correction="full"):
+            out = super().solve(n, coils, f, correction)
+            return {**out, "Gamma": out["Gamma"] * np.nan}
+
+    with pytest.raises(ValueError, match="not finite"):
+        Broken(inp).check_stability()
     # and the range itself is checked
     for bad in ({"fRadMax": 0.2}, {"fRadMax": 1.0}, {"tauRad": 0.0}):
         with pytest.raises(ValueError, match="radiated fraction needs"):
@@ -1015,20 +1043,37 @@ def test_H4_the_two_point_solution_converges_at_the_seeding_ceiling():
     nu = p["conductionExponent"]
     for coils in ((0, 0, 0, 0), (1, 1, 1, 1)):
         sol = m.solve(0, coils, p["fRadMax"])
-        for q_t, tu, tt, w in zip(sol["q_t"], sol["Tu"], sol["Tt"], sol["w"], strict=True):
+        for k in range(4):
+            q_t, tu, tt, w = sol["q_t"][k], sol["Tu"][k], sol["Tt"][k], sol["w"][k]
             q_par = q_t * p["MW"] / math.sin(p["incidence"])
             assert tu ** nu - tt ** nu == pytest.approx(nu * q_par * p["connectionLength"] / p["kappa0"], rel=1e-9)
             c_s = math.sqrt(2 * tt * p["keV"] / (p["ionMass"] * p["amu"]))
-            assert p["sheathGamma"] * (p["nSep"] * tu / (2 * tt)) * tt * p["keV"] * c_s == pytest.approx(q_par, rel=1e-6)
+            # the target power balance holds with the closure's own upstream density (n_u while attached, n_u,out
+            # once detached)
+            n_t = sol["nUpOut"][k] * tu / (2 * tt)
+            assert n_t * c_s * p["keV"] * (p["sheathGamma"] * tt + p["ionisationCost"]) == pytest.approx(q_par, rel=1e-6)
             assert w == pytest.approx((tu / p["widthRefTu"]) ** p["widthExponent"], rel=1e-9)
-    # the guard really runs at the ceiling loads: a solution that misses the sheath balance only there is refused
-    class OffAtTheCeiling(model.Model):
-        def solve(self, n, coils, f=None):
-            out = super().solve(n, coils, f)
+    # with no seeding every divertor is attached and the upstream density is the input
+    sol = m.solve(0, (0, 0, 0, 0), p["fRad"])
+    assert sol["detached"] == [False] * 4 and np.allclose(sol["nUpOut"], p["nSep"], rtol=1e-8)
+
+    # the guard really runs at the operating loads: a solution that misses the target balance only there is refused
+    class OffAtTheOperatingPoint(model.Model):
+        def solve(self, n, coils, f=None, correction="full"):
+            out = super().solve(n, coils, f, correction)
+            return {**out, "Tt": out["Tt"] * 1.01} if self.radiated(f) == p["fRad"] else out
+
+    with pytest.raises(ValueError, match=r"not converged .*f_rad 0\.3\)"):
+        OffAtTheOperatingPoint(inp).check_stability()
+
+    # and a detached divertor away from the fold temperature is refused at the ceiling
+    class OffTheFold(model.Model):
+        def solve(self, n, coils, f=None, correction="full"):
+            out = super().solve(n, coils, f, correction)
             return {**out, "Tt": out["Tt"] * 1.01} if self.radiated(f) == p["fRadMax"] else out
 
-    with pytest.raises(ValueError, match=r"not converged .*f_rad 0\.6\)"):
-        OffAtTheCeiling(inp).check_stability()
+    with pytest.raises(ValueError, match=r"not at the fold \(f_rad 0\.6\)"):
+        OffTheFold(inp).check_stability()
 
 
 def test_H5_seeding_golden_and_the_lag_in_the_run():
@@ -1199,14 +1244,17 @@ def test_H5_uncorrected_golden_and_the_attached_validity():
     assert u3000["peakTileC"][3] < off3000["peakTileC"][3]
     assert all(u3000["peakTileC"][k] > off3000["peakTileC"][k] for k in range(3))
     assert u3000["fRad"] == p["fRad"]["value"] and u1500["peakTileC"][3] > u3000["peakTileC"][3]
-    # the coldest divertor leaves the attached model with no correction: measured and labelled, not clamped
+    # version 11: the coldest divertor (D4) detaches with no correction, every coil off and no seeding: its target
+    # sits at T* and its upstream density falls; the other three stay attached (the golden records the flags)
     m = model.Model(written_inputs())
     unc = model.uncorrected(m, built()["model"]["golden"]["scenarios"])
-    assert unc["ttOff"][3] < model.T_T_MIN and unc["ttOnSeeded"][3] < model.T_T_MIN
+    assert unc["detachedOff"] == [False, False, False, True] and u3000["detached"] == [False, False, False, True]
+    assert unc["ttOff"][3] == m.fold_temperature() and unc["nUpOutOff"][3] < 0.75 * p["nSep"]["value"]
+    assert all(t > model.T_T_MIN for t in unc["ttOff"][:3])
     assert unc["ttOff"][3] == pytest.approx(m.solve(3000, (0, 0, 0, 0), None, "none")["Tt"][3], rel=1e-12)
     assert unc["offFromOneSecond"] == u3000["peakTileC"]
     lim = built()["model"]["limitations"]
-    assert "OUTSIDE THE ATTACHED MODEL" in lim and "not clamped" in lim
+    assert "D4 with every coil off" in lim and "holds T_t at T* = 4.29 eV" in lim
     assert f"D4 {1000 * unc['ttOff'][3]:.2f} eV" in lim and f"D4 {1000 * unc['ttOnSeeded'][3]:.2f} eV" in lim
     assert "the n = 2 term puts the most power on D3, not on D2" in lim
     for phrase in ("never plate to plate", "1.8 MW", "χ⊥ reduces it", "ψ_2 is illustrative", "δ = 15° is an inference",
@@ -1219,3 +1267,191 @@ def test_H5_uncorrected_golden_and_the_attached_validity():
     assert m.check_stability() > 0
     with pytest.raises(ValueError, match="must not be negative"):
         model.Model(written_inputs().with_params(shareKappa1=-0.1)).check_stability()
+
+
+# ---- version 11 (D-052): the target closure with an ionisation cost, and detachment ----------------------------------
+def _v10_target(p: dict, q_par: float, t_u: float) -> float:
+    """Version 10's sheath relation, literally: c = 2 q_par/(gamma n_u keV T_u), T_t = m_i amu c^2/(2 keV)."""
+    c = 2 * q_par / (p["sheathGamma"] * p["nSep"] * p["keV"] * t_u)
+    return p["ionMass"] * p["amu"] * c * c / (2 * p["keV"])
+
+
+def test_H4_no_ionisation_cost_reproduces_the_version_10_target_relation():
+    inp = written_inputs().with_params(ionisationCost=0.0, recombinationEnergy=0.0)
+    p = inp.params
+    m = model.Model(inp)
+    for q_par in (1e7, 3.7e8, 9.9e8):
+        for t_u in (0.12, 0.2163, 0.25):
+            t_t, detached = m.target_closure(q_par, t_u)
+            assert not detached and t_t == pytest.approx(_v10_target(p, q_par, t_u), rel=1e-13)
+    # the whole edge: version 10's joint loop, transcribed, and a plate fraction of exactly 1
+    nu = p["conductionExponent"]
+    for f in (p["fRad"], p["fRadMax"]):
+        for coils in ((0, 0, 0, 0), (1, 1, 1, 1)):
+            sol = m.solve(17, coils, f)
+            assert sol["plateFraction"].tolist() == [1.0] * 4 and sol["detached"] == [False] * 4
+            np.testing.assert_array_equal(sol["q_plate"], sol["q_t"])
+            for k in range(4):
+                load = m.power_shares(coils, f)[k] * sol["b"][k]
+                q_t = load / p["wettedArea"]
+                x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
+                tu = x ** (1 / nu)
+                for _ in range(int(p["twoPointIterations"])):
+                    tt = _v10_target(p, q_t * p["MW"] / math.sin(p["incidence"]), tu)
+                    tu = (tt ** nu + x) ** (1 / nu)
+                    q_t = load / (p["wettedArea"] * (tu / p["widthRefTu"]) ** p["widthExponent"])
+                    x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
+                assert sol["Tt"][k] == pytest.approx(tt, rel=1e-12) and sol["Tu"][k] == pytest.approx(tu, rel=1e-12)
+                assert sol["q_t"][k] == pytest.approx(q_t, rel=1e-12)
+
+
+def test_H4_the_fold_is_at_E_over_gamma():
+    p = written_inputs().params
+    m = model.Model(written_inputs())
+    t_star = p["ionisationCost"] / p["sheathGamma"]
+    assert m.fold_temperature() == t_star and 1000 * t_star == pytest.approx(30 / 7, rel=1e-12)  # 4.2857 eV
+    # F(T) = (gamma T + E)/sqrt(T) is the target balance's T_t dependence; its minimum is at T* = E/gamma, 2 sqrt(gamma E)
+    ts = np.linspace(0.2 * t_star, 5 * t_star, 400001)
+    F = (p["sheathGamma"] * ts + p["ionisationCost"]) / np.sqrt(ts)
+    assert ts[np.argmin(F)] == pytest.approx(t_star, rel=1e-4)
+    assert F.min() == pytest.approx(2 * math.sqrt(p["sheathGamma"] * p["ionisationCost"]), rel=1e-9)
+    # every attached root lies above T*, every detached point exactly at it
+    c0 = m.sound_speed_unit()
+    for q_par in np.geomspace(1e6, 1e9, 41):
+        t_t, detached = m.target_closure(float(q_par), 0.2)
+        r = 2 * q_par / (p["nSep"] * p["keV"] * 0.2 * c0)
+        assert detached == (r * r < 4 * p["sheathGamma"] * p["ionisationCost"])
+        assert (t_t == t_star) if detached else (t_t >= t_star)
+
+
+def test_H4_the_closure_is_continuous_across_the_fold():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    t_star = m.fold_temperature()
+    r_star = model.rollover(m, 0)  # the hottest divertor's fold, every coil off, steady
+    assert 0.5 < r_star < 0.6
+    below, above = m.solve(0, (0, 0, 0, 0), r_star), m.solve(0, (0, 0, 0, 0), r_star + 1e-9)
+    assert below["detached"][0] is False and above["detached"][0] is True
+    # T_t approaches T* as the square root of the distance to the fold: (T_t - T*)/sqrt(dr) is constant (a kink)
+    ratios = []
+    for dr in (1e-4, 1e-5, 1e-6, 1e-7):
+        s = m.solve(0, (0, 0, 0, 0), r_star - dr)
+        ratios.append((s["Tt"][0] - t_star) / math.sqrt(dr))
+    assert max(ratios) / min(ratios) < 1.05 and 0.015 < ratios[-1] < 0.025  # ~19 eV per sqrt of radiated fraction
+    # T_t, Gamma_t, the plate load and the conducted load are continuous; tiny steps make tiny changes
+    for key in ("Tt", "Gamma", "q_plate", "q_t", "Tu", "nUpOut"):
+        a, b = below[key][0], above[key][0]
+        assert b == pytest.approx(a, rel=1e-4), key
+    # sampled finely across the fold, no neighbour-to-neighbour jump beyond the square-root approach
+    rs = r_star + 1e-6 * np.arange(-50, 51)
+    tt = np.array([m.solve(0, (0, 0, 0, 0), float(r))["Tt"][0] for r in rs])
+    g = np.array([m.solve(0, (0, 0, 0, 0), float(r))["Gamma"][0] for r in rs])
+    assert np.max(np.abs(np.diff(tt))) < 0.025 * math.sqrt(1e-6) * 1.5
+    assert np.max(np.abs(np.diff(g))) / g.max() < 5e-3  # ~2e-3 at the step over the fold (sqrt approach)
+    # the plate fraction is exactly (gamma T* + E_rec)/(2 E_ion) once detached
+    assert above["plateFraction"][0] == pytest.approx((p["ionisationCost"] + p["recombinationEnergy"])
+                                                      / (2 * p["ionisationCost"]), rel=1e-12)
+
+
+def test_H4_power_accounting_plate_plus_ionisation_minus_recombination_is_conducted():
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    for correction in ("full", "none"):
+        for f in (p["fRad"], 0.5, p["fRadMax"], 0.85):
+            for coils in ((0, 0, 0, 0), (1, 1, 1, 1)):
+                sol = m.solve(31, coils, f, correction)
+                for k in range(4):
+                    q_par = sol["q_t"][k] * p["MW"] / math.sin(p["incidence"])
+                    plate = sol["q_plate"][k] * p["MW"] / math.sin(p["incidence"])
+                    ion = sol["Gamma"][k] * p["keV"] * p["ionisationCost"]
+                    rec = sol["Gamma"][k] * p["keV"] * p["recombinationEnergy"]
+                    sheath = sol["Gamma"][k] * p["keV"] * p["sheathGamma"] * sol["Tt"][k]
+                    assert plate + ion - rec == pytest.approx(q_par, rel=1e-12)
+                    assert sheath + ion == pytest.approx(q_par, rel=1e-12)
+                    assert 0 < sol["plateFraction"][k] < 1
+                # the strip deposits each divertor's plate power: P_k times its plate fraction
+                Q = m.strip_loads(sol["q_plate"], sol["a"], sol["b"], sol["w"])
+                area_per_rad = p["wettedArea"] / (math.sqrt(TAU) * p["sigmaTheta"])
+                # (a grid sum of the Gaussian: up to ~4e-4 off its integral for the narrowest strip, D1 with no
+                # correction, where the hottest edge has the narrowest footprint)
+                np.testing.assert_allclose(Q.sum(axis=1) * m.dtheta * area_per_rad,
+                                           m.power_shares(coils, f, correction) * sol["plateFraction"], rtol=5e-4)
+    # the tiles get the plate load: the step's loads are heat_flux_loads, built from q_plate
+    st = m.initial_state()
+    sol = m.solve(0, (0, 0, 0, 0), p["fRad"])
+    np.testing.assert_array_equal(m.heat_flux_loads(st, (0, 0, 0, 0)),
+                                  m.strip_loads(sol["q_plate"], sol["a"], sol["b"], sol["w"]))
+
+
+def test_H4_every_coil_on_and_seeded_detaches_every_divertor():
+    reg = model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])
+    p = written_inputs().params
+    assert reg["seededDetached"] == [True, True, True, True]
+    assert reg["seededTt"] == [model.Model(written_inputs()).fold_temperature()] * 4
+    assert all(0.6 * p["nSep"] < n < p["nSep"] for n in reg["seededNUpOut"])
+    assert reg["coldTt"] == pytest.approx(0.030 / 7, rel=1e-12)
+    # the golden seeding run detaches too, and the unseeded ones stay attached (full correction)
+    assert _golden("seeding-at-1s", 3000)["detached"] == [True] * 4
+    assert _golden("seeding-at-1s", 1000)["detached"] == [False] * 4
+    for sid in ("coils-off", "coils-D1-D3", "switch-at-1s"):
+        assert all(c["detached"] == [False] * 4 for c in
+                   next(s for s in built()["model"]["golden"]["scenarios"] if s["id"] == sid)["checkpoints"])
+    lim = built()["model"]["limitations"]
+    assert "D1, D2, D3, D4 are detached (target temperature held at 4.29 eV" in lim
+
+
+def test_H5_regime_checks_version_11():
+    """MODEL.md "Operating point" with the version 11 closure: the three requirements still hold (not retuned)."""
+    lim = built()["model"]["parameters"]["tileLimit"]["value"]
+    reg = model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])
+    assert reg["ok"] is True
+    assert [v > lim for v in reg["off"]] == [True, False, False, True]
+    assert all(o < f for o, f in zip(reg["on"], reg["off"], strict=True))
+    assert all(v < lim for v in reg["seeded"])
+
+
+def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
+    m = model.Model(written_inputs())
+    p = written_inputs().params
+    scan = model.detachment_scan(m)
+    assert scan["hottest"] == 0 and [r["r"] for r in scan["rows"]] == list(model.DETACHMENT_SCAN)
+    rows = {r["r"]: r for r in scan["rows"]}
+    # attached at low f_rad, detached from the fold on; the ion flux rises to the roll-over and falls after it
+    assert not rows[0.3]["detached"] and rows[0.6]["detached"] and rows[0.9]["detached"]
+    g = [r["gamma"] for r in scan["rows"]]
+    i_peak = int(np.argmax(g))
+    assert all(np.diff(g[: i_peak + 1]) > 0) and all(np.diff(g[i_peak:]) < 0)
+    assert scan["rows"][i_peak - 1]["r"] < scan["rollover"][0] < scan["rows"][i_peak + 1]["r"]
+    # the closure's ion flux is q_par/(2 E_ion e) once detached
+    q_par = rows[0.8]["qConducted"] * p["MW"] / math.sin(p["incidence"])
+    assert rows[0.8]["gamma"] == pytest.approx(q_par / (2 * p["ionisationCost"] * p["keV"]), rel=1e-12)
+    # the colder divertors roll over first (D2, D3 near 0.47; D1, D4 near 0.56); the onset is the first
+    assert scan["onset"] == min(scan["rollover"]) == scan["rollover"][2]
+    assert 0.46 < scan["onset"] < 0.48 and 0.55 < scan["rollover"][0] < 0.57
+    # the peak of the hottest divertor's ion flux is at its fold, above every scanned value
+    assert scan["peak"]["gamma"] >= max(g)
+    fx = {f["id"]: f for f in built()["model"]["detachmentFixtures"]}
+    assert list(fx) == ["rollover-frad", "peak-heat-flux-reduction-085", "ion-flux-ratio-085", "ion-flux-drop-peak-to-09"]
+    assert [fx[i]["claimed"] for i in fx] == [0.5, 10.0, 0.3, 4.0]
+    assert [fx[i]["printedDecimals"] for i in fx] == [2, 0, 2, 0]
+    computed = scan["computed"]
+    for i, f in fx.items():
+        assert f["computed"] == pytest.approx(computed[i], rel=1e-6)
+        assert f["matches"] == (round(computed[i], f["printedDecimals"]) == round(f["claimed"], f["printedDecimals"]))
+    q35 = m.solve(0, (0, 0, 0, 0), 0.35)["q_plate"][0]
+    assert computed["peak-heat-flux-reduction-085"] == pytest.approx(q35 / rows[0.85]["qPlate"], rel=1e-12)
+    # measured, not tuned: the model's values (none matches at the printed precision, and the artifact says so)
+    assert computed["rollover-frad"] == pytest.approx(0.469, abs=0.002)
+    assert computed["peak-heat-flux-reduction-085"] == pytest.approx(12.6, abs=0.2)
+    assert computed["ion-flux-ratio-085"] == pytest.approx(0.431, abs=0.005)
+    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(10.0, abs=0.2)
+    assert [fx[i]["matches"] for i in fx] == [False, False, False, False]
+    assert "10.1088/1741-4326/ac0772" in fx["rollover-frad"]["source"]
+    assert "10.1088/1741-4326/abb51e" in fx["ion-flux-ratio-085"]["source"]
+    lim = built()["model"]["limitations"]
+    for phrase in ("rollover-frad: claimed 0.5, computed 0.469 (does not match)",
+                   "ion-flux-drop-peak-to-09: claimed 4, computed 10.0 (does not match)", "nothing is tuned to them",
+                   "machine-wide onset, at 0.469"):
+        assert phrase in lim, phrase

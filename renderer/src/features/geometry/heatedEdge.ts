@@ -120,11 +120,12 @@ export function startupSimulation(art: HeatfieldArtifact) {
 /**
  * Heating power of the plasma explorer's scenario relative to the model's nominal P_heat (7.5 MW): 8.25 MW on average,
  * modulated between about 7.3 and 9.2 MW (W7-X: ECRH, with NBI at the top). A display scenario, stated in the view
- * (`scenarioHeating`): with every coil off every divertor passes the tile limit (at 1.0× none does). The physical coil
- * sweep (±1.5 cm at 5 Hz, D-046) lowers each peak by a few percent and cannot hold them under the limit; impurity
- * seeding at fRadMax (a radiating, attached edge, MODEL.md version 9, D-047) with every coil on does. Detachment is not
- * modelled. All of this with the error field fully corrected (MODEL.md version 10, D-051, the default); with no
- * correction the power is shared unevenly and one divertor falls outside the attached model. Pinned by
+ * (`scenarioHeating`): chosen (version 9) so that with every coil off every divertor passed the tile limit (at 1.0×
+ * none does). Version 11 (D-052, not retuned) puts ~5 % less on the plates: four of the five pass it and D1 peaks just
+ * below it. The physical coil sweep (±1.5 cm at 5 Hz, D-046) lowers each peak by a few percent and cannot hold them
+ * under the limit; impurity seeding at fRadMax (D-047) with every coil on does, and at that ceiling every divertor
+ * detaches (version 11's reduced closure). All of this with the error field fully corrected (MODEL.md version 10, D-051,
+ * the default); with no correction the power is shared unevenly and the coldest divertor detaches. Pinned by
  * scenarioRegime.test.ts.
  */
 export const SCENARIO_POWER = 1.1;

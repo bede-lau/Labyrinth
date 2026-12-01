@@ -1,15 +1,15 @@
 // MODEL.md version 10 (D-051): the W7-X Model view's error-field correction control, the power panel against the
 // symmetric split, the Rstd fixtures of Gao et al. 2026 (claimed vs computed, mismatches shown) and the
-// "outside the attached model" marker.
+// target-regime markers (version 11, D-052: detached, reduced closure; near detachment) and the detachment fixtures.
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { HeatfieldArtifact } from '../heatfield/types';
-import { outsideAttached, powerTransfer, sweepOutside } from '../heatfield/transfer';
+import { powerTransfer, sweepRegimes, targetRegimes } from '../heatfield/transfer';
 import { ErrorFieldControl } from './ErrorFieldControl';
 import { fiveTargetScenario, meanPowerModel, scenarioHeating, startupSimulation } from './heatedEdge';
-import { PowerFlow, shareFixtureRows, twoSignificantDecimals } from './PowerFlow';
+import { PowerFlow, detachmentClaimLabel, detachmentFixtureRows, firstAuthor, shareFixtureRows, twoSignificantDecimals } from './PowerFlow';
 import { StrikeMonitor } from './StrikeMonitor';
 import { ParticleReadout } from './ParticleReadout';
 import { createParticleTracks } from './particleTracks';
@@ -68,7 +68,7 @@ test('D-051 before Start reactor the panel shows the steady mean-power split; Fu
   expect(screen.getByTestId('flow-preview')).toBeInTheDocument();
 });
 
-test('D-051 with None the error field moves power against the symmetric split, through the edge; the cold divertor is marked outside the attached model', () => {
+test('D-051 D-052 with None the error field moves power against the symmetric split, through the edge; the cold divertor is marked detached (reduced closure)', () => {
   const sim = startupSimulation(art);
   const dt = sim.model.params.dt;
   sim.advance(Math.round(1 / dt)); // heating on and filled
@@ -76,7 +76,8 @@ test('D-051 with None the error field moves power against the symmetric split, t
   const ring = screen.getByRole('img', { name: /Top view of the torus/ });
   expect(ring.querySelectorAll('.geo-flow__arrow')).toHaveLength(0);
   expect(screen.queryByTestId('flow-preview')).toBeNull();
-  expect(screen.queryByTestId('flow-outside-note')).toBeNull();
+  expect(screen.queryByTestId('flow-detached-note')).toBeNull();
+  expect(screen.queryByTestId('flow-near-note')).toBeNull();
 
   act(() => sim.setCorrection('none'));
   const t = powerTransfer(sim.model, sim.state.n, sim.coils, sim.f, 'none');
@@ -91,13 +92,22 @@ test('D-051 with None the error field moves power against the symmetric split, t
   expect(arrows.some((a) => a.dataset.from === '4')).toBe(true);
   expect(within(screen.getByTestId('flow-row-4')).getAllByRole('cell')[1]).toHaveTextContent('−' + Math.abs(t.delta[4]!).toFixed(2));
   expect(screen.getByRole('row', { name: /^Total/ })).toHaveTextContent(/[±+−]0\.00$/);
-  // D5's target is below tTargetMin: marked, not clamped (its computed T_t is printed).
+  // Version 11: D5 (e ≈ 0.30) is past the closure's fold: detached, T_t held at T* = E_ion/γ, n_u,out below n_u.
   const edge = sim.edge();
-  expect(edge.Tt[4]).toBeLessThan(sim.model.params.tTargetMin);
-  expect(outsideAttached(edge, sim.model.params, 0.005)).toEqual([false, false, false, false, true]);
-  expect(screen.getByTestId('flow-outside-4')).toHaveTextContent('outside the attached model');
-  expect(within(screen.getByTestId('flow-row-4')).getAllByRole('cell')[2]).toHaveTextContent((1000 * edge.Tt[4]!).toFixed(1));
-  expect(screen.getByTestId('flow-outside-note')).toHaveTextContent(/D5 \(\d+\.\d eV\): target temperature below 8 eV at the coldest point of the coil sweep/);
+  const P = sim.model.params;
+  expect(edge.detached).toEqual([false, false, false, false, true]);
+  expect(edge.Tt[4]).toBe(sim.model.foldTemperature());
+  expect(edge.nUpOut[4]!).toBeLessThan(P.nSep);
+  expect(targetRegimes(edge, P, 0.005)).toEqual(['attached', 'attached', 'attached', 'attached', 'detached']);
+  expect(screen.getByTestId('flow-detached-4')).toHaveTextContent(`detached (reduced closure) · nu,out ${(edge.nUpOut[4]! / 1e19).toFixed(2)}·10¹⁹ m⁻³`);
+  expect(screen.queryByTestId('flow-near-4')).toBeNull();
+  expect(within(screen.getByTestId('flow-row-4')).getAllByRole('cell')[2]).toHaveTextContent('4.3');
+  const note = screen.getByTestId('flow-detached-note');
+  expect(note).toHaveTextContent(/^D5: detached \(reduced closure, model\)\. The closure holds the plate temperature at Eion\/γ ≈ 4\.3 eV; it is not computed below that\./);
+  expect(note).toHaveTextContent(/ion flux to the plate rolls over and falls/);
+  expect(note).toHaveTextContent(/nu,out, drops below nu = 4\.00·10¹⁹ m⁻³/);
+  expect(note).toHaveTextContent(/Stated mismatch: W7-X measured the upstream drop in temperature, with the separatrix density roughly constant \(Schmitz et al\. 2021\)/);
+  expect(screen.queryByText(/outside the attached model/)).toBeNull();
   // The text says what moves the power and that it never goes plate to plate.
   const fig = screen.getByRole('figure', { name: /Power between divertors/ });
   expect(fig).toHaveTextContent(/η = 0/);
@@ -111,7 +121,7 @@ test('D-051 the three Rstd fixtures: claimed (Gao et al. 2026) vs computed at 2 
   expect(rows.map((r) => r.printedDecimals)).toEqual([2, 2, 3]);
   const sim = startupSimulation(art);
   render(<PowerFlow sim={sim} art={art} />);
-  const groups = screen.getAllByRole('group').filter((g) => g.classList.contains('lab-fixture'));
+  const groups = within(screen.getByTestId('share-fixtures')).getAllByRole('group').filter((g) => g.classList.contains('lab-fixture'));
   expect(groups).toHaveLength(3);
   const expected = [['0.27', '0.25'], ['0.75', '0.54'], ['0.067', '0.000']];
   groups.forEach((g, i) => {
@@ -132,37 +142,84 @@ test('D-051 the three Rstd fixtures: claimed (Gao et al. 2026) vs computed at 2 
   );
 });
 
-test('D-051 the strike monitor and the particle read-out mark a divertor outside the attached model', () => {
+test('D-052 the strike monitor and the particle read-out mark a detached divertor', () => {
   const sim = startupSimulation(art);
   sim.advance(Math.round(1 / sim.model.params.dt));
   const tracks = createParticleTracks(art, sim);
   render(<><StrikeMonitor sim={sim} /><ParticleReadout sim={sim} tracks={tracks} followed={null} onFollow={() => {}} /></>);
   const strikeRows = () => [...document.querySelectorAll<HTMLElement>('.geo-strike__targets > div')];
-  expect(strikeRows().every((r) => r.dataset.outside === 'false')).toBe(true);
-  expect(screen.queryAllByTestId(/^tracer-outside-/)).toHaveLength(0);
+  expect(strikeRows().every((r) => r.dataset.regime === 'attached')).toBe(true);
+  expect(screen.queryAllByTestId(/^tracer-(detached|near)-/)).toHaveLength(0);
   act(() => sim.setCorrection('none'));
-  expect(strikeRows()[4]!.dataset.outside).toBe('true');
-  expect(strikeRows()[4]!.querySelector<HTMLElement>('.geo-strike__outside')!.hidden).toBe(false);
-  expect(strikeRows()[0]!.querySelector<HTMLElement>('.geo-strike__outside')!.hidden).toBe(true);
+  expect(strikeRows()[4]!.dataset.regime).toBe('detached');
+  expect(strikeRows()[4]!.querySelector<HTMLElement>('.geo-strike__detached')!.hidden).toBe(false);
+  expect(strikeRows()[4]!.querySelector<HTMLElement>('.geo-strike__detached')).toHaveTextContent('Detached (reduced closure): plate held at 4.3 eV');
+  expect(strikeRows()[4]!.querySelector<HTMLElement>('.geo-strike__outside')!.hidden).toBe(true);
+  expect(strikeRows()[0]!.querySelector<HTMLElement>('.geo-strike__detached')!.hidden).toBe(true);
   const near5 = tracks.read().filter((r) => r.from === 4);
-  expect(screen.queryAllByTestId(/^tracer-outside-/)).toHaveLength(near5.length);
+  expect(screen.queryAllByTestId(/^tracer-detached-/)).toHaveLength(near5.length);
 });
 
-test('D-051 the attached validity is judged at the coldest point of the coil sweep, as the build reports it; with the coils off it is the target now', () => {
+test('D-052 regimes: detached past the fold, "near detachment" for an attached target below tTargetMin, judged over the sweep', () => {
+  const P = meanPowerModel(art).params;
+  const Ts = P.ionisationCost / P.sheathGamma;
+  expect(targetRegimes({ shares: [1, 1, 1, 0], Tt: [0.03, 0.006, Ts, 0], detached: [false, false, true, false] }, P, 0.005)).toEqual(
+    ['attached', 'near', 'detached', 'none']);
   const model = meanPowerModel(art);
-  const p = model.params;
   const n = 5000;
   const on = [1, 1, 1, 1, 1];
-  const period = Math.round(1 / (p.sweepFrequency * p.dt));
-  const r = sweepOutside(model, n, on, p.fRadMax, 'full', 0.005);
-  const samples = Array.from({ length: 8 }, (_, j) => model.edge(n - j * Math.round(period / 8), on, p.fRadMax, 'full').Tt);
+  const period = Math.round(1 / (P.sweepFrequency * P.dt));
+  const r = sweepRegimes(model, n, on, 0.5, 'full', 0.005);
+  const samples = Array.from({ length: 8 }, (_, j) => model.edge(n - j * Math.round(period / 8), on, 0.5, 'full'));
   for (let k = 0; k < 5; k++) {
-    expect(r.coldest[k]).toBe(Math.min(...samples.map((tt) => tt[k]!)));
-    expect(r.coldest[k]!).toBeLessThanOrEqual(model.edge(n, on, p.fRadMax, 'full').Tt[k]!);
-    expect(r.outside[k]).toBe(r.coldest[k]! < p.tTargetMin);
+    expect(r.coldest[k]).toBe(Math.min(...samples.map((e) => e.Tt[k]!)));
+    const detachedAny = samples.some((e) => e.detached[k]);
+    expect(r.regimes[k]).toBe(detachedAny ? 'detached' : r.coldest[k]! < P.tTargetMin ? 'near' : 'attached');
   }
+  // With every coil off there is no sweep: the regime is the one now.
   const off = [0, 0, 0, 0, 0];
-  const still = sweepOutside(model, n, off, p.fRad, 'none', 0.005);
-  expect(Array.from(still.coldest)).toEqual(Array.from(model.edge(n, off, p.fRad, 'none').Tt));
-  expect(still.outside).toEqual([false, false, false, false, true]);
+  const still = sweepRegimes(model, n, off, P.fRad, 'none', 0.005);
+  expect(Array.from(still.coldest)).toEqual(Array.from(model.edge(n, off, P.fRad, 'none').Tt));
+  expect(still.regimes).toEqual(['attached', 'attached', 'attached', 'attached', 'detached']);
+});
+
+test('D-052 a divertor near detachment (attached, below 8 eV) is marked "near detachment (momentum loss not modelled)" in the power panel', () => {
+  const sim = startupSimulation(art);
+  sim.setSeeding(0.55);
+  sim.advance(Math.round(2 / sim.model.params.dt));
+  render(<PowerFlow sim={sim} art={art} />);
+  const { regimes, coldest } = sweepRegimes(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, 0.005);
+  const near = regimes.flatMap((g, k) => (g === 'near' ? [k] : []));
+  expect(near.length).toBeGreaterThan(0);
+  for (const k of near) {
+    expect(coldest[k]!).toBeLessThan(sim.model.params.tTargetMin);
+    expect(coldest[k]!).toBeGreaterThan(sim.model.foldTemperature());
+    expect(screen.getByTestId('flow-near-' + k)).toHaveTextContent('near detachment (momentum loss not modelled)');
+  }
+  expect(screen.getByTestId('flow-near-note')).toHaveTextContent(/attached, but below 8 eV at the coldest point of the coil sweep/);
+});
+
+test('D-052 the four detachment fixtures: claimed (Feng et al. / Schmitz et al. 2021) vs computed at the artifact printedDecimals, each a visible Mismatch', () => {
+  const fx = saved.model.detachmentFixtures;
+  expect(fx.map((f) => f.id)).toEqual(['rollover-frad', 'peak-heat-flux-reduction-085', 'ion-flux-ratio-085', 'ion-flux-drop-peak-to-09']);
+  const rows = detachmentFixtureRows(fx);
+  expect(rows.map((r) => r.printedDecimals)).toEqual(fx.map((f) => f.printedDecimals));
+  expect(fx.map(detachmentClaimLabel)).toEqual(['Claimed (Feng et al. 2021)', 'Claimed (Schmitz et al. 2021)', 'Claimed (Schmitz et al. 2021)', 'Claimed (Feng et al. 2021)']);
+  expect(firstAuthor('O. Schmitz, Y. Feng, M. Jakubowski et al.')).toBe('Schmitz');
+  const sim = startupSimulation(art);
+  render(<PowerFlow sim={sim} art={art} />);
+  const list = screen.getByTestId('detachment-fixtures');
+  const groups = within(list).getAllByRole('group').filter((g) => g.classList.contains('lab-fixture'));
+  expect(groups).toHaveLength(4);
+  const expected = [['0.50', '0.47'], ['10', '13'], ['0.30', '0.43'], ['4', '10']];
+  groups.forEach((g, i) => {
+    expect(g).toHaveAttribute('data-outcome', 'mismatch');
+    expect(within(g).getByTestId('claimed')).toHaveTextContent(expected[i]![0]!);
+    expect(within(g).getByTestId('computed')).toHaveTextContent(expected[i]![1]!);
+    expect(g).toHaveTextContent('Mismatch');
+    expect(g).not.toHaveTextContent('PRD');
+  });
+  expect(screen.getByTestId('detachment-fixtures-note')).toHaveTextContent(/Seeding at its ceiling \(0\.60\) detaches every divertor in this model/);
+  const links = within(screen.getByRole('region', { name: /Error-field sharing against W7-X/ })).getAllByRole('link').map((a) => a.getAttribute('href'));
+  expect(links).toEqual(expect.arrayContaining(['https://doi.org/10.1088/1741-4326/ac0772', 'https://doi.org/10.1088/1741-4326/abb51e']));
 });

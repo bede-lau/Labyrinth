@@ -4,7 +4,7 @@ import type { Simulation } from '../heatfield/sim';
 import { rampColor } from '../../design/sceneTheme';
 import { plasmaMaterials } from '../../design/tokens';
 import { rgbToHex } from '../heatfield/scene';
-import { sweepOutside } from '../heatfield/transfer';
+import { sweepRegimes } from '../heatfield/transfer';
 
 /** Divertors taking less than this (MW) carry no plasma to judge (the power panel's threshold). */
 const MIN_MW = 0.005;
@@ -35,7 +35,7 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
     const samples = new Float64Array(indices.length);
     const render = () => {
       const loads = sim.stripLoads();
-      const { outside } = sweepOutside(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW);
+      const { regimes } = sweepRegimes(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW);
       for (let k = 0; k < nDiverters; k++) {
         const row = rows[k]!;
         const bins = row.querySelectorAll<HTMLElement>('i');
@@ -49,9 +49,10 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
         row.querySelector('b')!.textContent = loads[k * nTheta + indices[peak]!]!.toFixed(1);
         row.querySelector<HTMLElement>('.geo-strike__cursor')!.style.left = (100 * (peak + peakOffset(samples, peak) + 0.5)) / indices.length + '%';
         row.setAttribute('data-coil', String(Boolean(sim.coils[k])));
-        // Version 10 (D-051): a target colder than tTargetMin is outside the attached model (shown, not clamped).
-        row.setAttribute('data-outside', String(outside[k]));
-        row.querySelector<HTMLElement>('.geo-strike__outside')!.hidden = !outside[k];
+        // Version 11 (D-052): detached (reduced closure) or near detachment (attached below tTargetMin); shown, not clamped.
+        row.setAttribute('data-regime', regimes[k]!);
+        row.querySelector<HTMLElement>('.geo-strike__detached')!.hidden = regimes[k] !== 'detached';
+        row.querySelector<HTMLElement>('.geo-strike__outside')!.hidden = regimes[k] !== 'near';
       }
     };
     render();
@@ -73,8 +74,11 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
               <span className="geo-strike__cursor" />
             </div>
             <b />
+            <small className="geo-strike__detached" hidden>
+              Detached (reduced closure): plate held at {((1000 * params.ionisationCost) / params.sheathGamma).toFixed(1)} eV, ion flux rolled over
+            </small>
             <small className="geo-strike__outside" hidden>
-              Outside the attached model: target below {(1000 * params.tTargetMin).toFixed(0)} eV
+              Near detachment: attached below {(1000 * params.tTargetMin).toFixed(0)} eV (momentum loss not modelled)
             </small>
           </div>
         ))}

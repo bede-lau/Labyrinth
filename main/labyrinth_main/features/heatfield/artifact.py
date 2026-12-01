@@ -22,20 +22,25 @@ SCHEMA = "heatfield.schema.json"
 RUNTIME = "not recorded (artifact is byte-deterministic; no wall-clock values are stored)"
 MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
-MODEL_VERSION = 10
-MODEL_NAME = f"Two-point scrape-off layer and conducting CFC tiles, energy conserved (MODEL.md version {MODEL_VERSION})"
+MODEL_VERSION = 11
+MODEL_NAME = ("Two-point scrape-off layer with an ionisation-cost target closure and conducting CFC tiles, energy "
+              f"conserved (MODEL.md version {MODEL_VERSION})")
 SUMMARY = (
     "Edge heat model on the last closed flux surface (LCFS) of the real W7-X VMEC equilibrium. A fixed heating power "
     "(7.5 MW, 30 % radiated with no seeding) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
-    "toroidal sector, compressed by |B| at its strike line, onto its wetted target area, so the power on the targets is "
-    "exactly the heating power less the radiated part. The textbook two-point model (Spitzer parallel conduction along "
-    "the field lines, sheath at the target, pressure balance) gives each divertor's upstream and target temperature, "
-    "and the LCFS sits at the upstream temperature while the plates show the target temperature. The core "
+    "toroidal sector, compressed by |B| at its strike line, onto its wetted target area, so the power conducted to the "
+    "targets is exactly the heating power less the radiated part. The two-point model (Spitzer parallel conduction along "
+    "the field lines, pressure balance) closed at the target by a power balance that includes the cost of ionising the "
+    "recycled neutrals (version 11) gives each divertor's upstream and target temperature; when the power is too low "
+    "for that balance (target temperature at E_ion/γ ≈ 4.3 eV) the divertor is detached: the closure holds the target "
+    "temperature there and the ion flux and the plate load fall (the upstream density becomes the output). The plates "
+    "receive the sheath heat plus the energy of surface recombination; the rest of the ionisation cost stays in the "
+    "divertor volume. The LCFS sits at the upstream temperature while the plates show the target temperature. The core "
     "temperature follows from the ISS04 energy confinement time at the heating power. Control coils perturb |B| and "
     "sweep each strike "
     "line, spreading the load over the tile strip. Impurity seeding raises the radiated fraction towards a target, at "
-    "most 60 % (the attached edge; detachment is not modelled), with the ~200 ms rise of W7-X's radiated-power "
-    "feedback. The intrinsic error field of W7-X (n = 1 and n = 2) shares the power unevenly between the divertors; "
+    "most 60 % (where every divertor is detached in this reduced closure), with the ~200 ms rise of W7-X's "
+    "radiated-power feedback. The intrinsic error field of W7-X (n = 1 and n = 2) shares the power unevenly between the divertors; "
     "by default it is fully corrected (trim coils and an n = 2 control-coil pattern, as on W7-X), and switching the "
     "correction off moves power from one divertor to another through the plasma edge (never plate to plate). "
     "Each tile is 6 mm of CFC armour that conducts the heat through its "
@@ -64,19 +69,35 @@ EQUATIONS = [
                 "x_1 = x_2 = 1, e ≡ 1), trim (x_1 = 1, x_2 = 0) or none (x_1 = x_2 = 0). Heat never passes plate to "
                 "plate: the field moves where the edge plasma deposits it, and the renormalisation keeps the total."},
     {"id": "target-load",
-     "text": "q_t,k = P_k·b_k/(A_wet·w_k),  Q_k(θ) = q_t,k·g(θ − θ_s,k(t), σ_θ·w_k/b_k),  b_k = B_k/B_0,  "
+     "text": "q_t,k = P_k·b_k/(A_wet·w_k),  Q_k(θ) = q_plate,k·g(θ − θ_s,k(t), σ_θ·w_k/b_k),  b_k = B_k/B_0,  "
              "w_k = (T_u,k/T_λ)^e_λ  (e_λ = −5/4)",
-     "meaning": "Peak heat flux on target k (MW/m²): its power on the wetted area, compressed with |B| at the strike "
-                "line (a flux tube's cross-section shrinks as 1/B); spread along the tile strip around the strike line, "
-                "narrowed as 1/B, so the strip deposits exactly P_k. The footprint width follows the edge (version 8): "
+     "meaning": "Peak conducted heat flux on target k (MW/m²): its power on the wetted area, compressed with |B| at the "
+                "strike line (a flux tube's cross-section shrinks as 1/B); the plate load q_plate,k (version 11: the "
+                "conducted load less the ionisation cost that stays in the volume, see detachment) is spread along the "
+                "tile strip around the strike line, narrowed as 1/B, so the strip deposits exactly the divertor's plate "
+                "power. The footprint width follows the edge (version 8): "
                 "λ_q = (χ_⊥τ_∥)^½ with the conduction-limited drain time τ_∥ ∝ L_c²n/(κ_0T_u^(5/2)), so a hotter edge gives a "
                 "narrower footprint and a higher peak (a modelling choice: measured widths depend mainly on the poloidal field); solved together with the two-point model (they depend on each "
                 "other)."},
     {"id": "two-point",
-     "text": "q_∥ = q_t/sin α,  T_u^ν = T_t^ν + ν·q_∥·L_c/κ_0  (ν = 7/2),  q_∥ = γ·n_t·e·T_t·c_s(T_t),  2·n_t·T_t = n_u·T_u",
-     "meaning": "The two-point model of the scrape-off layer: Spitzer conduction along the connection length L_c sets the "
-                "upstream temperature T_u, the sheath at the target sets the target temperature T_t, and pressure is "
-                "balanced along the field line (c_s = √(2eT_t/m_i))."},
+     "text": "q_∥ = q_t/sin α,  T_u^ν = T_t^ν + ν·q_∥·L_c/κ_0  (ν = 7/2),  q_∥ = Γ_t·e·(γ·T_t + E_ion),  "
+             "Γ_t = n_t·c_s(T_t),  2·n_t·T_t = n_u·T_u",
+     "meaning": "The two-point model of the scrape-off layer (version 11, D-052): Spitzer conduction along the connection "
+                "length L_c sets the upstream temperature T_u; at the target the conducted heat flux pays the sheath "
+                "(γ·T_t per ion) and the ionisation cost E_ion of each recycled atom (Krasheninnikov & Kukushkin, J. "
+                "Plasma Phys. 2017, eq. 4.7; Feng et al., Nucl. Fusion 2021, eq. 1); pressure is balanced along the "
+                "field line (c_s = √(2eT_t/m_i), no momentum loss). The attached solution is the hot root of "
+                "γ·T_t − R·√T_t + E_ion = 0."},
+    {"id": "detachment",
+     "text": "T_t = T* = E_ion/γ,  Γ_t = q_∥/(2·e·E_ion),  n_u,out = 2·n_t·T*/T_u  when R² < 4·γ·E_ion;  "
+             "q_plate = q_t·(γ·T_t + E_rec)/(γ·T_t + E_ion)",
+     "meaning": "Below the power at which the attached root would fall under T* (≈ 4.3 eV) the balance has no solution "
+                "at fixed upstream density: the reduced closure holds T_t at T* and lets the upstream density be the "
+                "output, so the ion flux rolls over and falls with the conducted power (continuous with the attached "
+                "branch). The plate receives the sheath heat and the surface recombination energy E_rec (13.6 eV); "
+                "E_ion − E_rec per ion stays in the divertor volume. W7-X measured the separatrix density roughly "
+                "constant with the temperature falling (Schmitz et al. 2021): the closure's density drop is a stated "
+                "mismatch, and T_t below T* is not computed."},
     {"id": "lcfs-map",
      "text": "T_LCFS(θ, φ) = T_u(φ) = Σ_k s_k(φ)·T_u,k",
      "meaning": "The LCFS sits at the upstream temperature of its toroidal sector. The island divertor's targets lie "
@@ -106,10 +127,11 @@ EQUATIONS = [
      "text": "f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad)),  r_n = min(max(seeding, f_rad,0), f_rad,max),  "
              "f_0 = f_rad,0",
      "meaning": "Radiative edge actuator (version 9, D-047): impurity seeding raises the radiated fraction f_rad "
-                "towards its target r, which lies between the intrinsic fraction f_rad,0 (no seeding) and the attached "
+                "towards its target r, which lies between the intrinsic fraction f_rad,0 (no seeding) and the "
                 "ceiling f_rad,max, as a first-order lag whose 10–90 % rise 2.2·τ_rad = 200 ms is W7-X's closed-loop "
-                "radiated-power feedback. Less power reaches the targets, the edge cools and the footprint widens. "
-                "Attached only: detachment and the stored-energy cost of seeding are not modelled."},
+                "radiated-power feedback. Less power reaches the targets, the edge cools and the footprint widens; past "
+                "the fold of the target closure the divertor detaches (version 11). The stored-energy cost of seeding "
+                "is not modelled."},
 ]
 
 
@@ -135,12 +157,20 @@ def discretization(stability: float) -> str:
         "P_k = P_heat·(1 − f)·u_k·e_k·f_k·(Σ_m u_m)/(Σ_m u_m·e_m·f_m) (MW, sums in order m = 0…3); "
         "(7) j_k = round(φ_k/dφ) mod nPhi, x = θ_s,k/dθ, i₀ = floor(x), w = x − i₀, "
         "B_k = (1 − w)·B[j_k, i₀] + w·B[j_k, i₀+1], b_k = B_k/B_0; (8) q_t,k = P_k·b_k/(A_wet·w_k) (MW/m²); "
-        "(8b) w_k = (T_u,k/T_λ)^e_λ (1 with no plasma); (9) Q_k[i] = q_t,k·g(wrap(θ_i − θ_s,k), σ_θ·w_k/b_k); "
-        "(10) q_∥ = q_t,k·MW/sin α (W/m²; no power: q_t = T_u = T_t = 0, w = 1), X = ν·q_∥·L_c/κ_0, T_u = X^(1/ν) "
-        "from w_k = 1, then N_2pt times: c = 2·q_∥/(γ·n_u·keV·T_u), T_t = m_i·amu·c²/(2·keV), "
-        "T_u = (T_t^ν + X)^(1/ν) (keV), then w_k (8b), q_t,k (8), q_∥ and X with the new w_k (8, 8b, 10 solved together). One step n → n+1: (11) every strip cell k, i holds N_z tile cells "
+        "(8b) w_k = (T_u,k/T_λ)^e_λ (1 with no plasma); (9) Q_k[i] = q_plate,k·g(wrap(θ_i − θ_s,k), σ_θ·w_k/b_k) "
+        "(the plate load, below); "
+        "(10) q_∥ = q_t,k·MW/sin α (W/m²; no power: q_t = T_u = T_t = 0, w = 1, not detached, Γ_t = n_u,out = 0, "
+        "plate fraction 1), X = ν·q_∥·L_c/κ_0, T_u = X^(1/ν) from w_k = 1, then N_2pt times (no tolerance exit): "
+        "q_∥ = q_t,k·MW/sin α, R = 2·q_∥/(n_u·keV·T_u·c_0) with c_0 = √(2·keV/(m_i·amu)), D = R·R − 4·γ·E_ion "
+        "(E_ion = ionisationCost, products left to right); if D ≥ 0: s = (R + √D)/(2·γ), T_t = s·s (attached); else "
+        "T_t = E_ion/γ (detached); T_u = (T_t^ν + X)^(1/ν) (keV), then w_k (8b), q_t,k (8) and X with the new w_k "
+        "(8, 8b, 10 solved together); detached_k is the last pass's branch. After the loop, from the final q_t,k, T_u, "
+        "T_t: q_∥ = q_t,k·MW/sin α, Γ_t = q_∥/(keV·(γ·T_t + E_ion)), n_t = Γ_t/(c_0·√T_t), n_u,out = 2·n_t·T_t/T_u, "
+        "plate fraction p_k = (γ·T_t + E_rec)/(γ·T_t + E_ion) (E_rec = recombinationEnergy), q_plate,k = q_t,k·p_k "
+        "(the closure is continuous at D = 0, so a branch that two implementations decide differently there changes T_t "
+        "only as √D). One step n → n+1: (11) every strip cell k, i holds N_z tile cells "
         "S[z] (°C, z = 0 at the surface), dz = d/N_z, k(T) = k_ref/(1 + (T − T_ref)/T_k), "
-        "c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), q = Q_k[i]·MW (W/m²) with Q_k at t_n, the coils and correction of step n and f = f_n; "
+        "c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c), q = Q_k[i]·MW (W/m²) with Q_k (plate load) at t_n, the coils and correction of step n and f = f_n; "
         "G_z = 2·k_z·k_(z+1)/(dz·(k_z + k_(z+1))), F_z = G_z·(S[z] − S[z+1]), sink = (S[N_z−1] − T_cool)/(dz/(2k_(N_z−1)) + "
         "R_sink); net[0] = q, net[z] −= F_z, net[z+1] += F_z, net[N_z−1] −= sink (in that order); "
         "S[z] ← S[z] + Δt·net[z]/(ρ·c(S[z])·dz), with k and c of the old S; the surface temperature "
@@ -150,8 +180,9 @@ def discretization(stability: float) -> str:
         "T[c] = T_u[j] = Σ_k s_k[j]·T_u,k (the LCFS at the upstream temperature). The initial state: "
         "every tile cell and surface T_cool, f_0 = fRad, T from (12) at t_0 with every coil off and f_0. "
         "Diagnostics of the state after n steps (golden checkpoints): t = n·Δt; probesT = T at each model.probes [i, j]; "
-        "meanT = arithmetic mean of T over all cells; peakTileC[k] = max_i Tt_k[i]; peakHeatFlux[k] = max_i Q_k[i] at t_n "
-        "with the coils and correction of step n and f_n; fRad = f_n. Stability: the only explicit update is the tile conduction, monotone when "
+        "meanT = arithmetic mean of T over all cells; peakTileC[k] = max_i Tt_k[i]; peakHeatFlux[k] = max_i Q_k[i] (plate) "
+        "at t_n with the coils and correction of step n and f_n; fRad = f_n; detached[k] = detached_k at t_n with the "
+        "coils and correction of step n and f_n. Stability: the only explicit update is the tile conduction, monotone when "
         "Δt·max(2k_ref/dz, k_ref/dz + 1/(dz/(2k_ref) + R_sink))/(ρ·c_ref·dz) ≤ 1 (inner and back cell; k and c at T_ref "
         f"bound every cell above T_ref ≤ T_cool); here {stability:.4f}."
     )
@@ -195,6 +226,72 @@ FIXTURE_SOURCE = ("Gao et al., Nucl. Fusion 66 (2026) 076015, doi:10.1088/1741-4
                   "0.03. The model evaluates the upper half only (five units at φ = 72°·m + δ): equivalent while no "
                   "weight clips, but under clipping trim-worst is 0.543 at δ = +15° against 0.566 at δ = −15°")
 IAEA_URL = "https://conferences.iaea.org/event/394/contributions/37601"
+# version 11 (D-052): the target closure with an ionisation cost, and W7-X's detachment measurements
+KK17 = ("S.I. Krasheninnikov & A.S. Kukushkin, \"Physics of ultimate detachment of a tokamak divertor plasma\", J. Plasma "
+        "Phys. 83 (2017) 155830501, doi:10.1017/S0022377817000654 (eq. 4.7: the target power balance with the "
+        "ionisation cost; E_ion ≈ 30/40 eV; eq. 4.9: the fold at T ≈ E_ion/γ)")
+FENG21 = ("Y. Feng, M. Jakubowski, R. König et al., \"Understanding detachment of the W7-X island divertor\", Nucl. Fusion "
+          "61 (2021) 086012, doi:10.1088/1741-4326/ac0772 (eq. 1: P_in = γT_tΓ + ε_iΓ + P_in·f_rad; roll-over when T_t "
+          "falls below ε_i/γ ≈ 4 eV; particle-flux response from f_rad > 50 % in experiment, maximum at 0.43 in "
+          "EMC3-EIRENE, then a fall by 3–5 to f_rad 0.9; momentum loss nearly constant, the upstream pressure drives "
+          "the drop)")
+SCHMITZ21 = ("O. Schmitz, Y. Feng, M. Jakubowski et al., \"Stable heat and particle flux detachment with efficient particle "
+             "exhaust in the island divertor of Wendelstein 7-X\", Nucl. Fusion 61 (2021) 016026, "
+             "doi:10.1088/1741-4326/abb51e (peak heat flux > 5 → < 0.5 MW/m², an order of magnitude; ion flux to 30 % "
+             "of attached; f_rad > 0.8 detached; separatrix density roughly constant at ~4·10¹⁹ m⁻³ while the edge "
+             "temperature falls; no evidence of volume recombination)")
+LEONARD18 = ("A.W. Leonard, \"Plasma detachment in divertor tokamaks\", Plasma Phys. Control. Fusion 60 (2018) 044001, "
+             "doi:10.1088/1361-6587/aaa7a9 (13.6 + 2.2 eV deposited at the surface per recombining deuterium ion; "
+             "pressure loss from T_e,div ≈ 5 eV on C-Mod)")
+KK17_URL = "https://doi.org/10.1017/S0022377817000654"
+FENG21_URL = "https://doi.org/10.1088/1741-4326/ac0772"
+SCHMITZ21_URL = "https://doi.org/10.1088/1741-4326/abb51e"
+LEONARD18_URL = "https://doi.org/10.1088/1361-6587/aaa7a9"
+DETACHMENT_SOURCES = {"feng": FENG21, "schmitz": SCHMITZ21}
+
+
+def detachment_fixtures(fixtures: list[dict]) -> list[dict]:
+    """model.detachmentFixtures: W7-X's detachment claims (claimed) against the steady scan (computed), with the
+    printed precision of each claim and its source."""
+    return [{"id": f["id"], "description": f["description"], "claimed": f["claimed"], "computed": f["computed"],
+             "printedDecimals": f["printedDecimals"], "matches": f["matches"],
+             "source": DETACHMENT_SOURCES[f["sourceKey"]]} for f in fixtures]
+
+
+def detachment_text(scan: dict, dfix: list[dict], params: dict) -> str:
+    """Version 11 (D-052) limitations: the closure, its fold, the stated mismatch, the steady scan and the fixtures."""
+    hot = scan["hottest"]
+    rows = {r["r"]: r for r in scan["rows"]}
+    first, r85 = rows[0.3], rows[0.85]
+    fold = 1000 * params["ionisationCost"] / params["sheathGamma"]
+    roll = ", ".join(f"D{k + 1} {r:.3f}" if r is not None else f"D{k + 1} none" for k, r in enumerate(scan["rollover"]))
+    fx = "; ".join(f"{f['id']}: claimed {f['claimed']:g}, computed {f['computed']:.{f['printedDecimals'] + 1}f}"
+                   f"{'' if f['matches'] else ' (does not match)'}" for f in dfix)
+    plate = (params["ionisationCost"] + params["recombinationEnergy"]) / (2 * params["ionisationCost"])
+    return (
+        "Detachment (version 11, D-052): the conducted heat flux pays the sheath and the ionisation cost of each "
+        f"recycled atom, q_∥ = Γ_t·e·(γT_t + E_ion) with E_ion = {1000 * params['ionisationCost']:g} eV (Krasheninnikov & "
+        "Kukushkin 2017, eq. 4.7; Feng et al. 2021, eq. 1). With the upstream density fixed this balance folds at "
+        f"T* = E_ion/γ = {fold:.2f} eV; past the fold the reduced closure holds T_t = T*, Γ_t = q_∥/(2·e·E_ion), and the "
+        "upstream density n_u,out = 2·n_t·T*/T_u becomes the output, continuous with the attached branch (T_t approaches "
+        "T* as the square root of the distance to the fold: a kink, no jump). T_t below T* is not computed. The plates "
+        f"receive the sheath heat and the surface recombination energy E_rec = {1000 * params['recombinationEnergy']:g} eV "
+        f"per ion: a detached plate gets (E_ion + E_rec)/(2·E_ion) = {plate:.3f} of the conducted load. Stated mismatch: "
+        "the closure's upstream drop lands in the density (steady, every coil off, f_rad 0.85: the hottest divertor's "
+        f"n_u,out is {r85['nUpOut'] / params['nSep']:.2f} of n_u while its T_u falls only from {1000 * first['Tu']:.0f} "
+        f"to {1000 * r85['Tu']:.0f} eV), whereas W7-X measured the separatrix density roughly constant at ~4·10¹⁹ m⁻³ "
+        "and the edge temperature falling (Schmitz et al. 2021); Feng et al. 2021 attribute the flux drop to the falling "
+        "upstream (LCFS) pressure set by cross-field transport, which this 1D closure does not contain. Momentum loss to "
+        "neutrals is omitted (nearly constant on W7-X, Feng et al.), but in tokamaks it starts below ~5–10 eV, so an "
+        f"attached divertor between T* and tTargetMin = {1000 * params['tTargetMin']:g} eV is computed and marked. The "
+        "ionisation cost is fixed (it rises as the target cools) and volume recombination is left out (no evidence on "
+        "W7-X, Schmitz et al.). Steady scan, every coil off and full correction, f = r beyond the seeding clamp: the ion "
+        f"flux rolls over at f_rad {roll} (the hottest divertor is D{hot + 1}); the first divertor, the machine-wide "
+        f"onset, at {scan['onset']:.3f}. Fixtures (claimed against computed at the claim's printed precision; nothing is "
+        f"tuned to them): {fx}. Between f_rad 0.35 and 0.85 the hottest divertor's peak plate load falls by more than "
+        "the power: the footprint widens as the edge cools (w ∝ T_u^(−5/4)) and the plate fraction falls to its detached "
+        f"value, so at 0.85–0.9 the computed drops overshoot W7-X's. Sources: {KK17}; {FENG21}; {SCHMITZ21}; {LEONARD18}."
+    )
 
 
 def _ev(values) -> str:
@@ -224,29 +321,35 @@ def four_divertor_peak(weights: list[float], phis: list[float], params: dict) ->
 
 
 def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
-    """Version 10 (D-051) limitations: sources, assumptions, fixtures and the attached validity with no correction."""
+    """Version 10 (D-051) limitations: sources, assumptions, fixtures and, with version 11, which divertors detach with
+    no correction."""
     t_min = 1000 * unc["tTMin"]
     tt_off, tt_on = unc["ttOff"], unc["ttOnSeeded"]
-    outside_off = [f"D{k + 1}" for k, v in enumerate(tt_off) if v < unc["tTMin"]]
-    outside_on = [f"D{k + 1}" for k, v in enumerate(tt_on) if v < unc["tTMin"]]
+    det_off = [f"D{k + 1}" for k, v in enumerate(unc["detachedOff"]) if v]
+    det_on = [f"D{k + 1}" for k, v in enumerate(unc["detachedOnSeeded"]) if v]
+    band_off = [f"D{k + 1}" for k, v in enumerate(tt_off) if v < unc["tTMin"] and not unc["detachedOff"][k]]
+    band_on = [f"D{k + 1}" for k, v in enumerate(tt_on) if v < unc["tTMin"] and not unc["detachedOnSeeded"][k]]
+    n_up = ", ".join(f"D{k + 1} {v / 1e19:.2f}·10¹⁹ m⁻³" for k, v in enumerate(unc["nUpOutOff"]) if unc["detachedOff"][k])
     w5 = model.error_field_weights(params, [model.TWO_PI * m / model.FIVE_UNITS for m in range(model.FIVE_UNITS)],
                                    model.residual_field(params, "none"))
     fx = "; ".join(f"{f['id']}: claimed {f['claimed']:g}, computed {f['computed']:.2g}"
                    f"{'' if f['matches'] else ' (does not match)'}" for f in fixtures)
-    if outside_off or outside_on:
-        validity = (f"{', '.join(outside_off) or 'no divertor'} with every coil off and "
-                    f"{', '.join(outside_on) or 'no divertor'} with seeding fall below {t_min:g} eV: OUTSIDE THE "
-                    "ATTACHED MODEL (not clamped: the numbers are shown as computed and are not valid there; the build "
-                    "checks the attached validity only at the operating point, full correction). ")
+    validity = (f"detached (version 11: the closure holds T_t at T* = {1000 * unc['tFold']:.2f} eV and lets the upstream "
+                f"density fall) are {', '.join(det_off) or 'no divertor'} with every coil off"
+                f"{f' (upstream density {n_up})' if n_up else ''} and {', '.join(det_on) or 'no divertor'} at some "
+                "point of the sweep with seeding; ")
+    if band_off or band_on:
+        band = band_off + [d for d in band_on if d not in band_off]
+        validity += (f"{', '.join(band)} {'is' if len(band) == 1 else 'are'} attached but below {t_min:g} eV, where the momentum and "
+                     "volume losses the closure omits matter (computed and marked). ")
     else:
-        validity = f"every divertor stays at or above {t_min:g} eV. "
+        validity += f"no attached divertor falls below {t_min:g} eV, where the omitted momentum losses would matter. "
     return (
         "Error field and its correction (version 10, D-051): the intrinsic n = 1 and n = 2 error field of W7-X "
         "(|b11| ≈ |b22| ≈ 0.5·10⁻⁴) shares the power unevenly between the divertors, and the correction (trim coils at "
         "109 A for n = 1 and an n = 2 control-coil pattern at 480 A, Gao et al. 2026's optimum) evens it out. Heat moves "
         "between divertors through the plasma edge, never plate to plate; the AC coil sweep keeps η = 0 and moves no "
-        "average power. By default every schedule entry is fully corrected (e ≡ 1, so every version-9 golden is "
-        "unchanged). The modulation per 10⁻⁴ of field (κ_1 0.72, κ_2 0.70) comes from one EMC3-Lite example (800 kW, "
+        "average power. By default every schedule entry is fully corrected (e ≡ 1: the power split of version 9). The modulation per 10⁻⁴ of field (κ_1 0.72, κ_2 0.70) comes from one EMC3-Lite example (800 kW, "
         "χ⊥ = 1 m²/s) and is taken as linear, valid only up to |b| ≈ 10⁻⁴; the n = 1 phase assumes the power pattern "
         "turns with the field phase. Conditional on δ = +15° (with −15° the n = 1 term alone peaks at module 3) and on "
         "the illustrative ψ_2, at Gao et al.'s worst trim phase the model's upper ring gives 1u 1.06, 2u 1.62, 3u 1.33, "
@@ -271,14 +374,15 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
         f"{four_divertor_peak(unc['weights']['none'], unc['phis'], params)}"
         f"Every coil off with no correction from 0 s the peak tile temperatures at {model.REGIME_STEP * params['dt']:g} s "
         f"are {_tiles(unc['offFromZero'])} (from 1 s, golden uncorrected-at-1s: {_tiles(unc['offFromOneSecond'])}). "
-        f"Attached validity with no correction: the two-point target temperature is {_ev(tt_off)} with every coil "
+        f"With no correction the target temperature is {_ev(tt_off)} with every coil "
         f"off and no seeding, and {_ev(tt_on)} at the coldest point of the sweep with every coil on and the seeding "
         f"target at fRadMax; {validity}"
         f"Sources: {GAO26}; {LAZ18}."
     )
 
 
-def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list[dict] | None = None) -> str:
+def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list[dict] | None = None,
+                scan: dict | None = None, dfix: list[dict] | None = None) -> str:
     limit = reg["limit"]
     above = [f"D{k + 1}" for k, v in enumerate(reg["off"]) if v > limit]
     below = [f"D{k + 1}" for k, v in enumerate(reg["off"]) if v < limit]
@@ -296,16 +400,18 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "The parameters are not fitted to measurements, and the model is not verified against measurements or a W7-X "
         "simulation (this repo holds no measured or simulated W7-X temperature, divertor-load or coil-response data). "
         "The geometry and |B| are real (VMEC wout_w7x_kjm.nc); temperatures, heat fluxes and tile temperatures are model "
-        "output. Energy is conserved by construction: the power on the targets is the heating power less the radiated "
-        "fraction, and the target strip narrows as 1/B with the compression so that it deposits exactly its divertor's "
-        "power (each radian of strip is A_wet/(√(2π)·σ_θ) of target area). The narrowed strip (σ_θ/b_k ≈ 0.1 rad) is "
+        "output. Energy is conserved by construction: the power conducted to the targets is the heating power less the "
+        "radiated fraction; the plates receive it less (E_ion − E_rec) per recycled ion (version 11), which is lost in the "
+        "divertor volume and, like the radiated power, deposited nowhere; and the target strip narrows as 1/B with the "
+        "compression so that it deposits exactly its divertor's plate power "
+        "(each radian of strip is A_wet/(√(2π)·σ_θ) of target area). The narrowed strip (σ_θ/b_k ≈ 0.1 rad) is "
         "finer than the θ grid (0.13 rad): while a strike line sits between nodes the sampled peak heat flux reads up "
-        "to ~20–25 % below q_t (the deposited power is unaffected). "
-        "The two-point model is a textbook simplification: no volume losses along the field line other than "
-        "the radiated fraction, no momentum or particle losses (no detachment), electrons only in the conduction "
-        "and T_e = T_i at the sheath; the iteration is run a fixed number of times, converged while the scrape-off layer "
-        "is conduction-limited (the build checks the sheath balance to 1e-6 at the operating loads; loads beyond "
-        "~50 MW/m² would not converge). The power is shared between the four "
+        "to ~20–25 % below q_plate (the deposited power is unaffected). "
+        "The two-point model is a reduced closure: electrons only in the Spitzer conduction, T_e = T_i at the sheath, "
+        "no momentum (pressure) loss along the field line, a fixed ionisation cost per recycled atom (in reality it rises "
+        "as the target cools), no volume recombination and no volume losses along the field line other than the radiated "
+        "fraction and the ionisation cost; the iteration is run a fixed number of times, converged while the scrape-off "
+        "layer is conduction-limited (the build checks the target power balance to 1e-6 at the operating loads). The power is shared between the four "
         "divertors by toroidal sector; W7-X has ten island-divertor units, so each schematic divertor here carries "
         "about 2.5 times the power of a real one. The LCFS temperature is each sector's upstream temperature: no 2D "
         "transport across the surface and no poloidal variation (the edge is quasi-steady; only the tiles evolve). The "
@@ -331,23 +437,25 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         f"{_tiles(reg['off'])}: {', '.join(above) or 'none'} above the {limit:g} °C tile limit and "
         f"{', '.join(below) or 'none'} below it. With every coil on from 0 s they are {_tiles(reg['on'])} at the same "
         f"time, {'all below the limit.' if all(v < limit for v in reg['on']) else HOLD_FAILS} "
-        "The radiative edge actuator (version 9, D-047) is radiative and attached: impurity seeding drives the radiated "
+        "The radiative edge actuator (version 9, D-047): impurity seeding drives the radiated "
         f"fraction from its intrinsic {params['fRad']:g} towards a target of at most fRadMax = {params['fRadMax']:g}, "
         f"with a first-order lag τ_rad = {params['tauRad']:g} s (10–90 % rise 2.2·τ_rad = 200 ms, set to the reported "
         f"upper bound of W7-X's closed-loop rise time, < 200 ms, taken as 10–90 %; the overshoot is not modelled). With every coil on and the seeding target at {params['fRadMax']:g} "
         f"from 0 s the peak tile temperatures at {model.REGIME_STEP * params['dt']:g} s are {_tiles(reg['seeded'])} "
         f"(radiated fraction {reg['seededFRad']:.2f}, peak heat flux up to {max(reg['seededHeatFlux']):.1f} MW/m²): "
         f"{'all below the limit' if all(v < limit for v in reg['seeded']) else 'NOT all below the limit'}. "
-        f"The ceiling is a validity limit, not tuned: at {params['fRadMax']:g} the two-point target temperature stays "
-        f"at {1000 * reg['coldTt']:.2f} eV or more (the build refuses a ceiling that takes it below "
-        f"{1000 * params['tTargetMin']:g} eV at the nominal operating point; at a much lower edge load, for example after "
-        "the heating drops while seeding is still on, the target temperature falls below that and the model's numbers "
-        "are outside its attached validity); below ~10 eV the attached two-point model fails, since it neglects the volume "
-        "power and momentum losses of detachment (its particle flux rises where W7-X measures a fall). Detachment "
-        "(f_rad ≈ 0.85 on W7-X) is not modelled, and neither is the stored-energy cost of seeding (≥ 15 % in "
-        "Effenberg et al.): the core keeps the ISS04 confinement at the heating power. The radiated power is "
-        "deposited nowhere in the model (no radiation load on the wall or targets), and the separatrix density stays "
-        f"fixed under seeding. Sources: {EFFENBERG}; {IAEA}."
+        f"The ceiling is D-047's value, not tuned; since version 11 it no longer marks the attached limit: at "
+        f"{params['fRadMax']:g}, every coil on at {model.REGIME_STEP * params['dt']:g} s, "
+        f"{', '.join(f'D{k + 1}' for k, v in enumerate(reg['seededDetached']) if v) or 'no divertor'} "
+        f"{'is' if sum(reg['seededDetached']) == 1 else 'are'} detached (target temperature held at "
+        f"{1000 * reg['coldTt']:.2f} eV, upstream density "
+        f"{', '.join(f'{v / 1e19:.2f}' for v in reg['seededNUpOut'])}·10¹⁹ m⁻³ against n_u = "
+        f"{params['nSep'] / 1e19:g}·10¹⁹ m⁻³). Stable detachment sits at f_rad ≈ 0.85 on W7-X (IAEA 2025; "
+        "Schmitz et al. 2021: 0.8–0.9); the actuator here stops at fRadMax. The stored-energy cost of seeding (≥ 15 % in "
+        "Effenberg et al.) is not modelled: the core keeps the ISS04 confinement at the heating power. The radiated power "
+        "and the ionisation loss are deposited nowhere in the model (no radiation load on the wall or targets). "
+        f"Sources: {EFFENBERG}; {IAEA}."
+        + ("" if scan is None else " " + detachment_text(scan, dfix or [], params))
         + ("" if unc is None else " " + error_field_text(unc, fixtures or [], params))
     )
 
@@ -372,6 +480,8 @@ def build() -> dict:
     reg = model.regime(m, scenarios)
     unc = model.uncorrected(m, scenarios)
     fixtures = share_fixtures(inputs.params)
+    scan = model.detachment_scan(m)
+    dfix = detachment_fixtures(model.detachment_fixtures(m, scan))
     if not reg["ok"]:
         raise ValueError(f"MODEL.md regime requirements not met: coils off {reg['off']}, all on {reg['on']}, "
                          f"all on with seeding at fRadMax {reg['seeded']}, limit {reg['limit']}")
@@ -395,7 +505,8 @@ def build() -> dict:
             "probes": data["probes"],
             "golden": {"relativeTolerance": model.RELATIVE_TOLERANCE, "scenarios": scenarios},
             "shareFixtures": fixtures,
-            "limitations": limitations(reg, inputs.params, unc, fixtures),
+            "detachmentFixtures": dfix,
+            "limitations": limitations(reg, inputs.params, unc, fixtures, scan, dfix),
         },
         "geometryProvenance": provenance(
             "derived",
@@ -424,7 +535,8 @@ def build() -> dict:
                       f"{', '.join(sc['id'] for sc in scenarios)} from t = 0 to {t_end:g} s (steps of {dt:g} s); "
                       "regime checks with every coil on, and with every coil on and the seeding target at fRadMax, to "
                       "the same time; with no error-field correction, every coil off to the same time and the two-point "
-                      "target over one sweep period"),
+                      "target over one sweep period; a steady detachment scan, every coil off, radiated fraction "
+                      f"{model.DETACHMENT_SCAN[0]:g} to {model.DETACHMENT_SCAN[-1]:g} (beyond the seeding clamp)"),
             t_start=0.0,
             t_end=t_end,
             sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC),
@@ -443,16 +555,34 @@ def build() -> dict:
                             "A2 28 (D-051)", GAO26_URL),
                      source("Lazerson et al., Error fields in the Wendelstein 7-X stellarator, Plasma Phys. Control. "
                             "Fusion 60 (2018) 124002: uncorrected, the module-2 upper divertor takes the most heat; "
-                            "trim-coil correction (D-051)", LAZ18_URL)],
+                            "trim-coil correction (D-051)", LAZ18_URL),
+                     source("Krasheninnikov & Kukushkin, Physics of ultimate detachment of a tokamak divertor plasma, J. "
+                            "Plasma Phys. 83 (2017) 155830501: target power balance with the ionisation cost (eq. 4.7), "
+                            "E_ion ≈ 30/40 eV, fold at E_ion/γ (eq. 4.9) (D-052)", KK17_URL),
+                     source("Feng et al., Understanding detachment of the W7-X island divertor, Nucl. Fusion 61 (2021) "
+                            "086012: global power balance (eq. 1), roll-over below ε_i/γ ≈ 4 eV, from f_rad > 50 % "
+                            "(experiment), flux fall 3–5 to f_rad 0.9 (EMC3-EIRENE) (D-052)", FENG21_URL),
+                     source("Schmitz et al., Stable heat and particle flux detachment with efficient particle exhaust in "
+                            "the island divertor of Wendelstein 7-X, Nucl. Fusion 61 (2021) 016026: peak heat flux down "
+                            "an order of magnitude, ion flux to 30 % of attached, separatrix density roughly constant "
+                            "(D-052)", SCHMITZ21_URL),
+                     source("Leonard, Plasma detachment in divertor tokamaks, Plasma Phys. Control. Fusion 60 (2018) "
+                            "044001: surface recombination energy 13.6 (+ 2.2) eV per ion (D-052)", LEONARD18_URL),
+                     source("Stangeby, Basic physical processes and reduced models for plasma detachment, Plasma Phys. "
+                            "Control. Fusion 60 (2018) 044022 (abstract): pressure-momentum loss begins below ~10 eV, very "
+                            "strong by 1 eV (the tTargetMin label, D-052)", "https://doi.org/10.1088/1361-6587/aaacf6")],
             outcome="not-applicable",
             details=("Reduced model, not a W7-X simulation: physics inputs are W7-X orders of magnitude; strip width "
                      "illustrative; coil sweep from Śleczka et al. (EPS 2018 P2.1020), coil field estimated; seeding "
-                     "lag from W7-X's radiated-power feedback (IAEA 2025, contribution 37601), attached ceiling "
-                     "from the model's validity; tile "
+                     "lag from W7-X's radiated-power feedback (IAEA 2025, contribution 37601), seeding ceiling "
+                     "D-047's value; target closure with an ionisation cost and a detached reduced branch (version 11, "
+                     "Krasheninnikov & Kukushkin 2017, Feng et al. 2021); tile "
                      "material fits approximate; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none exist in this "
                      "repo). The error-field power sharing (version 10) is compared with Gao et al. 2026's Rstd in "
                      f"model.shareFixtures ({sum(bool(f['matches']) for f in fixtures)} of {len(fixtures)} match at "
-                     "printed precision). Its only other check is internal: the renderer's TypeScript port is checked against the golden "
+                     "printed precision); the detachment closure (version 11) with Schmitz et al. 2021 and Feng et "
+                     f"al. 2021 in model.detachmentFixtures ({sum(bool(f['matches']) for f in dfix)} of {len(dfix)} "
+                     "match). Its only other check is internal: the renderer's TypeScript port is checked against the golden "
                      f"checkpoints of this Python reference to relativeTolerance {model.RELATIVE_TOLERANCE:g}."),
             runtime=RUNTIME,
         ),

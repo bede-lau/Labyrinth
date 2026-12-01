@@ -836,10 +836,10 @@ test('H16 the equation, the parameter table and the honesty notes are shown; eve
     expect(dt, e.id).toBeDefined();
     expect(dt.textContent).toBe(e.text.replace(/_/g, ''));
   }
-  // Parameter table: symbol, value, unit and meaning of every parameter (63 in version 10, D-051), from the artifact.
+  // Parameter table: symbol, value, unit and meaning of every parameter (65 in version 11, D-052), from the artifact.
   const params = screen.getByRole('table', { name: /Parameters as written in artifacts\/heatfield.json/ });
   const rows = within(params).getAllByRole('row').slice(1);
-  expect(rows).toHaveLength(63);
+  expect(rows).toHaveLength(65);
   for (const [name, p] of Object.entries(ART.model.parameters)) {
     const row = params.querySelector<HTMLElement>(`tr[data-parameter="${name}"]`)!;
     expect(row.querySelector('th')!.textContent).toBe(p.symbol.replace('_', ''));

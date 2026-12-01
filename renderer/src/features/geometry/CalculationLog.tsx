@@ -118,7 +118,7 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
   }, [tubes]);
 
   const [live, setLive] = useState<(Pick<RecordEntry, 'values' | 'source'> & {
-    time: number; peaks: number[]; action: string; fRad: number; seeding: number; correction: Correction;
+    time: number; peaks: number[]; action: string; fRad: number; seeding: number; correction: Correction; detached: string[];
   }) | null>(null);
   useEffect(() => {
     if (!enabled) { setLive(null); return; }
@@ -137,9 +137,12 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
       const fRad = sim.f;
       const seeding = sim.seeding;
       const correction = sim.correction;
+      const edge = sim.edge();
+      // Version 11 (D-052): divertors past the closure's fold now (they take power and are detached).
+      const detached = edge.detached.flatMap((d, k) => (d && edge.shares[k]! > 0 ? ['D' + (k + 1)] : []));
       const drive = Float32Array.from(sim.model.drive(sim.coils, sim.absoluteTime));
       void calculate(drive).then(result => {
-        if (id === sequence) setLive({time, peaks, action, fRad, seeding, correction, ...result});
+        if (id === sequence) setLive({time, peaks, action, fRad, seeding, correction, detached, ...result});
       });
     };
     sample();
@@ -191,6 +194,8 @@ export function CalculationLog({ tubes, decision, sim, enabled }: {
         {current ? <RadiationLine f={current.fRad} target={current.seeding} /> : latest && <RadiationLine f={latest.decision.fRad} target={latest.decision.seeding} />}
         {current && <div className="calc-route" data-testid="calc-correction"><small>Error-field correction (model; set per discharge, not by the loop)</small>
           <strong>{CORRECTION_WORDS[current.correction]}</strong></div>}
+        {current && <div className="calc-route" data-testid="calc-detached"><small>Detached divertors (model, reduced closure: target held at E<sub>ion</sub>/γ, ion flux rolled over)</small>
+          <strong>{current.detached.length ? current.detached.join(', ') : 'none'}</strong></div>}
         <div className="calc-fields">{values.map(({field,change,index},k) => {
           const tube = tubes[k]!.tube;
           return <div className="calc-field" key={tube.id} title={current?.source ?? latest?.source}>

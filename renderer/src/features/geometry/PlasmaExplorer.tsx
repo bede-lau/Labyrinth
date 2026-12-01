@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon, type ThemeName } from '../../design';
+import { Icon, formatNumber, type ThemeName } from '../../design';
 import { ControlLoop, type LoopDecision } from '../heatfield/ControlLoop';
 import { HeatScene, type HeatSceneProps, type HoverPoint } from '../heatfield/HeatScene';
 import { usePlayback, usePrefersReducedMotion } from '../heatfield/playback';
@@ -188,7 +188,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <li><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />A catcher glows brighter when it catches more heat.</li>
         <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />If a catcher gets too hot, every catcher's magnet switches on and swings the heat stripe back and forth across the plate by a few centimetres, five times a second, as on W7-X. The same heat lands on a little more of the plate, so its hottest spot cools a little, by a few percent. The swinging sends no heat to the other catchers. At this heating power that is not enough: the catchers stay too hot even with every magnet on.</li>
         <li data-testid="error-field-story"><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />What does move heat from one catcher to another is a tiny error in W7-X's own magnetic field, about {Math.round(1 / model.params.errorFieldB1).toLocaleString('en-GB')} times weaker than the field itself. Left uncorrected (Error-field correction: None or Trim only), it makes the plasma edge deliver more heat to some catchers and less to others: those catchers glow brighter or dimmer, and the power panel shows how much moved. The heat travels through the plasma edge, never from one plate to another. W7-X cancels the error with extra coils, set once per discharge; the model's default is that full correction.</li>
-        <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" />When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. The model keeps the edge attached, radiating up to {Math.round(100 * model.params.fRadMax)} % of the heat; W7-X goes further, to a fully detached edge at about 85 %, which this model does not include.</li>
+        <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" /><span>When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. At the loop's ceiling, {Math.round(100 * model.params.fRadMax)} % radiated, so little heat is left that the plasma at the catchers cools to about {formatNumber((1000 * model.params.ionisationCost) / model.params.sheathGamma, 1)} eV, where knocking loose and ionising the gas costs most of the energy each ion brings: the catchers <b>detach</b> (model, a reduced closure). Their glowing dots turn faint, and as the heat falls further the stream of ions dwindles to a trickle. W7-X detaches fully at about 80–90 % radiated, beyond this loop's ceiling; there its edge cools while the edge density stays about the same, whereas the model lets the edge density fall instead.</span></li>
       </ol>
     )}
     <div className="reactor-controls">
@@ -208,10 +208,11 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     <p className="plasma-scenario" data-testid="heating-scenario">
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic
-      divertors; chosen so that with the coils off and the error field fully corrected every divertor passes the tile limit. The coils' physical sweep (a few cm, D-046)
+      divertors; chosen so that with the coils off and the error field fully corrected the divertors reach the tile limit (since the ionisation cost of version 11 four of the five pass it and D1 peaks just below it; not retuned). The coils' physical sweep (a few cm, D-046)
       lowers the peaks by only a few percent and cannot hold them; impurity seeding does (D-047): the radiated fraction
       f<sub>rad</sub> follows its target from {model.params.fRad} up to {model.params.fRadMax} with a lag τ<sub>rad</sub> = {model.params.tauRad} s,
-      attached only (detachment, f<sub>rad</sub> ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).
+      and at that ceiling every divertor detaches (version 11, D-052: a reduced closure holds the target at E<sub>ion</sub>/γ and lets the
+      upstream density fall; W7-X's deep detachment at f<sub>rad</sub> ≈ 0.8–0.9, its momentum loss and the stored-energy cost of seeding are not modelled).
       The edge receives what leaks from the core: dW/dt = P − W/τ<sub>E</sub>,
       τ<sub>E</sub> = {heating.tauE.toFixed(2)} s (ISS04).
     </p>

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { FixtureCheck, Icon, formatNumber, type FixtureCheckData } from '../../design';
 import type { HeatModel } from '../heatfield/model';
 import type { Simulation } from '../heatfield/sim';
-import { largestFlows, powerTransfer, sweepOutside, type PowerTransfer } from '../heatfield/transfer';
-import type { Correction, HeatfieldArtifact, ShareFixture } from '../heatfield/types';
+import { largestFlows, powerTransfer, sweepRegimes, type PowerTransfer, type TargetRegime } from '../heatfield/transfer';
+import type { Correction, DetachmentFixture, HeatfieldArtifact, ShareFixture } from '../heatfield/types';
 import { CORRECTION_WORDS, ErrorFieldControl } from './ErrorFieldControl';
 
 /** Flows smaller than this are not drawn or listed (MW): below the panel's printed precision. */
@@ -31,6 +31,8 @@ function arcPath(a: number, b: number): string {
 const mw = (v: number) => v.toFixed(2);
 const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(2);
 const eV = (keV: number) => formatNumber(1000 * keV, 1);
+/** A density in 10¹⁹ m⁻³ at 2 decimals. */
+const density = (m3: number) => formatNumber(m3 / 1e19, 2);
 
 /** Decimals that print `v` at two significant figures (0.27 → 2, 0.067 → 3): the fixtures' printed precision. */
 export function twoSignificantDecimals(v: number): number {
@@ -58,13 +60,47 @@ export function shareFixtureRows(fixtures: readonly ShareFixture[]): FixtureChec
   }));
 }
 
-/** What the panel prints: the transfer, each divertor's target temperature, and which are outside the attached model. */
+/** Short names of the detachment fixtures (the artifact's descriptions are long; they go in the note). */
+const DETACHMENT_LABELS: Record<string, string> = {
+  'rollover-frad': 'Radiated fraction at which the target ion flux rolls over',
+  'peak-heat-flux-reduction-085': 'Peak heat flux at f_rad 0.35 over that at 0.85',
+  'ion-flux-ratio-085': 'Target ion flux at f_rad 0.85 over that at 0.35',
+  'ion-flux-drop-peak-to-09': 'Target ion flux at its roll-over over that at f_rad 0.9',
+};
+
+/** The first author's surname of a source ("O. Schmitz, Y. Feng, …" → "Schmitz"). */
+export function firstAuthor(source: string): string {
+  return /^(?:[A-Z]\.\s?)+([^\s,]+)/.exec(source)?.[1] ?? 'published';
+}
+
+/** The claimed column's label for a detachment fixture: its first author and year ("Claimed (Schmitz et al. 2021)"). */
+export function detachmentClaimLabel(f: DetachmentFixture): string {
+  const year = /\((\d{4})\)/.exec(f.source)?.[1];
+  return `Claimed (${firstAuthor(f.source)} et al.${year ? ' ' + year : ''})`;
+}
+
+/** model.detachmentFixtures as fixture rows, at the artifact's printedDecimals (the claim's printed precision). */
+export function detachmentFixtureRows(fixtures: readonly DetachmentFixture[]): FixtureCheckData[] {
+  return fixtures.map((f) => ({
+    id: f.id,
+    label: DETACHMENT_LABELS[f.id] ?? f.description,
+    claimed: f.claimed,
+    computed: f.computed,
+    printedDecimals: f.printedDecimals,
+    matches: f.matches,
+    note: `${f.description[0]!.toUpperCase()}${f.description.slice(1)}. Source: ${f.source}.`,
+  }));
+}
+
+/** What the panel prints: the transfer, each divertor's target temperature, and its regime (version 11). */
 interface Reading {
   t: PowerTransfer;
   Tt: Float64Array;
-  /** The coldest target temperature over one sweep period (keV): the attached validity is judged on it. */
+  /** The coldest target temperature over one sweep period (keV): "near detachment" is judged on it. */
   coldest: Float64Array;
-  outside: boolean[];
+  /** The upstream density the closure gives (m⁻³; the lowest over the sweep): below nSep when detached. */
+  nUpOut: Float64Array;
+  regimes: TargetRegime[];
   /** True while no heating has reached the edge: the numbers are the scenario's steady mean-power split. */
   preview: boolean;
   correction: Correction;
@@ -79,13 +115,13 @@ function read(sim: Simulation, idle?: HeatModel): Reading {
   const t = preview ? powerTransfer(model, n, sim.coils, sim.f, sim.correction) : live;
   const edge = model.edge(n, sim.coils, sim.f, sim.correction);
   const Tt = Float64Array.from(edge.Tt);
-  const { coldest, outside } = sweepOutside(model, n, sim.coils, sim.f, sim.correction, MIN_MW);
-  return { t, Tt, coldest, outside, preview, correction: sim.correction };
+  const { coldest, nUpOut, regimes } = sweepRegimes(model, n, sim.coils, sim.f, sim.correction, MIN_MW);
+  return { t, Tt, coldest, nUpOut, regimes, preview, correction: sim.correction };
 }
 
 /** The printed numbers of a reading: re-render only when one of them changes. */
 const printed = (r: Reading) =>
-  [Array.from(r.t.shares, mw), Array.from(r.t.delta, mw), Array.from(r.Tt, eV), r.outside, r.preview, r.correction].join('|');
+  [Array.from(r.t.shares, mw), Array.from(r.t.delta, mw), Array.from(r.Tt, eV), Array.from(r.nUpOut, density), r.regimes, r.preview, r.correction].join('|');
 
 /**
  * Power shared between the divertors, live from the model (D-039; version 10, D-051): each divertor's power, its
@@ -116,9 +152,12 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
   const flows = largestFlows(t, MIN_MW);
   const widest = flows.length ? flows[0]![2] : 1;
   const total = t.shares.reduce((a, b) => a + b, 0);
-  const tMin = model.params.tTargetMin;
-  const outsideIds = r.outside.flatMap((o, k) => (o ? [`D${k + 1} (${eV(r.coldest[k]!)} eV)`] : []));
+  const p = model.params;
+  const detachedIds = r.regimes.flatMap((g, k) => (g === 'detached' ? [`D${k + 1}`] : []));
+  const nearIds = r.regimes.flatMap((g, k) => (g === 'near' ? [`D${k + 1} (${eV(r.coldest[k]!)} eV)`] : []));
   const sources = art?.provenance.sources.filter((s) => /D-051/.test(s.label)) ?? [];
+  const detachSources = art?.provenance.sources.filter((s) => /^(Feng|Schmitz) et al\./.test(s.label)) ?? [];
+  const detachRows = art ? detachmentFixtureRows(art.model.detachmentFixtures) : [];
   return (
     <figure className="geo-flow" aria-labelledby="geo-flow-title" data-preview={r.preview} data-correction={r.correction}>
       <figcaption id="geo-flow-title">
@@ -150,7 +189,7 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
             const [x, y] = at(model.phiK[k]!);
             const d = t.delta[k]!;
             return (
-              <g key={k} className="geo-flow__node" data-change={d < -MIN_MW ? 'loss' : d > MIN_MW ? 'gain' : 'none'} data-outside={r.outside[k]}>
+              <g key={k} className="geo-flow__node" data-change={d < -MIN_MW ? 'loss' : d > MIN_MW ? 'gain' : 'none'} data-regime={r.regimes[k]}>
                 <circle cx={x} cy={y} r={15} />
                 <text x={x} y={y + 4} textAnchor="middle">D{k + 1}</text>
               </g>
@@ -165,13 +204,18 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
           </thead>
           <tbody>
             {Array.from({ length: n }, (_, k) => (
-              <tr key={k} data-testid={'flow-row-' + k} data-outside={r.outside[k]}>
+              <tr key={k} data-testid={'flow-row-' + k} data-regime={r.regimes[k]}>
                 <th scope="row">D{k + 1}</th>
                 <td>{mw(t.shares[k]!)}</td>
                 <td>{signed(t.delta[k]!)}</td>
                 <td>
                   {eV(r.Tt[k]!)}
-                  {r.outside[k] && <span className="geo-outside" data-testid={'flow-outside-' + k}> <Icon name="alert" size={12} /> outside the attached model</span>}
+                  {r.regimes[k] === 'detached' && (
+                    <span className="geo-detached" data-testid={'flow-detached-' + k}> detached (reduced closure) · n<sub>u,out</sub> {density(r.nUpOut[k]!)}·10¹⁹ m⁻³</span>
+                  )}
+                  {r.regimes[k] === 'near' && (
+                    <span className="geo-outside" data-testid={'flow-near-' + k}> <Icon name="alert" size={12} /> near detachment (momentum loss not modelled)</span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -179,12 +223,21 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
           </tbody>
         </table>
       </div>
-      {outsideIds.length > 0 && (
-        <p className="geo-flow__outside" role="note" data-testid="flow-outside-note">
-          <Icon name="alert" size={14} /> {outsideIds.join(', ')}: target temperature below {formatNumber(1000 * tMin, 0)} eV at the coldest point of the
-          coil sweep (sampled at 8 phases), outside the attached two-point model. The numbers are
-          shown as computed, not clamped, but are not valid there: so cold a divertor would detach (volume losses, a falling particle flux),
-          which this model does not include.
+      {detachedIds.length > 0 && (
+        <p className="geo-flow__detached" role="note" data-testid="flow-detached-note">
+          {detachedIds.join(', ')}: detached (reduced closure, model). The closure holds the plate temperature at E<sub>ion</sub>/γ ≈{' '}
+          {formatNumber((1000 * p.ionisationCost) / p.sheathGamma, 1)} eV; it is not computed below that. The ion flux to the plate rolls over and
+          falls, and the upstream density the closure gives, n<sub>u,out</sub>, drops below n<sub>u</sub> = {density(p.nSep)}·10¹⁹ m⁻³. The plate
+          receives the sheath heat plus the recombination energy, {formatNumber((100 * (p.ionisationCost + p.recombinationEnergy)) / (2 * p.ionisationCost), 0)} % of
+          the conducted load at the fold; the rest of the ionisation cost stays in the divertor volume. Stated mismatch: W7-X measured the upstream
+          drop in temperature, with the separatrix density roughly constant (Schmitz et al. 2021); the closure puts it in the density.
+        </p>
+      )}
+      {nearIds.length > 0 && (
+        <p className="geo-flow__outside" role="note" data-testid="flow-near-note">
+          <Icon name="alert" size={14} /> {nearIds.join(', ')}: attached, but below {formatNumber(1000 * p.tTargetMin, 0)} eV at the coldest point of the
+          coil sweep (sampled at 8 phases): near detachment. There the momentum (pressure) loss starts to matter, which the reduced closure
+          leaves out; the numbers are shown as computed.
         </p>
       )}
       <p className="geo-flow__note">
@@ -205,9 +258,20 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
             1.8 MW), claimed as measured there, computed by the model on five equally spaced units, compared at 2 significant figures.
             No measurement without correction exists in the forward field (the reference discharge was lost), so "None" has no fixture.
           </p>
-          <div className="geo-flow__fixture-list">
+          <div className="geo-flow__fixture-list" data-testid="share-fixtures">
             {shareFixtureRows(art.model.shareFixtures).map((f) => (
               <FixtureCheck key={f.id} fixture={f} claimedLabel="Claimed (Gao et al. 2026)" />
+            ))}
+          </div>
+          <h3 id="geo-flow-detachment">Detachment against W7-X <span>claimed vs model</span></h3>
+          <p className="geo-flow__note" data-testid="detachment-fixtures-note">
+            Seeding at its ceiling ({formatNumber(p.fRadMax, 2)}) detaches every divertor in this model. The numbers below come from the model's
+            steady scan with every coil off, compared with W7-X at each claim's printed precision; nothing is tuned to them. 0.85 and 0.9 lie
+            above the seeding ceiling: they are steady values of the closure, not states the view's actuator reaches.
+          </p>
+          <div className="geo-flow__fixture-list" role="group" aria-labelledby="geo-flow-detachment" data-testid="detachment-fixtures">
+            {art.model.detachmentFixtures.map((f, i) => (
+              <FixtureCheck key={f.id} fixture={detachRows[i]!} claimedLabel={detachmentClaimLabel(f)} />
             ))}
           </div>
           <details className="geo-flow__sources">
@@ -220,7 +284,10 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
               <li>Five targets stand for one half (upper) of W7-X's ten units; the upper/lower drift asymmetry is not modelled.</li>
               <li>The correction is a per-discharge DC setting in the experiments; switching it live is for illustration, and it is not part of the
                 control loop.</li>
-              {sources.map((s) => (
+              <li>Detachment is a reduced closure: the target power balance with the ionisation cost folds at T* = E<sub>ion</sub>/γ; past it
+                T<sub>t</sub> is held there and the upstream density is the output. Momentum loss, volume recombination and the fall of the upstream
+                temperature W7-X measured are not modelled.</li>
+              {[...sources, ...detachSources].map((s) => (
                 <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label}</a></li>
               ))}
             </ul>

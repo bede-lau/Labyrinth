@@ -1065,3 +1065,49 @@ still".
 - **No upper/lower power split:** the sources give no integrated split.
 - **Unchanged from before:** the strip width σ_θ, the one-to-one mapping from target to LCFS, and detachment still need
   a field-line or momentum-loss code.
+
+## D-052 · Heat model v11: detachment as a reduced target closure (maintainer, 2026-12-01)
+**Context.** The owner chose to add detachment ("Yes, add detachment"; "continue to change until everything is
+physical"). Under version 10 the cold divertor (uncorrected error field) and the seeded edge fell below the attached
+two-point model's validity, and the model only labelled them.
+
+**Sources.**
+- **Krasheninnikov & Kukushkin, JPP 2017 (eq. 4.7), Feng et al. NF 61 (2021) 086012 (eq. 1):** each ion that reaches
+  the target costs an ionisation energy E_ion ≈ 30 eV. Feng: particle-flux rollover at f_rad ≳ 0.5 (0.43 in
+  EMC3-EIRENE), and on W7-X momentum loss "plays a subordinate role"; the drop comes from falling upstream pressure.
+- **Schmitz et al. NF 61 (2021) 016026:** detachment at f_rad 0.8–0.9 lowers the peak heat flux ~10× and the ion flux
+  to ~30 %; n_sep stays near 4·10¹⁹ while the edge temperature falls.
+- **Stangeby, PPCF 60 (2018) 044022:** abstract only; the tokamak momentum-loss fits were not used (secondary sources
+  disagree on the constants, and Feng's W7-X result says momentum loss is subordinate).
+
+**Decision (MODEL.md version 11).**
+- Target balance q∥ = Γ_t·e(γT_t + E_ion) with fixed n_u (attached branch). With no momentum loss there is no
+  solution once T_t would fall below T* = E_ion/γ ≈ 4.3 eV: past that fold the closure holds T_t = T*, gives
+  Γ_t = q∥/(2E_ion·e), and makes the upstream density n_u,out the output. Continuous across the fold (√ approach).
+- Tiles get the plate fraction (γT_t + E_rec)/(γT_t + E_ion), E_rec = 13.6 eV (surface recombination).
+- The ionisation cost acts on the attached branch too (coils-off T_t 48 → 39 eV), so every golden changed. The
+  frozen consistency values widthRefTu and Tcore0 were re-derived by their existing definitions, not retuned. Pheat,
+  wettedArea, fRad and fRadMax are unchanged. The D-047 attached guard is replaced by a target-closure guard.
+- Regime checks hold: coils off 1341/929/907/1326 °C (D1, D4 above the limit); every coil on lower; every coil on +
+  seeding at 0.6: 382/292/287/379 °C, every divertor detached.
+- Fixtures, claimed vs computed, all Mismatch and shown: rollover f_rad 0.5 vs 0.47; peak heat-flux reduction at
+  0.85 vs 0.35: 10 vs 12.6; ion flux at 0.85 relative to 0.35: 0.30 vs 0.43; flux drop from peak to 0.9: 3–5 vs 10.
+
+**Stated mismatches and limits.**
+- The closure puts the upstream drop in density; W7-X measured density roughly constant with temperature falling.
+- The flux drop overshoots Feng's 3–5×, mainly through the existing T_u^−5/4 footprint widening.
+- T_t below T* is not computed (held there); E_rec omits the ~2.2 eV molecular part; cross-field transport in the
+  islands (Feng's mechanism) is not modelled.
+- fRadMax = 0.6 was the attached-validity ceiling; every divertor now detaches at it. Kept unchanged; its rationale
+  is now D-047's history, not a validity bound.
+
+**Renderer consequences (measured in the W7-X view, not retuned).**
+- **Scenario regime:** at SCENARIO_POWER 1.1, coils off and full correction, the 4–12 s peaks are D1 1195, D2 1309,
+  D3 1246, D4 1295, D5 1214 °C. Four of five pass the limit (version 10: all five). The scenario sentence and
+  `scenarioRegime.test.ts` say so; every coil on plus seeding still keeps every tile below the limit.
+- **Loop cycling:** with about 5 % less heat on the plates, the loop's 3 s release look-ahead now passes. It releases
+  seeding at about 270 °C, the tiles climb to about 1150 °C, and it re-applies seeding, about every 10 s. No sample
+  went over the limit (maximum 1147 °C). This is the policy reacting to the physics, kept as is.
+- **Ions:** a detached leg holds about as many ions as before. They are about 3× slower and each is faint (γT* + E_rec),
+  and they arrive less often once Γ has rolled over. The model's Γ is drawn as computed.
+

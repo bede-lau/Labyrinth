@@ -1,10 +1,14 @@
-"""Edge heat model, version 10: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032; D-047;
-D-051).
+"""Edge heat model, version 11: the Python reference of tasks/10-heat-field/MODEL.md (D-027 §3, §5; D-031; D-032; D-047;
+D-051; D-052).
 
-This is NOT a simulation of W7-X. The scrape-off layer at each divertor is the textbook two-point model (Spitzer
-parallel conduction, sheath, pressure balance), fed by a fixed heating power, so the power that reaches the targets
-is exactly the heating power less the radiated fraction (energy is conserved by construction). The radiated fraction
-is a state, f_n: it follows a seeding target (impurity seeding, attached edge only, D-047) with a first-order lag. The
+This is NOT a simulation of W7-X. The scrape-off layer at each divertor is the two-point model (Spitzer parallel
+conduction, pressure balance) closed at the target by a power balance with an ionisation cost (version 11, D-052:
+q_par = Gamma_t e (gamma T_t + E_ion), Krasheninnikov & Kukushkin JPP 2017 eq. 4.7, Feng et al. NF 2021 eq. 1); below
+the fold T_t = E_ion/gamma the closure holds T_t there and lets the upstream density be the output (detached, reduced
+closure). It is fed by a fixed heating power, so the power conducted to the targets is exactly the heating power less
+the radiated fraction (energy is conserved by construction); the plates receive the sheath part plus the surface
+recombination energy, and the rest of the ionisation cost is lost in the divertor volume. The radiated fraction
+is a state, f_n: it follows a seeding target (impurity seeding, D-047) with a first-order lag. The
 physics inputs are
 W7-X orders of magnitude; the strip width is illustrative; the coil sweep follows W7-X's AC sweep experiment
 (Śleczka et al., EPS 2018 P2.1020) and its field is an estimate from the coil current (no field-line calculation);
@@ -27,7 +31,10 @@ artifact (`inputs_from_artifact` on the 7-significant-figure dict, see `artifact
 * the loads of step n use the state's f_n; after the tiles, f_(n+1) = f_n + (r_n - f_n)(1 - exp(-dt/tauRad)), and the
   new state's LCFS temperature uses the coils of step n and f_(n+1);
 * version 10 (D-051): the error-field correction of step n is that same entry's "errorFieldCorrection" (omitted:
-  "full", not inherited); it sets the error-field weights e_k of step 6a, which are exactly 1 with "full".
+  "full", not inherited); it sets the error-field weights e_k of step 6a, which are exactly 1 with "full";
+* version 11 (D-052): the target closure of step 10 includes the ionisation cost and the detached branch; the tiles
+  (step 11) and the strip loads (step 9) get the plate fraction (gamma T_t + E_rec)/(gamma T_t + E_ion) of the
+  conducted load q_t, which alone sets the upstream temperature and the footprint width.
 """
 from __future__ import annotations
 
@@ -40,13 +47,13 @@ import numpy as np
 TWO_PI = 2 * math.pi
 N_DIVERTERS = 4
 
-# name: (value, unit, symbol, description). MODEL.md's table (version 10, D-032, D-047, D-051). The operating point (Pheat 6 MW,
+# name: (value, unit, symbol, description). MODEL.md's table (version 11, D-032, D-047, D-051, D-052). The operating point (Pheat 6 MW,
 # fRad 0.3, wettedArea 0.1 m^2) was chosen so that, with every coil off, the two diverters whose strike lines sit at
 # the higher |B| (D1, D4: field compression ~1.23) pass the tile limit and the other two (D2, D3: ~1.02) do not. The
 # four schematic diverters carry the power W7-X's ten units share. Spitzer's exponent and the fixed iteration count of
 # the two-point solve are data, so that neither implementation holds a numeric constant of the model.
 PARAMETERS: dict[str, tuple[float, str, str, str]] = {
-    "Tcore0": (3.381326, "keV", "T_0", "core temperature on axis (cross-sections only), from energy confinement: the "
+    "Tcore0": (3.381538, "keV", "T_0", "core temperature on axis (cross-sections only), from energy confinement: the "
                "ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature"),
     "majorRadius": (5.5, "m", "R", "W7-X major radius"),
     "minorRadius": (0.53, "m", "a", "W7-X effective minor radius"),
@@ -67,7 +74,7 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                       "τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), so with χ_⊥ and n fixed e_λ = −5/4 (a hotter edge drains faster "
                       "along the field, so the heat spreads less across it; the sheath-limited estimate would give −1/4, "
                       "and measured widths depend mainly on the poloidal field: a modelling choice, not a fit)"),
-    "widthRefTu": (0.216125, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
+    "widthRefTu": (0.216022, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
                    "nominal T_u, so the nominal operating point is unchanged"),
     "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046)"),
     "sweepFrequency": (5.0, "Hz", "f", "coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020)"),
@@ -79,10 +86,10 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "fRad": (0.3, "–", "f_rad,0", "intrinsic radiated fraction with no seeding: the fraction of the heating power radiated "
              "before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower "
              "bound of the seeding target"),
-    "fRadMax": (0.6, "–", "f_rad,max", "ceiling of the seeding target: an attached-validity limit, not tuned. At 0.6 the "
-                "two-point target temperature stays at ~9 eV or more; below ~10 eV the attached two-point model fails "
-                "(it neglects the volume power and momentum losses of detachment, so its particle flux rises where W7-X "
-                "measures a fall), and W7-X's detached regime (f_rad ≈ 0.85) is not modelled (D-047)"),
+    "fRadMax": (0.6, "–", "f_rad,max", "ceiling of the seeding target, kept at D-047's value (not tuned). Since version "
+                "11 (D-052) it is no longer an attached-validity limit: at 0.6 every divertor is past the fold of the "
+                "target closure (detached reduced closure, T_t held at E_ion/γ), and W7-X's deep detachment "
+                "(f_rad ≈ 0.8–0.9, Schmitz et al. 2021) lies above it"),
     "tauRad": (0.0909, "s", "τ_rad", "time constant of the radiated fraction following its seeding target (first-order "
                "lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % "
                "(piezo valves, bolometer proxy, N2 and Ne: \"a rise time of less than 200 ms\", IAEA Technical Meeting on "
@@ -93,6 +100,18 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "conductionExponent": (3.5, "–", "ν", "Spitzer exponent: q_∥ L_c = (κ_0/ν)(T_u^ν − T_t^ν), ν = 7/2"),
     "twoPointIterations": (20.0, "–", "N_2pt", "fixed iteration count of the two-point solve"),
     "sheathGamma": (7.0, "–", "γ", "sheath heat-transmission coefficient"),
+    # version 11 (D-052): the target power balance with an ionisation cost, and the surface recombination energy
+    "ionisationCost": (0.030, "keV", "E_ion", "energy lost from the plasma per recycled hydrogen atom up to its "
+                       "ionisation (ionisation, excitation and dissociation radiation): \"E_ion ≈ 30/40 eV\" "
+                       "(Krasheninnikov & Kukushkin, J. Plasma Phys. 83 (2017) 155830501, eq. 4.7, "
+                       "doi:10.1017/S0022377817000654); the target power balance q_∥ = Γ_t·e·(γT_t + E_ion) is Feng et "
+                       "al., Nucl. Fusion 61 (2021) 086012, eq. 1 (doi:10.1088/1741-4326/ac0772), whose roll-over "
+                       "threshold ε_i/γ ≈ 4 eV at γ = 7 implies ε_i ≈ 28 eV. Fixes the fold T* = E_ion/γ"),
+    "recombinationEnergy": (0.0136, "keV", "E_rec", "energy each ion deposits on the plate when it recombines at the "
+                            "surface: the hydrogen ionisation potential 13.6 eV (Leonard, Plasma Phys. Control. Fusion 60 "
+                            "(2018) 044001, doi:10.1088/1361-6587/aaa7a9, gives 13.6 + 2.2 eV for atomic plus molecular "
+                            "recombination of deuterium; the molecular part is left out). The plate receives "
+                            "Γ_t·e·(γT_t + E_rec); E_ion − E_rec per ion stays in the divertor volume"),
     "nSep": (4.0e19, "m⁻³", "n_u", "upstream (separatrix) density"),
     "ionMass": (1.0, "u", "m_i", "ion mass (hydrogen plasma)"),
     "incidence": (0.03490659, "rad", "α", "field-line incidence angle on the target (2°)"),
@@ -148,8 +167,14 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                     "66 (2026) 076015; display only, the model reads the correction setting)"),
     "controlCurrent": (480.0, "A", "I_cc,2", "n = 2 control-coil amplitude that cancels b22 = 0.5·10⁻⁴ (Gao et al., "
                        "Nucl. Fusion 66 (2026) 076015; display only, the model reads the correction setting)"),
-    "tTargetMin": (0.008, "keV", "T_t,min", "attached two-point validity floor: below it volume losses and detachment "
-                   "dominate, and the model's numbers are outside its validity (D-047, D-051)"),
+    "tTargetMin": (0.008, "keV", "T_t,min", "since version 11 (D-052) a labelling threshold, not a build guard: below "
+                   "it the momentum (pressure) and volume losses that the reduced closure omits become important "
+                   "(pressure loss starts below ~10 eV and is strong by 1 eV, Stangeby, Plasma Phys. Control. Fusion 60 "
+                   "(2018) 044022, doi:10.1088/1361-6587/aaacf6; C-Mod ~5 eV, Leonard 2018), so a divertor whose "
+                   "target temperature lies between the fold T* = E_ion/γ and T_t,min is "
+                   "computed but marked. T_t below T* is not computed: the detached reduced closure holds T_t at T* and "
+                   "lets the upstream density fall instead, while W7-X measured n_sep roughly constant with T falling "
+                   "(Schmitz et al., Nucl. Fusion 61 (2021) 016026), a stated mismatch (D-047, D-051, D-052)"),
 }
 # version 10 (D-051): error-field correction settings -> (x_1, x_2), the corrected fraction of each mode
 CORRECTIONS: dict[str, tuple[int, int]] = {"full": (1, 1), "trim": (1, 0), "none": (0, 0)}
@@ -195,10 +220,35 @@ ALL_ON = ({"fromStep": 0, "coils": (1, 1, 1, 1)},)  # regime check (MODEL.md "Tu
 ALL_OFF = SCENARIOS[0]["coilSchedule"]
 # D-047: every coil on with the seeding target at fRadMax from step 0 (regime check, not golden)
 ALL_ON_SEEDED = ({"fromStep": 0, "coils": (1, 1, 1, 1), "seeding": PARAMETERS["fRadMax"][0]},)
-# keV, written as parameter tTargetMin: the build refuses an fRadMax whose coils-off target temperature falls below
-# 8 eV (D-047: the attached two-point model fails below ~10 eV; the 0.6 ceiling gives ~9 eV)
+# keV, written as parameter tTargetMin. Version 11 (D-052): a labelling threshold (the closure omits the momentum and
+# volume losses that matter below it), no longer the build's refusal of an fRadMax (D-047)
 T_T_MIN = PARAMETERS["tTargetMin"][0]
 REGIME_STEP = 3000
+
+# version 11 (D-052): the steady coils-off detachment scan (f = r, full correction, beyond the seeding clamp) and its
+# fixtures: id, description, claimed, printed decimals (the claim's printed precision), source key
+DETACHMENT_SCAN = tuple(round(0.30 + 0.05 * i, 2) for i in range(13))  # 0.30 ... 0.90
+ROLLOVER_BISECTIONS = 60  # fixed count (deterministic): the radiated fraction at which the target closure folds
+DETACHMENT_FIXTURES: tuple[tuple[str, str, float, int, str], ...] = (
+    ("rollover-frad", "radiated fraction at which the target ion flux rolls over (machine-wide: the first divertor to "
+     "reach the fold of the closure, steady, every coil off). Feng et al.: the particle-flux response starts \"at which "
+     "frad exceeds 50%\" (experiment; EMC3-EIRENE gives 0.43); compared at the printed 50 % (2 decimals)",
+     0.5, 2, "feng"),
+    ("peak-heat-flux-reduction-085", "peak target heat flux of the hottest divertor at f_rad 0.35 over that at 0.85 "
+     "(plate load, steady, every coil off). Schmitz et al.: peak heat flux falls from > 5 to < 0.5 MW/m², \"drop by an "
+     "order of magnitude\", with 0.8 < f_rad < 0.9 detached; claimed 10, compared as a whole number. 0.85 lies above "
+     "fRadMax: a steady value of the closure, not a state the actuator reaches",
+     10.0, 0, "schmitz"),
+    ("ion-flux-ratio-085", "target ion flux of the hottest divertor at f_rad 0.85 relative to f_rad 0.35 (steady, every "
+     "coil off). Schmitz et al.: \"decrease of the particle flux measurements to 30% of the attached values\" (I_sat, "
+     "probe ~5 cm from the strike line, attached at f_rad 0.35–0.4); compared at 2 decimals. 0.85 lies above fRadMax",
+     0.30, 2, "schmitz"),
+    ("ion-flux-drop-peak-to-09", "target ion flux of the hottest divertor at its roll-over over that at f_rad 0.9 "
+     "(steady, every coil off). Feng et al. (EMC3-EIRENE): from f_rad 0.43 to 0.9 the recycling flux falls by a factor of "
+     "3–5; claimed 4 (the middle of 3–5), compared as a whole number. Feng's quantity is the total recycling flux, the "
+     "model's the peak target flux density; 0.9 lies above fRadMax",
+     4.0, 0, "feng"),
+)
 
 
 def wrap(x):
@@ -430,10 +480,51 @@ class Model:
         w = np.ones(N_DIVERTERS) if w is None else w
         return np.stack([q_t[k] * gauss(wrap(self.theta - ts[k]), s * w[k] / b[k]) for k in range(N_DIVERTERS)])
 
+    def sound_speed_unit(self) -> float:
+        """c_0 = sqrt(2 keV / (m_i amu)) (m/s per keV^(1/2)): c_s(T_t) = c_0 sqrt(T_t), T_e = T_i."""
+        p = self.inp.params
+        return math.sqrt(2 * p["keV"] / (p["ionMass"] * p["amu"]))
+
+    def fold_temperature(self) -> float:
+        """Version 11: T* = E_ion/gamma (keV), the minimum of F(T_t) = (gamma T_t + E_ion)/sqrt(T_t): the target
+        temperature below which the attached closure has no solution (KK17 eq. 4.9; Feng et al. 2021: eps_i/gamma)."""
+        p = self.inp.params
+        return p["ionisationCost"] / p["sheathGamma"]
+
+    def target_closure(self, q_par: float, t_u: float) -> tuple[float, bool]:
+        """Step 10's target condition (version 11, D-052): (T_t, detached) from q_par (W/m^2) and T_u (keV). The power
+        balance q_par = Gamma_t keV (gamma T_t + E) with Gamma_t = n_t c_0 sqrt(T_t) and 2 n_t T_t = n_u T_u is, with
+        s = sqrt(T_t), gamma s^2 - R s + E = 0, R = 2 q_par / (n_u keV T_u c_0). D = R R - 4 gamma E: D >= 0, the hot
+        (attached) root s = (R + sqrt(D)) / (2 gamma), T_t = s s; D < 0, past the fold: detached, T_t = E/gamma (the
+        reduced closure; the upstream density becomes the output). With E = 0 this is version 10's sheath relation."""
+        p = self.inp.params
+        g = p["sheathGamma"]
+        e = p["ionisationCost"]
+        r = 2 * q_par / (p["nSep"] * p["keV"] * t_u * self.sound_speed_unit())
+        d = r * r - 4 * g * e
+        if d >= 0:
+            s = (r + math.sqrt(d)) / (2 * g)
+            return s * s, False
+        return e / g, True
+
+    def target_fluxes(self, q_t: float, t_u: float, t_t: float) -> tuple[float, float, float]:
+        """Version 11: (Gamma_t, n_u,out, plate fraction) from the conducted load q_t (MW/m^2) and the edge
+        temperatures (keV). Gamma_t = q_par / (keV (gamma T_t + E_ion)) (m^-2 s^-1, along B); n_t = Gamma_t /
+        (c_0 sqrt(T_t)); n_u,out = 2 n_t T_t / T_u (= nSep while attached; lower when detached); the plate receives
+        the fraction (gamma T_t + E_rec) / (gamma T_t + E_ion) of q_t. No plasma: (0, 0, 1)."""
+        p = self.inp.params
+        if not (q_t > 0 and t_t > 0 and t_u > 0):
+            return 0.0, 0.0, 1.0
+        g = p["sheathGamma"]
+        q_par = q_t * p["MW"] / math.sin(p["incidence"])
+        gamma_t = q_par / (p["keV"] * (g * t_t + p["ionisationCost"]))
+        n_t = gamma_t / (self.sound_speed_unit() * math.sqrt(t_t))
+        return gamma_t, 2 * n_t * t_t / t_u, (g * t_t + p["recombinationEnergy"]) / (g * t_t + p["ionisationCost"])
+
     def two_point(self, q_t: float) -> tuple[float, float]:
-        """Step 10: (T_u, T_t) in keV from the peak target load q_t (MW/m^2): q_par = q_t MW / sin(alpha),
-        X = nu q_par L_c / kappa_0, T_u = X^(1/nu), then N_2pt times: c = 2 q_par / (gamma n_u keV T_u),
-        T_t = m_i amu c^2 / (2 keV), T_u = (T_t^nu + X)^(1/nu). No power, no plasma: (0, 0)."""
+        """Step 10 at a fixed load: (T_u, T_t) in keV from the conducted target load q_t (MW/m^2): q_par = q_t MW /
+        sin(alpha), X = nu q_par L_c / kappa_0, T_u = X^(1/nu), then N_2pt times: T_t from the target closure
+        (version 11), T_u = (T_t^nu + X)^(1/nu). No power, no plasma: (0, 0)."""
         p = self.inp.params
         q_par = q_t * p["MW"] / math.sin(p["incidence"])
         if not q_par > 0:
@@ -443,38 +534,39 @@ class Model:
         t_u = x ** (1 / nu)
         t_t = 0.0
         for _ in range(int(p["twoPointIterations"])):
-            c = 2 * q_par / (p["sheathGamma"] * p["nSep"] * p["keV"] * t_u)
-            t_t = p["ionMass"] * p["amu"] * c * c / (2 * p["keV"])
+            t_t, _ = self.target_closure(q_par, t_u)
             t_u = (t_t ** nu + x) ** (1 / nu)
         return t_u, t_t
 
-    def edge_point(self, load: float) -> tuple[float, float, float, float]:
-        """Steps 8, 8b, 10 together for one divertor (version 8): (q_t, T_u, T_t, w) from load = P_k b_k (MW). One
-        fixed-point loop of N_2pt passes: each pass updates T_t and T_u (step 10), then the width w (8b) and the load
-        q_t = load/(A_wet w) (8). The width part contracts by |e_lambda| 2/7 = 5/14 per pass. No power: (0, 0, 0, 1)."""
+    def edge_point(self, load: float) -> tuple[float, float, float, float, bool]:
+        """Steps 8, 8b, 10 together for one divertor (version 8; closure version 11): (q_t, T_u, T_t, w, detached)
+        from load = P_k b_k (MW). One fixed-point loop of N_2pt passes, no tolerance exit: each pass computes q_par from
+        q_t, T_t from the target closure (step 10), T_u, then the width w (8b) and the load q_t = load/(A_wet w) (8)
+        and X. detached is the last pass's branch. No power: (0, 0, 0, 1, False)."""
         p = self.inp.params
         if not load > 0:
-            return 0.0, 0.0, 0.0, 1.0
+            return 0.0, 0.0, 0.0, 1.0, False
         nu = p["conductionExponent"]
         w = 1.0
         q_t = load / p["wettedArea"]
         x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
         t_u = x ** (1 / nu)
         t_t = 0.0
+        detached = False
         for _ in range(int(p["twoPointIterations"])):
             q_par = q_t * p["MW"] / math.sin(p["incidence"])
-            c = 2 * q_par / (p["sheathGamma"] * p["nSep"] * p["keV"] * t_u)
-            t_t = p["ionMass"] * p["amu"] * c * c / (2 * p["keV"])
+            t_t, detached = self.target_closure(q_par, t_u)
             t_u = (t_t ** nu + x) ** (1 / nu)
             w = self.width_factor(t_u)
             q_t = load / (p["wettedArea"] * w)
             x = nu * q_t * p["MW"] / math.sin(p["incidence"]) * p["connectionLength"] / p["kappa0"]
-        return q_t, t_u, t_t, w
+        return q_t, t_u, t_t, w, detached
 
     def solve(self, n: int, coils: Sequence[int], f: float | None = None,
               correction: str = DEFAULT_CORRECTION) -> dict:
         """Steps 1-10 at t_n for these coils, radiated fraction f (None: fRad) and error-field correction (version 10);
-        cached per (n, coils, f, correction)."""
+        cached per (n, coils, f, correction). q_t is the conducted load (it sets T_u and w); q_plate = q_t times the
+        plate fraction is what the strip and the tiles receive (version 11)."""
         f = self.radiated(f)
         key = (n, tuple(float(c) for c in coils), f, check_correction(correction))
         hit = self._cache.get(key)
@@ -485,8 +577,13 @@ class Model:
         b = self.compression(B, a)
         shares = self.power_shares(coils, f, correction)
         ep = [self.edge_point(float(shares[k] * b[k])) for k in range(N_DIVERTERS)]  # steps 8, 8b, 10
-        out = {"a": a, "B": B, "b": b, "w": np.array([e[3] for e in ep]), "q_t": np.array([e[0] for e in ep]),
-               "Tu": np.array([e[1] for e in ep]), "Tt": np.array([e[2] for e in ep])}
+        fl = [self.target_fluxes(e[0], e[1], e[2]) for e in ep]
+        q_t = np.array([e[0] for e in ep])
+        frac = np.array([x[2] for x in fl])
+        out = {"a": a, "B": B, "b": b, "w": np.array([e[3] for e in ep]), "q_t": q_t,
+               "Tu": np.array([e[1] for e in ep]), "Tt": np.array([e[2] for e in ep]),
+               "detached": [bool(e[4]) for e in ep], "Gamma": np.array([x[0] for x in fl]),
+               "nUpOut": np.array([x[1] for x in fl]), "plateFraction": frac, "q_plate": q_t * frac}
         if len(self._cache) > 64:
             self._cache.clear()
         self._cache[key] = out
@@ -545,7 +642,7 @@ class Model:
         (step 11); the radiated fraction f_(n+1) towards the seeding target of step n (step 13); T of the new state at
         t_(n+1) with the same coils and correction and f_(n+1) (step 12)."""
         sol = self.solve(st.n, coils, st.f, correction)
-        loads = self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
+        loads = self.strip_loads(sol["q_plate"], sol["a"], sol["b"], sol["w"])  # the plate load (version 11)
         slab, tiles = self.conduct(st.slab, loads)  # 11
         f_next = self.radiation_step(st.f, seeding)  # 13
         return State(st.n + 1, self.lcfs_temperature(st.n + 1, coils, f_next, correction), tiles, slab, f_next)  # 12
@@ -590,9 +687,10 @@ class Model:
 
     # ---- diagnostics ------------------------------------------------------------------------------------------------
     def heat_flux_loads(self, st: State, coils: Sequence[int], correction: str = DEFAULT_CORRECTION) -> np.ndarray:
-        """Q_k[i] from the coils and correction at the state's time t_n and its f_n (steps 1-9); (4, nTheta)."""
+        """Q_k[i] on the plate from the coils and correction at the state's time t_n and its f_n (steps 1-10, the plate
+        load q_plate of version 11); (4, nTheta)."""
         sol = self.solve(st.n, coils, st.f, correction)
-        return self.strip_loads(sol["q_t"], sol["a"], sol["b"], sol["w"])
+        return self.strip_loads(sol["q_plate"], sol["a"], sol["b"], sol["w"])
 
     def diagnostics(self, st: State, coils: Sequence[int], correction: str = DEFAULT_CORRECTION) -> dict:
         return {
@@ -603,6 +701,7 @@ class Model:
             "peakTileC": [float(v) for v in st.tiles.max(axis=1)],
             "peakHeatFlux": [float(v) for v in self.heat_flux_loads(st, coils, correction).max(axis=1)],
             "fRad": float(st.f),
+            "detached": list(self.solve(st.n, coils, st.f, correction)["detached"]),
         }
 
     # ---- stability ---------------------------------------------------------------------------------------------------
@@ -635,27 +734,43 @@ class Model:
             raise ValueError("the radiated fraction needs 0 <= fRad <= fRadMax < 1 and tauRad > 0")
         if not all(p[k] >= 0 for k in ("errorFieldB1", "errorFieldB2", "shareKappa1", "shareKappa2")):
             raise ValueError("the error-field amplitudes and their power modulations must not be negative")
-        # The fixed N_2pt iterations converge while the layer is conduction-limited (the map's slope -2(T_t/T_u)^nu
-        # stays small); far beyond, they oscillate. Check the result at the operating loads, every coil off and every
-        # coil on, with no seeding (fRad) and at the seeding ceiling (fRadMax): the sheath with pressure balance must
-        # hold, q_par = gamma n_t keV T_t c_s(T_t), to 1e-6.
+        # Version 11 (D-052): the target closure needs gamma > 0 and 0 <= E_rec <= E_ion (the plate cannot receive
+        # more than was conducted: the recombination energy is part of the ionisation cost returned at the surface).
+        g, e_ion, e_rec = p["sheathGamma"], p["ionisationCost"], p["recombinationEnergy"]
+        if not (g > 0 and e_ion >= 0 and 0 <= e_rec <= e_ion):
+            raise ValueError("the target closure needs sheathGamma > 0 and 0 <= recombinationEnergy <= ionisationCost")
+        # The closure is continuous at the fold: at D = 0 the hot root s = R/(2 gamma), R = 2 sqrt(gamma E), is exactly
+        # the detached branch's T* = E/gamma (and so are Gamma_t, n_u,out and the plate fraction, which depend on T_t
+        # only through the same formulas).
+        if e_ion > 0:
+            r_fold = 2 * math.sqrt(g * e_ion)
+            s_fold = (r_fold + math.sqrt(max(r_fold * r_fold - 4 * g * e_ion, 0.0))) / (2 * g)
+            if not abs(s_fold * s_fold / self.fold_temperature() - 1) < 1e-12:
+                raise ValueError("the target closure is not continuous at the fold")
+        # The fixed N_2pt iterations converge while the layer is conduction-limited (the map's slope stays small).
+        # Check the result at the operating loads, every coil off and every coil on, with no seeding (fRad) and at the
+        # seeding ceiling (fRadMax): everything finite; an attached divertor must satisfy the target power balance
+        # q_par = Gamma_t keV (gamma T_t + E_ion), Gamma_t = n_t c_s(T_t), 2 n_t T_t = n_u T_u, to 1e-6; a detached one
+        # sits exactly at T* with an upstream density below n_u.
         for coils, f in ((c, f) for c in ((0,) * N_DIVERTERS, (1,) * N_DIVERTERS) for f in (p["fRad"], p["fRadMax"])):
             sol = self.solve(0, coils, f)
-            for q_t, t_u, t_t in zip(sol["q_t"], sol["Tu"], sol["Tt"], strict=True):
+            for key in ("q_t", "Tu", "Tt", "w", "Gamma", "nUpOut", "plateFraction", "q_plate"):
+                if not np.all(np.isfinite(sol[key])):
+                    raise ValueError(f"the edge solution is not finite ({key}, f_rad {f:g})")
+            for k in range(N_DIVERTERS):
+                q_t, t_u, t_t = sol["q_t"][k], sol["Tu"][k], sol["Tt"][k]
                 if not t_u > 0:
                     continue
+                if sol["detached"][k]:
+                    if not (t_t == self.fold_temperature() and sol["nUpOut"][k] < p["nSep"]):
+                        raise ValueError(f"detached closure not at the fold (f_rad {f:g})")
+                    continue
                 q_par = q_t * p["MW"] / math.sin(p["incidence"])
-                c_s = math.sqrt(2 * t_t * p["keV"] / (p["ionMass"] * p["amu"]))
-                sheath = p["sheathGamma"] * (p["nSep"] * t_u / (2 * t_t)) * p["keV"] * t_t * c_s
-                if not abs(sheath / q_par - 1) < 1e-6:
-                    raise ValueError(f"two-point iteration not converged at the operating loads (sheath residual, "
-                                     f"f_rad {f:g})")
-        # D-047: the actuator is radiative and attached. At the seeding ceiling with every coil off, the two-point
-        # target temperature must stay >= T_T_MIN (8 eV); colder, the attached model's missing volume losses dominate.
-        cold = float(self.solve(0, (0,) * N_DIVERTERS, p["fRadMax"])["Tt"].min())
-        if not cold >= p["tTargetMin"]:
-            raise ValueError(f"fRadMax {p['fRadMax']:g} leaves the attached two-point model: T_t {1000 * cold:.2f} eV "
-                             f"< {1000 * p['tTargetMin']:g} eV with every coil off (detachment is not modelled, D-047)")
+                c_s = self.sound_speed_unit() * math.sqrt(t_t)
+                balance = (p["nSep"] * t_u / (2 * t_t)) * c_s * p["keV"] * (g * t_t + e_ion)
+                if not abs(balance / q_par - 1) < 1e-6:
+                    raise ValueError(f"two-point iteration not converged at the operating loads (target power balance "
+                                     f"residual, f_rad {f:g})")
         axis = self.confinement()["axisT"]
         if not abs(axis / p["Tcore0"] - 1) < 1e-6:
             raise ValueError(f"Tcore0 {p['Tcore0']:.7g} keV is not the ISS04 axis temperature {axis:.7g} keV (MODEL.md)")
@@ -745,9 +860,13 @@ def regime(model: Model, golden_scenarios: Sequence[Mapping] | None = None) -> d
     # D-046: the physical sweep (a few cm) lowers each swept divertor's peak but cannot hold it under the limit at
     # this power, so the check asks only what the physics supports: coils off, some divertors pass the limit and some
     # do not; every coil on lowers every divertor's peak. D-047: every coil on with the seeding target at fRadMax from
-    # 0 s (the radiative, attached actuator) keeps every peak below the limit.
+    # 0 s (the radiative actuator) keeps every peak below the limit. Version 11 (D-052): which divertors are detached
+    # there (the closure holds T_t at T*), and their upstream density.
+    seeded_sol = model.solve(REGIME_STEP, ALL_ON_SEEDED[0]["coils"], float(seeded_cp["fRad"]))
     return {"limit": limit, "off": off, "on": on, "seeded": seeded, "seededFRad": seeded_cp["fRad"],
             "seededHeatFlux": seeded_cp["peakHeatFlux"], "coldTt": cold_tt,
+            "seededDetached": list(seeded_cp["detached"]), "seededTt": [float(v) for v in seeded_sol["Tt"]],
+            "seededNUpOut": [float(v) for v in seeded_sol["nUpOut"]],
             "ok": any(v > limit for v in off) and any(v < limit for v in off)
             and all(o < f for o, f in zip(on, off, strict=True)) and all(v < limit for v in seeded)}
 
@@ -759,8 +878,8 @@ def uncorrected(model: Model, golden_scenarios: Sequence[Mapping] | None = None)
     """Version 10 (D-051), reported, not required: the error-field weights of every setting; the peak tile
     temperatures at step 3000 with every coil off and no correction from step 0 (and from 1 s, golden
     uncorrected-at-1s); and the coldest two-point target with no correction: every coil off at fRad (no seeding), and
-    every coil on with the seeding target at fRadMax over one sweep period. The attached model's validity (T_T_MIN) is
-    checked by the build only at the operating point (full correction); here it is measured and labelled."""
+    every coil on with the seeding target at fRadMax over one sweep period, with which divertors are detached
+    (version 11: the closure holds T_t at T* there and the upstream density falls)."""
     p = model.inp.params
     off = (0,) * N_DIVERTERS
     late = None
@@ -771,9 +890,71 @@ def uncorrected(model: Model, golden_scenarios: Sequence[Mapping] | None = None)
         late = run(model, SCENARIOS[-1]["coilSchedule"], [REGIME_STEP])[0][0]["peakTileC"]
     from_zero = run(model, UNCORRECTED_OFF, [REGIME_STEP])[0][0]["peakTileC"]
     period = int(round(1 / (p["sweepFrequency"] * p["dt"])))
-    tt_off = [float(v) for v in model.solve(REGIME_STEP, off, p["fRad"], "none")["Tt"]]
-    tt_on = np.min([model.solve(n, (1,) * N_DIVERTERS, p["fRadMax"], "none")["Tt"] for n in range(period)], axis=0)
+    sol_off = model.solve(REGIME_STEP, off, p["fRad"], "none")
+    tt_off = [float(v) for v in sol_off["Tt"]]
+    sweep = [model.solve(n, (1,) * N_DIVERTERS, p["fRadMax"], "none") for n in range(period)]
+    tt_on = np.min([s["Tt"] for s in sweep], axis=0)
+    det_on = [any(s["detached"][k] for s in sweep) for k in range(N_DIVERTERS)]
     return {"weights": {c: model.error_weights(c) for c in CORRECTIONS}, "phis": list(model.inp.phi_k),
             "offFromZero": from_zero,
             "offFromOneSecond": late, "ttOff": tt_off, "ttOnSeeded": [float(v) for v in tt_on],
-            "tTMin": p["tTargetMin"]}
+            "detachedOff": list(sol_off["detached"]), "detachedOnSeeded": det_on,
+            "nUpOutOff": [float(v) for v in sol_off["nUpOut"]], "gammaOff": [float(v) for v in sol_off["Gamma"]],
+            "tTMin": p["tTargetMin"], "tFold": model.fold_temperature()}
+
+
+# ---- version 11 (D-052): the steady detachment scan and its fixtures --------------------------------------------------
+def rollover(model: Model, k: int, lo: float = 0.0, hi: float = 0.99) -> float | None:
+    """The radiated fraction at which divertor k reaches the fold (steady, every coil off, full correction): fixed-count
+    bisection on its detached flag (ROLLOVER_BISECTIONS halvings of [lo, hi]); returns the attached end. None if it is
+    detached at lo or attached at hi. The target ion flux peaks there (it rises while attached, falls when detached)."""
+    off = (0,) * N_DIVERTERS
+    if model.solve(0, off, lo)["detached"][k] or not model.solve(0, off, hi)["detached"][k]:
+        return None
+    for _ in range(ROLLOVER_BISECTIONS):
+        mid = 0.5 * (lo + hi)
+        if model.solve(0, off, mid)["detached"][k]:
+            hi = mid
+        else:
+            lo = mid
+    return lo
+
+
+def detachment_scan(model: Model) -> dict:
+    """Steady coils-off scan (f = r directly, beyond the seeding clamp; full correction; t = 0, where every coil off
+    makes the time irrelevant): the hottest divertor's T_t, Gamma_t, plate load and detached flag at each r of
+    DETACHMENT_SCAN, every divertor's roll-over, and the quantities the fixtures compare."""
+    p = model.inp.params
+    off = (0,) * N_DIVERTERS
+    hot = int(np.argmax(model.solve(0, off, p["fRad"])["q_t"]))
+
+    def at(r: float) -> dict:
+        s = model.solve(0, off, r)
+        return {"r": r, "Tt": float(s["Tt"][hot]), "Tu": float(s["Tu"][hot]), "gamma": float(s["Gamma"][hot]),
+                "qPlate": float(s["q_plate"][hot]), "qConducted": float(s["q_t"][hot]),
+                "detached": bool(s["detached"][hot]), "nUpOut": float(s["nUpOut"][hot]),
+                "nDetached": int(sum(s["detached"]))}
+
+    rows = [at(r) for r in DETACHMENT_SCAN]
+    roll = [rollover(model, k) for k in range(N_DIVERTERS)]
+    onset = min(r for r in roll if r is not None)
+    peak = at(roll[hot])
+    a35, a85, a90 = at(0.35), at(0.85), at(0.90)
+    return {"hottest": hot, "rows": rows, "rollover": roll, "onset": onset, "peak": peak,
+            "computed": {"rollover-frad": onset,
+                         "peak-heat-flux-reduction-085": a35["qPlate"] / a85["qPlate"],
+                         "ion-flux-ratio-085": a85["gamma"] / a35["gamma"],
+                         "ion-flux-drop-peak-to-09": peak["gamma"] / a90["gamma"]}}
+
+
+def detachment_fixtures(model: Model, scan: dict | None = None) -> list[dict]:
+    """The W7-X detachment claims (claimed) against the steady scan (computed), compared at the claim's printed
+    precision. Nothing is tuned to them."""
+    scan = scan or detachment_scan(model)
+    out = []
+    for fid, description, claimed, decimals, src in DETACHMENT_FIXTURES:
+        computed = scan["computed"][fid]
+        out.append({"id": fid, "description": description, "claimed": claimed, "computed": computed,
+                    "printedDecimals": decimals, "sourceKey": src,
+                    "matches": bool(round(computed, decimals) == round(claimed, decimals))})
+    return out

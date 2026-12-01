@@ -313,15 +313,16 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   const h = scenarioHeating(fiveTargetScenario(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'))));
   expect(h.factor).toBe(1.1);
   const text = line.textContent!.replace(/\s+/g, ' ');
-  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off and the error field fully corrected every divertor passes the tile limit.`);
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off and the error field fully corrected the divertors reach the tile limit (since the ionisation cost of version 11 four of the five pass it and D1 peaks just below it; not retuned).`);
   expect(text).toContain('lowers the peaks by only a few percent and cannot hold them');
-  // D-047: seeding is included, attached only; detachment and its stored-energy cost are not.
-  expect(text).toContain('impurity seeding does (D-047): the radiated fraction frad follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s, attached only (detachment, frad ≈ 0.85 on W7-X, and the stored-energy cost of seeding are not modelled).');
+  // D-047: seeding is included; D-052: at its ceiling every divertor detaches (reduced closure); deep detachment, momentum
+  // loss and the stored-energy cost of seeding are not modelled.
+  expect(text).toContain('impurity seeding does (D-047): the radiated fraction frad follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s, and at that ceiling every divertor detaches (version 11, D-052: a reduced closure holds the target at Eion/γ and lets the upstream density fall; W7-X\'s deep detachment at frad ≈ 0.8–0.9, its momentum loss and the stored-energy cost of seeding are not modelled).');
   expect(text).not.toContain('does not include');
   expect(text).toContain(`τE = ${h.tauE.toFixed(2)} s (ISS04).`);
 });
 
-test('the heat story says what the loop does when the magnets are not enough: seeding, attached, up to fRadMax (D-047)', async () => {
+test('the heat story says what the loop does when the magnets are not enough: seeding up to fRadMax, where the catchers detach and the ions trickle (D-047, D-052)', async () => {
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const user = userEvent.setup();
@@ -331,8 +332,10 @@ test('the heat story says what the loop does when the magnets are not enough: se
   expect(story).toContainElement(screen.getByTestId('seeding-story'));
   expect(text).toContain('When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does.');
   expect(text).toContain('radiates part of the heat away as light before it reaches the catchers');
-  expect(text).toContain('radiating up to 60 % of the heat');
-  expect(text).toContain('a fully detached edge at about 85 %, which this model does not include');
+  expect(text).toContain('At the loop\'s ceiling, 60 % radiated, so little heat is left that the plasma at the catchers cools to about 4.3 eV');
+  expect(text).toContain('the catchers detach (model, a reduced closure)');
+  expect(text).toContain('the stream of ions dwindles to a trickle');
+  expect(text).toContain('whereas the model lets the edge density fall instead');
   await user.click(screen.getByRole('button', { name: 'Power off' }));
 });
 

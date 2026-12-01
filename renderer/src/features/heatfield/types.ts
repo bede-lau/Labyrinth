@@ -36,6 +36,9 @@ export const PARAMETER_NAMES = [
   'conductionExponent',
   'twoPointIterations',
   'sheathGamma',
+  // Version 11 (D-052): the target closure's ionisation cost and the surface recombination energy.
+  'ionisationCost',
+  'recombinationEnergy',
   'nSep',
   'ionMass',
   'incidence',
@@ -155,6 +158,22 @@ export interface Checkpoint {
   peakHeatFlux: number[];
   /** The state's radiated fraction f_n (D-047). */
   fRad: number;
+  /** Version 11 (D-052): each divertor past the closure's fold (written by the reference for every checkpoint). */
+  detached?: boolean[];
+}
+
+/**
+ * Version 11 (D-052): the detachment closure compared with W7-X (Schmitz et al. 2021; Feng et al. 2021). claimed = the
+ * published number, computed = the model's steady coils-off scan, compared at printedDecimals.
+ */
+export interface DetachmentFixture {
+  id: string;
+  description: string;
+  claimed: number;
+  computed: number;
+  printedDecimals: number;
+  matches: boolean;
+  source: string;
 }
 
 export interface GoldenScenario {
@@ -188,6 +207,8 @@ export interface HeatfieldArtifact {
     golden: { relativeTolerance: number; scenarios: GoldenScenario[] };
     /** Version 10 (D-051): claimed vs computed Rstd of the error-field power sharing. */
     shareFixtures: ShareFixture[];
+    /** Version 11 (D-052): claimed vs computed detachment numbers. */
+    detachmentFixtures: DetachmentFixture[];
     limitations: string;
   };
   geometryProvenance: Provenance;
@@ -286,6 +307,18 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
     }
   }
   if (!(m.parameters.tTargetMin.value > 0)) return 'model.parameters.tTargetMin must be positive (D-051)';
+  // Version 11 (D-052): the closure needs γ > 0 and 0 ≤ E_rec ≤ E_ion (the plate cannot receive more than was conducted).
+  const { sheathGamma, ionisationCost, recombinationEnergy } = m.parameters;
+  if (!(sheathGamma.value > 0 && recombinationEnergy.value >= 0 && recombinationEnergy.value <= ionisationCost.value)) {
+    return 'the target closure needs sheathGamma > 0 and 0 ≤ recombinationEnergy ≤ ionisationCost (D-052)';
+  }
+  if (!Array.isArray(m.detachmentFixtures) || m.detachmentFixtures.length < 1) return 'model.detachmentFixtures is missing or empty (D-052)';
+  for (const f of m.detachmentFixtures) {
+    if (typeof f?.id !== 'string' || !isNum(f.claimed) || !isNum(f.computed) || !(isInt(f.printedDecimals) && f.printedDecimals >= 0) ||
+      typeof f.matches !== 'boolean' || typeof f.source !== 'string') {
+      return `model.detachmentFixtures entry ${String(f?.id)} needs id, claimed, computed, printedDecimals (a whole number ≥ 0), matches and source`;
+    }
+  }
   if (!Array.isArray(m.shareFixtures) || m.shareFixtures.length < 1) return 'model.shareFixtures is missing or empty (D-051)';
   for (const f of m.shareFixtures) {
     if (typeof f?.id !== 'string' || !isNum(f.claimed) || !isNum(f.computed) || typeof f.matches !== 'boolean' || typeof f.source !== 'string') {
@@ -312,6 +345,9 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
         return `golden scenario ${sc.id}, step ${c.step}: peakTileC and peakHeatFlux need four values`;
       }
       if (!isNum(c.fRad) || c.fRad < 0 || c.fRad > 1) return `golden scenario ${sc.id}, step ${c.step}: fRad must be a number in [0, 1]`;
+      if (c.detached !== undefined && !(Array.isArray(c.detached) && c.detached.length === 4 && c.detached.every((d) => typeof d === 'boolean'))) {
+        return `golden scenario ${sc.id}, step ${c.step}: detached needs four booleans (D-052)`;
+      }
     }
     for (const e of sc.coilSchedule ?? []) {
       if (e.seeding !== undefined && !(isNum(e.seeding) && e.seeding >= 0 && e.seeding <= 1)) {

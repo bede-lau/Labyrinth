@@ -100,14 +100,21 @@ test('every fed divertor gets two SOL legs from the stagnation planes, ions only
   const tt = sim.model.edge(sim.state.n, sim.coils).Tt;
   flow.update(sim, true);
   for (let k = 0; k < n; k++) expect((flow.clock(k) - c0[k]!) / (dt / UNIT_SECONDS)).toBeCloseTo(cs(tt[k]!) / cs(0.03), 6);
-  // The inventory of a leg is Γ/c_s(T_t) (so the arrival rate is ∝ Γ), and the slots in use are SLOTS × inventory.
+  // The inventory of a leg is Γ/c_s(T_t) with the model's Γ (version 11: from the target closure,
+  // Γ = q_∥/(e(γT_t + E_ion))), so the arrival rate is ∝ Γ; the slots in use are SLOTS × inventory. Each ion carries
+  // γT_t + E_rec to the plate.
   const e = sim.model.edge(sim.state.n, sim.coils);
-  const stock = (k: number) => e.qT[k]! / e.Tt[k]! / cs(e.Tt[k]!);
+  const stock = (k: number) => e.Gamma[k]! / cs(e.Tt[k]!);
+  for (let k = 0; k < n; k++) {
+    const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
+    expect(e.Gamma[k]).toBeCloseTo(qPar / (P.keV * (P.sheathGamma * e.Tt[k]! + P.ionisationCost)), -10);
+  }
   const fullest = Math.max(...Array.from({ length: n }, (_, k) => stock(k)));
+  const perIon = (tt: number) => P.sheathGamma * tt + P.recombinationEnergy;
   for (const leg of flow.paths()) {
     expect(leg.inventory).toBeCloseTo(stock(leg.divertor) / fullest, 9);
     expect(leg.active).toBeCloseTo(SLOTS * leg.inventory, 9);
-    expect(leg.energy).toBeCloseTo(e.Tt[leg.divertor]! / Math.max(...Array.from(e.Tt)), 12);
+    expect(leg.energy).toBeCloseTo(perIon(e.Tt[leg.divertor]!) / Math.max(...Array.from(e.Tt, perIon)), 12);
   }
 
   // D3's coil on: the AC sweep (η = 0, D-045) moves no power between divertors, so every plate keeps its share.
@@ -218,7 +225,46 @@ test('D-051 with no error-field correction a divertor that gains power glows bri
   }
   // D5 loses most (e ≈ 0.30): its ions carry far less heat each than with full correction.
   expect(none.energy[4]!).toBeLessThan(0.5 * full.energy[4]!);
-  // With full correction the scaling is the old one (largest plate now = largest of the symmetric split).
+  // With full correction (unseeded) the reference is the split now: heat per ion γT_t + E_rec over the largest.
   const e = full.sim.edge();
-  expect(full.energy[1]!).toBeCloseTo(e.Tt[1]! / Math.max(...Array.from(e.Tt)), 12);
+  const P = full.sim.model.params;
+  const perIon = (tt: number) => P.sheathGamma * tt + P.recombinationEnergy;
+  expect(full.energy[1]!).toBeCloseTo(perIon(e.Tt[1]!) / Math.max(...Array.from(e.Tt, perIon)), 12);
+});
+
+test('D-052 a detached divertor looks dim: fewer ions per second, each faint, once its flux has rolled over, and seeding at the ceiling dims every plate', () => {
+  const art = fiveTargetScenario(saved);
+  const look = (correction: 'full' | 'none', seeded: boolean) => {
+    const sim = startupSimulation(art);
+    const flow = buildFlowArrows(THREE, art);
+    sim.advance(Math.round(1 / sim.model.params.dt));
+    sim.setCorrection(correction);
+    if (seeded) {
+      sim.setSeeding(sim.model.params.fRadMax);
+      sim.advance(Math.round(1 / sim.model.params.dt));
+    }
+    flow.update(sim, true);
+    const points = flow.catchers.children[0] as THREE.Points;
+    const col = points.geometry.getAttribute('color');
+    const legs = flow.paths();
+    const leg = (k: number) => legs.find((l) => l.divertor === k)!;
+    return { sim, edge: sim.edge(), leg, glow: (k: number) => col.getX(k) };
+  };
+  const full = look('full', false);
+  const none = look('none', false);
+  // No correction: D5 (e ≈ 0.30) is detached; its ion flux has rolled over below its attached value, so fewer ions
+  // arrive per second, each carrying only γT* + E_rec, and its catcher is dim. (The ions DRAWN on a leg are Γ/c_s, the
+  // target density: at T* ≈ 4.3 eV they move ~3× slower, so the leg holds as many as before or more, slow and faint.)
+  expect(none.edge.detached[4]).toBe(true);
+  expect(none.edge.Gamma[4]!).toBeLessThan(full.edge.Gamma[4]!);
+  expect(none.leg(4).inventory).toBeGreaterThanOrEqual(full.leg(4).inventory);
+  expect(none.leg(4).energy).toBeLessThan(0.25);
+  expect(none.glow(4)).toBeLessThan(0.5 * full.glow(4));
+  // Seeding at the ceiling: every divertor detached, every plate and every ion dimmer than unseeded.
+  const seeded = look('full', true);
+  expect(seeded.edge.detached.every(Boolean)).toBe(true);
+  for (let k = 0; k < 5; k++) {
+    expect(seeded.leg(k).energy).toBeLessThan(0.25);
+    expect(seeded.glow(k)).toBeLessThan(full.glow(k));
+  }
 });

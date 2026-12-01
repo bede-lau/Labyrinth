@@ -19,7 +19,7 @@
 //     not graded: the guard look-ahead (~0.65 s) is ~7 τ_rad, so the lag already gives the physical response; a graded
 //     staircase would add a decision interval (0.25 s) per grade on top of τ_rad, a second lag the model must not
 //     have (τ_rad already stands for W7-X's own closed radiated-power loop, which this supervisory loop only gives a
-//     setpoint). fRadMax is the attached-validity ceiling, not a tuned setpoint, and the stored-energy cost of seeding
+//     setpoint). fRadMax is D-047's ceiling, not a tuned setpoint (since version 11 every divertor detaches there), and the stored-energy cost of seeding
 //     that a graded setpoint would trade against is not modelled. Two levels (fRad or fRadMax) also keep the
 //     hysteresis below simple: it cannot chatter between grades.
 //  3. Release, in order, one control per decision, after the same minimum on-time and with the same hysteresis:

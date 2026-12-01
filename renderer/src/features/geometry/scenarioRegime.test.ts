@@ -1,6 +1,7 @@
 // @vitest-environment node
 // D-046: what the W7-X view's heating scenario does with the physical coils, pinned. At SCENARIO_POWER every divertor
-// passes the tile limit with the coils off; the physical sweep (a few cm) lowers every peak but cannot hold the
+// passed the tile limit with the coils off up to version 10; version 11 (D-052, not retuned) takes ~5 % off the plate load
+// (the plate fraction) and the hottest tiles fall by ~100 °C, so four of the five pass it and D1 peaks just below it; the physical sweep (a few cm) lowers every peak but cannot hold the
 // hottest under the limit, which the view states. D-047: every coil on with the seeding target at fRadMax (the attached,
 // radiating edge, MODEL.md version 9) keeps every tile below the limit.
 import { readFileSync } from 'node:fs';
@@ -25,10 +26,13 @@ function peaks(on: boolean, seeded = false) {
   return { out, limit: sim.model.params.tileLimit, f: sim.f };
 }
 
-test('at the scenario power the coils-off tiles pass the limit, and the physical sweep lowers every peak but cannot hold them', { timeout: 300_000 }, () => {
+test('at the scenario power the coils-off tiles reach the limit (four of five pass it, version 11), and the physical sweep lowers every peak but cannot hold them', { timeout: 300_000 }, () => {
   const off = peaks(false);
   const on = peaks(true);
-  expect(off.out.every((v) => v > off.limit)).toBe(true);
+  // Version 11 (D-052): every divertor passed the limit in version 10; now D2–D5 do and D1 peaks just below it.
+  expect(off.out.filter((v) => v > off.limit)).toHaveLength(off.out.length - 1);
+  expect(off.out[0]!).toBeLessThan(off.limit);
+  expect(off.out[0]!).toBeGreaterThan(0.98 * off.limit);
   on.out.forEach((v, k) => expect(v).toBeLessThan(off.out[k]!));
   // A few percent: the sweep spreads the heat over a few more centimetres of a footprint several centimetres wide.
   on.out.forEach((v, k) => expect((off.out[k]! - v) / off.out[k]!).toBeLessThan(0.1));

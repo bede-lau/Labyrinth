@@ -91,7 +91,7 @@
     },
     "model": {
       "type": "object",
-      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "shareFixtures", "limitations"],
+      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "shareFixtures", "detachmentFixtures", "limitations"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -118,7 +118,7 @@
             "Tcore0", "majorRadius", "minorRadius", "coreDensity", "densityUnit", "iss04C", "iss04A", "iss04R", "iss04P", "iss04N", "iss04B", "iss04Iota",
             "rhoBlend", "B0", "sigmaTheta", "widthExponent", "widthRefTu", "sweepAmplitude", "sweepFrequency", "epsilon",
             "sigmaCoilPhi", "sigmaCoilTheta", "shareShift", "Pheat", "fRad", "fRadMax", "tauRad", "wettedArea", "connectionLength", "kappa0", "conductionExponent",
-            "twoPointIterations", "sheathGamma", "nSep", "ionMass", "incidence", "keV", "amu", "MW",
+            "twoPointIterations", "sheathGamma", "ionisationCost", "recombinationEnergy", "nSep", "ionMass", "incidence", "keV", "amu", "MW",
             "tileThickness", "tileCells", "tileDensity", "kRef", "kScale", "cpRef",
             "cpHigh", "cpScale", "Tref", "sinkResistance", "Tcool", "tileLimit", "dt", "spinup",
             "errorFieldB1", "errorFieldB2", "shareKappa1", "shareKappa2", "errorFieldPhase1", "errorFieldPhase2",
@@ -159,6 +159,8 @@
             "conductionExponent": { "$ref": "#/$defs/parameter" },
             "twoPointIterations": { "$ref": "#/$defs/parameter" },
             "sheathGamma": { "$ref": "#/$defs/parameter" },
+            "ionisationCost": { "$ref": "#/$defs/parameter" },
+            "recombinationEnergy": { "$ref": "#/$defs/parameter" },
             "nSep": { "$ref": "#/$defs/parameter" },
             "ionMass": { "$ref": "#/$defs/parameter" },
             "incidence": { "$ref": "#/$defs/parameter" },
@@ -249,7 +251,8 @@
                         "meanT": { "type": "number", "description": "keV, arithmetic mean over all LCFS cells" },
                         "peakTileC": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "degC, D1..D4" },
                         "peakHeatFlux": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "MW/m^2, D1..D4" },
-                        "fRad": { "type": "number", "minimum": 0, "maximum": 1, "description": "the state's radiated fraction f_n (D-047): follows the seeding target with the lag tauRad" }
+                        "fRad": { "type": "number", "minimum": 0, "maximum": 1, "description": "the state's radiated fraction f_n (D-047): follows the seeding target with the lag tauRad" },
+                        "detached": { "type": "array", "items": { "type": "boolean" }, "minItems": 4, "maxItems": 4, "description": "Version 11 (D-052), D1..D4: the target closure is past its fold at t_n with the coils and correction of step n and f_n (T_t held at ionisationCost/sheathGamma, the upstream density is the output). Written by the reference for every checkpoint." }
                       }
                     }
                   }
@@ -271,6 +274,25 @@
               "description": { "type": "string" },
               "claimed": { "type": "number" },
               "computed": { "type": "number" },
+              "matches": { "type": "boolean" },
+              "source": { "type": "string" }
+            }
+          }
+        },
+        "detachmentFixtures": {
+          "description": "Version 11 (D-052): the detachment closure compared with W7-X (Schmitz et al., Nucl. Fusion 61 (2021) 016026; Feng et al., Nucl. Fusion 61 (2021) 086012). claimed = the published number; computed = the model's steady coils-off scan; matches = equal when both are rounded to printedDecimals decimals (the claim's printed precision). Mismatches are displayed.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "description", "claimed", "computed", "printedDecimals", "matches", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "description": { "type": "string" },
+              "claimed": { "type": "number" },
+              "computed": { "type": "number" },
+              "printedDecimals": { "type": "integer", "minimum": 0 },
               "matches": { "type": "boolean" },
               "source": { "type": "string" }
             }

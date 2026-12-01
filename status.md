@@ -7,6 +7,18 @@
 
 ## Current state
 
+### 2026-12-01: heat model v11 — detachment as a reduced target closure (D-052)
+- Ionisation cost in the target balance (E_ion 30 eV; Krasheninnikov & Kukushkin 2017, Feng et al. 2021); past the
+  fold T* = E_ion/γ ≈ 4.3 eV the closure holds T_t, rolls the particle flux over and lowers the upstream density.
+  Tiles get sheath heat plus 13.6 eV recombination. Every golden regenerated; regime checks hold.
+- Fixtures claimed vs computed (all Mismatch, shown): rollover 0.5/0.47, heat-flux drop 10/13, ion flux 0.30/0.43,
+  drop from peak 4/10. Stated mismatch: the closure drops upstream density; W7-X drops temperature (Schmitz 2021).
+- View: "detached (reduced closure)" and "near detachment" marks; seeding at the 0.6 ceiling detaches every divertor;
+  the loop now cycles seeding about every 10 s, staying under the limit. Backend 47/47 heatfield; renderer 1824/1824.
+- Pending: browser check, review, re-verification of task 10 (and the tasks whose files changed).
+- Next (v12, researched in scratchpad params_research.md): sourced wetted area (~1.5 m² machine total, Jakubowski),
+  connection length (> 350 m, Feng/Pedersen), tile limit 1200 °C (Puig Sitjes 2021), NB31 conductivity, coil turns.
+
 ### 2026-11-30: heat model v10 — the error field moves power between divertors (D-051)
 - The owner asked to see heat move from one divertor to another. The power panel read 0.00 MW moved because the AC sweep
   moves none on average (D-045). Version 10 adds W7-X's intrinsic n = 1 / n = 2 error field and its correction by the

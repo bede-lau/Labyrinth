@@ -24,10 +24,10 @@ function meter(model: HeatModel) {
   const original = model.advance.bind(model);
   let forecast = 0;
   let playback = false;
-  (model as { advance: HeatModel['advance'] }).advance = (st, coils, steps, at, seeding) => {
+  (model as { advance: HeatModel['advance'] }).advance = (st, coils, steps, at, seeding, correction) => {
     if (playback) playback = false;
     else forecast += steps;
-    return original(st, coils, steps, at, seeding);
+    return original(st, coils, steps, at, seeding, correction);
   };
   return {
     take: () => { const f = forecast; forecast = 0; return f; },
@@ -66,7 +66,12 @@ function drive(sim: Simulation, stepsPerFrame: number, seconds: number, each?: (
 
 test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): the loop seeds, no tile passes the limit, no frame over budget', (stepsPerFrame) => {
   const sim = startupSimulation(fiveTargetScenario(saved()));
-  const run = drive(sim, stepsPerFrame, 60);
+  let seededFrames = 0;
+  let frames = 0;
+  const run = drive(sim, stepsPerFrame, 60, () => {
+    frames++;
+    if (sim.seeding === sim.model.params.fRadMax) seededFrames++;
+  });
   if (process.env.LOOP_REPORT) {
     writeFileSync(`${process.env.LOOP_REPORT}.component${stepsPerFrame}`,
       JSON.stringify({ hottest: run.hottest, worstFrame: run.worstFrame, budget: run.budget, decisions: run.decisions.length }));
@@ -80,10 +85,12 @@ test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): t
   expect(run.decisions.length).toBeLessThanOrEqual(Math.ceil(60 / 0.25) + 2);
   expect(run.decisions.length).toBeGreaterThan(100);
   expect(sim.commandedCoils.every(Boolean)).toBe(true);
-  // The physical sweep cannot hold the tiles at this power: the loop raised the seeding target, and f followed it.
-  expect(sim.seeding).toBe(sim.model.params.fRadMax);
-  expect(sim.f).toBeGreaterThan(sim.model.params.fRadMax - 0.01);
-  expect(run.decisions.at(-1)!.seeding).toBe(sim.model.params.fRadMax);
+  // The physical sweep cannot hold the tiles at this power: the loop raised the seeding target, and it is in force most
+  // of the time. Version 11 (D-052): with ~5 % less on the plates the release look-ahead can now pass, so seeding is
+  // released from time to time (tiles ~270 °C) and raised again ~2.5 s later (~1150 °C, still below the limit): a slow
+  // limit cycle of ~10 s that ended the run seeded in version 10 and may end it either way now (not retuned).
+  expect(run.decisions.some((d) => d.seeding === sim.model.params.fRadMax)).toBe(true);
+  expect(seededFrames / frames).toBeGreaterThan(0.6);
 }, 300_000);
 
 /** A model whose edge heating has gone away: with the coils on, everything is cool, and the coils may go off. */
@@ -270,7 +277,7 @@ test('the loop panel shows the radiated fraction, its target and the seeding sta
   for (let frame = 0; frame < 60 && !sim.seeded; frame++) act(() => { sim.advance(17); });
   expect(sim.seeding).toBe(model.params.fRadMax);
   expect(readout.textContent).toContain('target 0.60');
-  expect(readout.textContent).toContain('seeding N₂/Ne (attached, ≤ 0.60)');
+  expect(readout.textContent).toContain('seeding N₂/Ne (≤ 0.60; at the ceiling the divertors detach)');
   expect(readout).toHaveAttribute('data-seeded', 'true');
   // The status follows a decision once it ends (a provisional escalation is applied at once but not reported).
   const status = /^Adjusting D1 · D2 · D3 · D4 \+ seeding$/;

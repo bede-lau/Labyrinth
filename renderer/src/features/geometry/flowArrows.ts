@@ -13,17 +13,19 @@
 //  - births: ions are born anywhere along the leg (uniform source) at random times. They are not synchronised, so the
 //    stream looks steady, as the real one is. Each ion vanishes when it reaches the plate, where it is neutralised and
 //    recycled.
-//  - amount: the ions that land per second on a plate follow its particle flux, Γ_k = q_∥,k/(γ e T_t,k). A leg holds
-//    Γ_k·L/c_s,k of them (its inventory), and its clock runs at c_s,k, so the number of ions drawn is ∝ Γ_k/c_s,k and
-//    their arrival rate is ∝ Γ_k. Each ion glows in proportion to the heat it delivers, γ e T_t,k, so arrivals ×
-//    brightness follow the power on the plate. At a fixed upstream density a plate that catches less power has a
-//    colder target and receives MORE ions, each carrying less heat (the two-point model's Γ_t ∝ q_∥/T_t). That is
-//    physical, not a bug. The count is scaled to at most SLOTS ions per leg.
-//  - catchers: every divertor plate glows brighter the more power it catches.
-//  - reference (version 10, D-051): the glow, the heat per ion and the ion inventory are scaled against the SYMMETRIC
-//    split at the same moment (full error-field correction, e ≡ 1, the same coils and f), not against the largest
-//    plate now. So a plate that the uncorrected error field gives more power glows brighter than it did, one that
-//    loses power glows dimmer, and the change is what is seen. With full correction this is exactly the old scaling.
+//  - amount: the ions that land per second on a plate follow its particle flux Γ_k, the model's (version 11, D-052:
+//    Γ_k = q_∥,k/(e(γT_t,k + E_ion)) from the target closure). A leg holds Γ_k·L/c_s,k of them (its inventory), and its
+//    clock runs at c_s,k, so the number of ions drawn is ∝ Γ_k/c_s,k and their arrival rate is ∝ Γ_k. Each ion glows in
+//    proportion to the heat it delivers to the plate, e(γT_t,k + E_rec), so arrivals × brightness follow the plate
+//    power. While attached, at a fixed upstream density, a plate that catches less power has a colder target and
+//    receives MORE ions, each carrying less heat. Past the closure's fold (detached, T_t held at E_ion/γ) the flux rolls
+//    over: just past the fold it is still near its peak (many dim ions), and it falls as the conducted power falls
+//    further (few dim ions). The count is scaled to at most SLOTS ions per leg.
+//  - catchers: every divertor plate glows brighter the more power its plate receives (P_k times the plate fraction).
+//  - reference (versions 10–11): the glow, the heat per ion and the ion inventory are scaled against the SYMMETRIC,
+//    UNSEEDED split at the same moment (full error-field correction, e ≡ 1, the same coils, the intrinsic fRad), not
+//    against the largest plate now. So a plate that the uncorrected error field feeds more glows brighter, one that loses
+//    glows dimmer, and seeding and detachment dim every plate. Unseeded with full correction this is the old scaling.
 // Simplified for the drawing: each leg is cut at the stagnation plane, which is only a few metres along the field
 // instead of the model's ~200 m connection length that winds round the island. φ is taken as linear in the parallel
 // distance along the leg. Only ions are drawn, without gyration or drifts.
@@ -132,9 +134,9 @@ export interface SolLeg {
   phiPlate: number;
   /** 0–1: this plate's particle flux over the largest. */
   weight: number;
-  /** 0–1: heat delivered per ion (γ e T_t) over the largest of the symmetric split (e ≡ 1) at the same moment, capped at 1. */
+  /** 0–1: heat delivered per ion to the plate (γT_t + E_rec) over the largest of the symmetric, unseeded split at the same moment, capped at 1. */
   energy: number;
-  /** 0–1: the leg's ion inventory, Γ/c_s(T_t), over the largest of the symmetric split at the same moment, capped at 1. */
+  /** 0–1: the leg's ion inventory, Γ/c_s(T_t), over the largest of the symmetric, unseeded split at the same moment, capped at 1. */
   inventory: number;
   /** Ion slots in use: SLOTS × inventory (the last one partly faded). */
   active: number;
@@ -248,8 +250,8 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     if (built !== n) build(n);
     // The slow-motion clocks run at each plate's sound speed c_s(T_t) over the length of its leg (units of L/c_s).
     const edge = sim.edge();
-    // The symmetric split at the same moment (full correction, e ≡ 1): the reference every brightness is scaled to.
-    const ref = sim.correction === 'full' ? edge : model.edge(sim.state.n, sim.coils, sim.f, 'full');
+    // The symmetric, unseeded split at the same moment (full correction, e ≡ 1, f = fRad): every brightness's reference.
+    const ref = sim.correction === 'full' && sim.f === p.fRad ? edge : model.edge(sim.state.n, sim.coils, p.fRad, 'full');
     const time = sim.time;
     const dt = Number.isFinite(lastTime) && time >= lastTime ? time - lastTime : 0;
     if (!(time >= lastTime)) clocks.fill(0);
@@ -261,18 +263,14 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     slowdown = UNIT_SECONDS / (p.connectionLength / csRef);
 
     // Legs: both sides of every fed plate, out to the stagnation planes halfway to the neighbours.
-    const flux = Array.from({ length: n }, (_, k) => {
-      const qPar = (edge.qT[k]! * p.MW) / Math.sin(p.incidence);
-      return edge.shares[k]! > MIN_MW && edge.Tt[k]! > 0 ? qPar / (p.sheathGamma * p.keV * edge.Tt[k]!) : 0;
-    });
+    const flux = Array.from({ length: n }, (_, k) => (edge.shares[k]! > MIN_MW && edge.Tt[k]! > 0 ? edge.Gamma[k]! : 0));
     const most = Math.max(...flux);
     const stock = flux.map((g, k) => (g > 0 ? g / cs(edge.Tt[k]!) : 0)); // Γ·L/c_s, per unit L
-    const refStock = Array.from(ref.Tt, (tt, k) => {
-      const qPar = (ref.qT[k]! * p.MW) / Math.sin(p.incidence);
-      return ref.shares[k]! > MIN_MW && tt > 0 ? qPar / (p.sheathGamma * p.keV * tt) / cs(tt) : 0;
-    });
+    const refStock = Array.from(ref.Tt, (tt, k) => (ref.shares[k]! > MIN_MW && tt > 0 ? ref.Gamma[k]! / cs(tt) : 0));
     const fullest = Math.max(...refStock) || Math.max(...stock);
-    const hottest = Math.max(...Array.from(ref.Tt)) || Math.max(...Array.from(edge.Tt));
+    /** Heat one ion delivers to the plate, γT_t + E_rec (keV), version 11. */
+    const perIon = (tt: number) => (tt > 0 ? p.sheathGamma * tt + p.recombinationEnergy : 0);
+    const hottest = Math.max(...Array.from(ref.Tt, perIon)) || Math.max(...Array.from(edge.Tt, perIon));
     const order = model.phiK.map((phi, k) => [phi, k] as const).sort((a, b) => a[0] - b[0]);
     const strike = model.strikeLines(sim.coils, sim.state.n);
     legs = [];
@@ -286,7 +284,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
       const w = flux[k]! / most;
       const inventory = Math.min(1, stock[k]! / fullest);
       const active = SLOTS * inventory;
-      const energy = Math.min(1, edge.Tt[k]! / hottest);
+      const energy = Math.min(1, perIon(edge.Tt[k]!) / hottest);
       const found = labelThrough(atlas!, strike[k]!, phi);
       const label = Number.isFinite(found) ? found : wrap(strike[k]! - model.iota * phi);
       legs.push({ name: `SOL to D${k + 1} (from D${prev[1] + 1} side)`, divertor: k, phiStagnation: before, phiPlate: phi, weight: w, energy, inventory, active });
@@ -342,15 +340,16 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     });
     hp.needsUpdate = hc.needsUpdate = tp.needsUpdate = tc.needsUpdate = true;
 
-    // Catchers: one glow per plate at its strike point, brighter the more power it catches (0.15 + 0.6 × share over the
-    // largest share of the symmetric split at the same moment, so a plate the error field feeds more glows brighter).
+    // Catchers: one glow per plate at its strike point, brighter the more power its plate receives (0.15 + 0.6 × plate
+    // power P_k·p_k over the largest of the symmetric, unseeded split at the same moment).
     const pos = catcherPoints!.geometry.getAttribute('position');
     const col = catcherPoints!.geometry.getAttribute('color');
-    const share = Math.max(...ref.shares);
+    const plate = (e: typeof edge, k: number) => e.shares[k]! * e.plateFraction[k]!;
+    const share = Math.max(...Array.from(ref.shares, (_, k) => plate(ref, k)));
     for (let k = 0; k < n; k++) {
       const v = liftedPoint(art, lcfs, strike[k]!, wrap(model.phiK[k]!), SOL_LIFT);
       pos.setXYZ(k, v[0], v[1], v[2]);
-      const b = share > MIN_MW ? Math.min(1, 0.15 + 0.6 * (edge.shares[k]! / share)) : 0;
+      const b = share > MIN_MW && edge.shares[k]! > MIN_MW ? Math.min(1, 0.15 + 0.6 * (plate(edge, k) / share)) : 0;
       col.setXYZ(k, warm.r * b, warm.g * b, warm.b * b);
     }
     pos.needsUpdate = col.needsUpdate = true;

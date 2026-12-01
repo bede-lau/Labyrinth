@@ -1,4 +1,5 @@
-// The edge heat model of tasks/10-heat-field/MODEL.md (version 10, D-051: two-point scrape-off layer, energy
+// The edge heat model of tasks/10-heat-field/MODEL.md (version 11, D-052: two-point scrape-off layer closed at the
+// target by a power balance with the ionisation cost, detached past its fold (reduced closure); energy
 // conserved, CFC tiles conducting through their depth, the radiated fraction a state that follows a seeding target
 // (version 9, D-047), and the error field's power sharing between the divertors with its correction (version 10)),
 // ported from the Python reference (main/), step by step. Pure TypeScript on Float64Arrays: no DOM, no three, no React.
@@ -58,6 +59,8 @@ export interface Diagnostics {
   peakHeatFlux: number[];
   /** The state's radiated fraction f_n. */
   fRad: number;
+  /** Version 11: each divertor past the closure's fold at t_n (coils, correction of step n, f_n). */
+  detached: boolean[];
 }
 
 /** wrap(x) = x − 2π·floor(x/(2π) + 0.5), into [−π, π). */
@@ -205,6 +208,12 @@ export interface HeatModel {
   confinementTime(P: number): number;
   /** Plasma volume 2π²Ra² (m³). */
   readonly plasmaVolume: number;
+  /** Version 11: the closure's fold temperature T* = E_ion/γ (keV). */
+  foldTemperature(): number;
+  /** Version 11: step 10's target closure, [T_t, detached] from q_∥ (W/m²) and T_u (keV). */
+  targetClosure(qPar: number, tu: number): [number, boolean];
+  /** Version 11: [Γ_t, n_u,out, plate fraction] from q_t (MW/m²), T_u and T_t (keV). */
+  targetFluxes(qt: number, tu: number, tt: number): [number, number, number];
   /** Number of tile cells through the thickness. */
   readonly tileCells: number;
   /** CFC conductivity k(T) (W m⁻¹ K⁻¹). */
@@ -220,12 +229,27 @@ export function paramsOf(art: HeatfieldArtifact): Params {
   return Object.fromEntries(Object.entries(art.model.parameters).map(([k, v]) => [k, v.value])) as Params;
 }
 
-/** Two-point solution of every divertor at one time: power share (MW), peak target load (MW/m²), T_u and T_t (keV). */
+/**
+ * Two-point solution of every divertor at one time: power share (MW), conducted peak target load (MW/m², it sets T_u and
+ * w), T_u and T_t (keV), and (version 11, D-052) whether the target closure is past its fold, the target ion flux, the
+ * output upstream density, the plate fraction and the plate load the strip and the tiles receive.
+ */
 export interface EdgeSolution {
   shares: Float64Array;
+  /** Conducted peak target load q_t (MW/m²). */
   qT: Float64Array;
   Tu: Float64Array;
   Tt: Float64Array;
+  /** Detached (reduced closure, T_t held at T* = E_ion/γ) at this time. */
+  detached: boolean[];
+  /** Target ion flux Γ_t (m⁻² s⁻¹, along B). */
+  Gamma: Float64Array;
+  /** Upstream density the closure gives (m⁻³): nSep while attached, lower when detached. */
+  nUpOut: Float64Array;
+  /** Plate fraction p_k = (γT_t + E_rec)/(γT_t + E_ion) (1 with no plasma). */
+  plateFraction: Float64Array;
+  /** Plate load q_plate = q_t·p_k (MW/m²). */
+  qPlate: Float64Array;
 }
 
 /**
@@ -362,27 +386,62 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
   /** Step 8b (version 8): footprint width relative to T_λ, w = (T_u/T_λ)^e_λ (conduction-limited SOL, e_λ = −5/4); 1 with no plasma. */
   const widthFactor = (tu: number) => (tu > 0 ? Math.pow(tu / p.widthRefTu, p.widthExponent) : 1);
 
+  /** c_0 = √(2·keV/(m_i·amu)): c_s(T_t) = c_0·√T_t (T_e = T_i). */
+  const c0 = Math.sqrt((2 * p.keV) / (p.ionMass * p.amu));
   /**
-   * Steps 8, 8b, 10 together for one divertor (version 8): [q_t, T_u, T_t, w] from load = P_k·b_k (MW). One fixed-point
-   * loop of N_2pt passes: each updates T_t and T_u (10), then the width w (8b) and the load q_t = load/(A_wet·w) (8).
+   * Step 10's target closure (version 11, D-052): [T_t, detached] from q_∥ (W/m²) and T_u (keV). The power balance
+   * q_∥ = Γ_t·e·(γT_t + E_ion) with Γ_t = n_t·c_0·√T_t and 2n_tT_t = n_uT_u is, with s = √T_t, γs² − R·s + E_ion = 0,
+   * R = 2q_∥/(n_u·keV·T_u·c_0). D = R·R − 4γE_ion ≥ 0: the hot (attached) root s = (R + √D)/(2γ), T_t = s·s; D < 0, past
+   * the fold: detached, T_t = T* = E_ion/γ (the reduced closure; the upstream density is the output). The products are
+   * left to right as in the reference (the 4 of the discriminant is written 2·2, exactly 4, H8's literal rule).
    */
-  const edgePoint = (load: number): [number, number, number, number] => {
-    if (!(load > 0)) return [0, 0, 0, 1];
+  const targetClosure = (qPar: number, tu: number): [number, boolean] => {
+    const g = p.sheathGamma;
+    const e = p.ionisationCost;
+    const r = (2 * qPar) / (p.nSep * p.keV * tu * c0);
+    const d = r * r - 2 * 2 * g * e;
+    if (d >= 0) {
+      const sq = (r + Math.sqrt(d)) / (2 * g);
+      return [sq * sq, false];
+    }
+    return [e / g, true];
+  };
+  /**
+   * Version 11: [Γ_t, n_u,out, p_k] from the conducted load q_t (MW/m²) and the edge temperatures (keV):
+   * Γ_t = q_∥/(keV·(γT_t + E_ion)), n_t = Γ_t/(c_0·√T_t), n_u,out = 2n_tT_t/T_u, p_k = (γT_t + E_rec)/(γT_t + E_ion).
+   * No plasma: [0, 0, 1].
+   */
+  const targetFluxes = (qt: number, tu: number, tt: number): [number, number, number] => {
+    if (!(qt > 0 && tt > 0 && tu > 0)) return [0, 0, 1];
+    const g = p.sheathGamma;
+    const qPar = (qt * p.MW) / Math.sin(p.incidence);
+    const gammaT = qPar / (p.keV * (g * tt + p.ionisationCost));
+    const nt = gammaT / (c0 * Math.sqrt(tt));
+    return [gammaT, (2 * nt * tt) / tu, (g * tt + p.recombinationEnergy) / (g * tt + p.ionisationCost)];
+  };
+
+  /**
+   * Steps 8, 8b, 10 together for one divertor (version 8; closure version 11): [q_t, T_u, T_t, w, detached] from
+   * load = P_k·b_k (MW). One fixed-point loop of N_2pt passes, no tolerance exit: each computes q_∥ from q_t, T_t from the
+   * target closure (10), T_u, then the width w (8b), the load q_t = load/(A_wet·w) (8) and X. detached is the last pass's.
+   */
+  const edgePoint = (load: number): [number, number, number, number, boolean] => {
+    if (!(load > 0)) return [0, 0, 0, 1, false];
     let w = 1;
     let qt = load / p.wettedArea;
     let x = (((nu * qt * p.MW) / Math.sin(p.incidence)) * p.connectionLength) / p.kappa0;
     let tu = Math.pow(x, 1 / nu);
     let tt = 0;
+    let detached = false;
     for (let it = 0; it < p.twoPointIterations; it++) {
       const qPar = (qt * p.MW) / Math.sin(p.incidence);
-      const c = (2 * qPar) / (p.sheathGamma * p.nSep * p.keV * tu);
-      tt = (p.ionMass * p.amu * c * c) / (2 * p.keV);
+      [tt, detached] = targetClosure(qPar, tu);
       tu = Math.pow(Math.pow(tt, nu) + x, 1 / nu);
       w = widthFactor(tu);
       qt = load / (p.wettedArea * w);
       x = (((nu * qt * p.MW) / Math.sin(p.incidence)) * p.connectionLength) / p.kappa0;
     }
-    return [qt, tu, tt, w];
+    return [qt, tu, tt, w, detached];
   };
 
   /**
@@ -404,6 +463,11 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     const Tt = new Float64Array(nDiv);
     const bK = new Float64Array(nDiv);
     const wK = new Float64Array(nDiv);
+    const detached = new Array<boolean>(nDiv).fill(false);
+    const Gamma = new Float64Array(nDiv);
+    const nUpOut = new Float64Array(nDiv);
+    const plateFraction = new Float64Array(nDiv);
+    const qPlate = new Float64Array(nDiv);
     for (let k = 0; k < nDiv; k++) {
       // Step 7: |B| at the strike line on plane j_k, linear in θ between grid nodes.
       const x = strike[k]! / dTheta;
@@ -412,21 +476,23 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
       const row = jK[k]! * nTheta;
       const b = ((1 - fr) * fieldAt(a, row + mod(i0, nTheta)) + fr * fieldAt(a, row + mod(i0 + 1, nTheta))) / p.B0;
       bK[k] = b;
-      [qT[k], Tu[k], Tt[k], wK[k]] = edgePoint(shares[k]! * b); // 8, 8b, 10
+      [qT[k], Tu[k], Tt[k], wK[k], detached[k]] = edgePoint(shares[k]! * b); // 8, 8b, 10
+      [Gamma[k], nUpOut[k], plateFraction[k]] = targetFluxes(qT[k]!, Tu[k]!, Tt[k]!); // 10, after the loop
+      qPlate[k] = qT[k]! * plateFraction[k]!;
     }
-    const out = { a, strike, b: bK, w: wK, edge: { shares, qT, Tu, Tt } };
+    const out = { a, strike, b: bK, w: wK, edge: { shares, qT, Tu, Tt, detached, Gamma, nUpOut, plateFraction, qPlate } };
     // A small bound (any will do; the grid's θ count avoids a numeric literal, H8): a step reads t_n and t_(n+1) only.
     if (cache.size > nTheta) cache.clear();
     cache.set(key, out);
     return out;
   };
 
-  /** Step 9: Q_k[i] = q_t,k·g(wrap(θ_i − θ_s,k), σ_θ·w_k/b_k): the flux tube narrows as 1/B and widens with w_k (as A_wet
-   * does), so the strip deposits P_k. */
+  /** Step 9: Q_k[i] = q_plate,k·g(wrap(θ_i − θ_s,k), σ_θ·w_k/b_k) (version 11: the plate load, q_t·p_k): the flux tube
+   * narrows as 1/B and widens with w_k (as A_wet does), so the strip deposits P_k·p_k. */
   const loadsInto = (s: ReturnType<typeof solve>, out: Float64Array) => {
     for (let k = 0; k < nDiv; k++) {
       const ts = s.strike[k]!;
-      const q = s.edge.qT[k]!;
+      const q = s.edge.qPlate[k]!;
       const width = (p.sigmaTheta * s.w[k]!) / s.b[k]!;
       for (let i = 0; i < nTheta; i++) out[k * nTheta + i] = q * gauss(wrap(theta[i]! - ts), width);
     }
@@ -588,6 +654,7 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
       peakTileC: maxPerDiverter(st.tiles),
       peakHeatFlux: maxPerDiverter(stripLoads(st, coils, correction)),
       fRad: st.f,
+      detached: [...solve(st.n, coils, st.f, correction).edge.detached],
     };
   };
 
@@ -713,6 +780,9 @@ export function createModel(art: HeatfieldArtifact, heating?: (time: number) => 
     diagnostics,
     errorWeights,
     errorFieldNorm: norm,
+    foldTemperature: () => p.ionisationCost / p.sheathGamma,
+    targetClosure,
+    targetFluxes,
     run,
     heatFlow,
     crossSection,
