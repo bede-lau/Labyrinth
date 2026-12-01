@@ -1017,3 +1017,47 @@ $ venv python -m pytest -q main/tests/test_geometry.py main/tests/test_transport
 - Not checked: WebGL in a real browser (jsdom only), `verify.sh all`.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-12-01, commit f52a2e8
+
+Tree state: `git status --short` was empty at the start and at the end (branch control-loop-hysteresis). No WSL: `verify.sh all` was not run; the native checks below stand in for it. Mutation probes in a `probe-copy.sh` copy were not possible without WSL; probes are diffs and test/source reads.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | `git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json`: empty. Backend geometry code, its tests, contract and artifact are byte-identical, so the Run 7 backend result carries forward (the backend suite was not re-run). | PASS (carried forward) |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | `GeometryView.test.tsx` G7 tests | Geometry view files changed for heat model v11 (D-052): PowerFlow, StrikeMonitor, ParticleReadout, flowArrows, PlasmaExplorer, CalculationLog, heatedEdge, geometry.css. The `G7`..`G9` tests are still present by name in the geometry suite; the full geometry suite passes (see output) and tsc exits 0. | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | `GeometryView.test.tsx` G8 | Geometry view files changed for heat model v11 (D-052): PowerFlow, StrikeMonitor, ParticleReadout, flowArrows, PlasmaExplorer, CalculationLog, heatedEdge, geometry.css. The `G7`..`G9` tests are still present by name in the geometry suite; the full geometry suite passes (see output) and tsc exits 0. | PASS |
+| G9 | Inset and chart with units | `GeometryView.test.tsx` G9 tests | Geometry view files changed for heat model v11 (D-052): PowerFlow, StrikeMonitor, ParticleReadout, flowArrows, PlasmaExplorer, CalculationLog, heatedEdge, geometry.css. The `G7`..`G9` tests are still present by name in the geometry suite; the full geometry suite passes (see output) and tsc exits 0. | PASS |
+| G10 | Validation panel: stella result and acceptance-129 status | `ValidationView.test.tsx` G10 tests | `git diff --stat fe1c014 f52a2e8 -- renderer/src/features/validation`: empty. Validation suite passes in the run below. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/design src/features/validation
+ Test Files  1 failed | 26 passed (27)
+      Tests  1 failed | 1416 passed (1417)
+ FAIL  src/features/geometry/heatedEdge.test.ts > cold startup heats the core before the edge (0-D energy balance)...
+ TestTimeoutError: Test timed out in 5000ms.   (another verifier was running in parallel)
+$ cd renderer && npx vitest run src/features/geometry/heatedEdge.test.ts   (re-run alone)
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json
+(empty)
+```
+
+### Findings
+- The one timeout in the combined run is the 0-D startup simulation test taking about 17 s alone against a 5 s default timeout; it passes alone and the other 1416 tests passed. It is load-sensitive and may flake under CI load (`renderer/src/features/geometry/heatedEdge.test.ts:142`).
+- The D-052 geometry changes are display wording and marks for detached or near-detachment states; the tests for them are in `flowArrows.test.ts`, `ErrorFieldPanel.test.tsx` and `GeometryView.test.tsx`.
+- Not checked: `verify.sh all`, backend tests re-run, WebGL in a real browser (jsdom only).
+
+Verdict: PASS

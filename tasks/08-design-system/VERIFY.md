@@ -885,3 +885,34 @@ boundary: OK (259 files scanned)
 - The new `A4` Gallery test is a plain heading assertion and is not tautological, but it belongs to the shell's decision-question requirement rather than to D1-D6.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-12-01, commit f52a2e8
+Tree state: `git status --short` empty before and after. Native run, no WSL: `verify.sh` was not run; the native checks stand in for it. Task 08 has no artifact.
+Changed since the last verified commit cd3d7e7 (`git diff --stat cd3d7e7 f52a2e8 -- renderer/src/design`): DESIGN.md (the FixtureCheck row, +1/-1), components/FixtureCheck.tsx (+52), components/components.test.tsx (+37), types.ts (+7). No token, theme, palette, ramp or other primitive file changed.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `renderer/src/design/designDoc.test.ts` | Read the DESIGN.md diff: only the FixtureCheck inventory row changed, adding the lower-bound (`claimedAtLeast`, "≥ 10", "Δ to bound", "At or above ... bound") and published-claim (`claimSource` "published") text; designDoc test passes | PASS |
+| D2 | Light and dark themes, WCAG AA contrast from token values | `renderer/src/design/contrast.test.ts` | Token files absent from the diff; design suite passes | PASS |
+| D3 | Colour-blind-safe series palette | `renderer/src/design/palette.test.ts` | Palette absent from the diff; design suite passes | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | `renderer/src/design/noHardcodedColors.test.ts` | Scan covers the changed FixtureCheck.tsx and still passes | PASS |
+| D5 | Primitives with tests | `renderer/src/design/components/components.test.tsx` | Read the 4 new tests under "FixtureCheck lower bound and published claims": they assert the accessible group name, `data-outcome`, `data-claim`, the claimed text "≥ 10", the "Δ to bound" label, a negative distance just below the bound, an inconsistent flag below the bound, and a published range "3–5". They are not tautological; they assert rendered output against literal strings | PASS |
+| D6 | 11-stop heat ramp and field ramp, ΔE gates, diverter, model status | `renderer/src/design/ramps.test.ts` (D6 tests), `Gallery.test.tsx` | Ramp and token files are not in the diff; D6 tests still present and pass | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/design src/features/validation
+ Test Files  1 failed | 26 passed (27)
+      Tests  1 failed | 1416 passed (1417)
+ (the single timeout was src/features/geometry/heatedEdge.test.ts, passes alone: 9 passed)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+```
+### Findings
+- All design test files passed in the combined run; the one failure was a 5 s timeout in a geometry file unrelated to the design system, run in parallel with another verifier, and it passed alone.
+- Not checked: FixtureCheck rendering in a real browser, `verify.sh all`, backend tests, real colour-deficient viewers.
+- Mutating FixtureCheck.tsx in a probe copy was not possible without WSL.
+
+Verdict: PASS

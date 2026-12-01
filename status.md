@@ -20,7 +20,8 @@
   fixed. **Open owner decision:** fRadMax = 0.6 was the attached-validity ceiling and no longer has a physical basis
   (every divertor detaches at it); source a ceiling (e.g. W7-X's 0.8–0.9 window and its stored-energy cost) or label it
   illustrative.
-- Pending: re-review, re-verification of tasks 01 and 10.
+- Re-review: APPROVED at 44bf8b8 (nits fixed in f52a2e8). Verifiers at f52a2e8: 01, 08, 10 (H1–H19) all Verdict PASS
+  (native checks). Note: heatedEdge.test.ts:142 nears its 5 s timeout under load (17 s alone).
 - Next (v12, researched in scratchpad params_research.md): sourced wetted area (~1.5 m² machine total, Jakubowski),
   connection length (> 350 m, Feng/Pedersen), tile limit 1200 °C (Puig Sitjes 2021), NB31 conductivity, coil turns.
 

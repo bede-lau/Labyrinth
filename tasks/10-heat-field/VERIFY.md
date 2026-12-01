@@ -781,3 +781,70 @@ No test file timed out, so no solo re-run was needed.
 - The working tree has modified VERIFY.md files of tasks 01, 02 and 06, written by the parallel verifier, not part of this task's owned files.
 
 Verdict: PASS
+
+## Run 10 — whole task (heat model version 11, D-052)
+Verifier run: 2026-12-01, commit f52a2e8
+Native Windows checks stand in for verify.sh (WSL is not available): python 3.13 venv in the scratchpad, node via npx. Git status was clean before the run.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS agreement | `test_H1_…` in test_heatfield.py (47 passed) | rebuilt artifact in a git archive copy is byte-identical to the committed one | PASS |
+| H2 | Eight LCFS field lines | `test_H2_…` | same rebuild identity | PASS |
+| H3 | Four schematic diverters, ten-unit note | `test_H3_…` | same rebuild identity | PASS |
+| H4 | Reference model implements MODEL.md (version 11 now) | `test_H4_…` family, all pass | own energy and fold probes below, run against the committed artifact's parameters | PASS |
+| H5 | Golden checkpoints and regime requirements | `test_H5_…` family incl. `test_H5_regime_checks_version_11` | rebuilt artifact identical, so goldens identical | PASS |
+| H6 | Provenance, determinism, schema, manifest | `test_H6_…` | rebuild sha256 equals artifacts/heatfield.json and the manifest entry; validate_artifacts schema-valid | PASS |
+| H7 | View loads artifact through validator | renderer `H7 …` incl. `H7 version 11 …` | tsc clean | PASS |
+| H8 | TS model reproduces goldens from artifact | renderer `H8 …` (closure, fold continuity, goldens with detached) | none beyond test | PASS |
+| H9 | 3D scene | renderer `H9 …` | none beyond test | PASS |
+| H10 | Hover and keyboard read-out | renderer `H10 …` | none beyond test | PASS |
+| H11 | Cross-section slider | renderer `H11 …` | none beyond test | PASS |
+| H12 | Diverter panel | renderer `H12 …` | none beyond test | PASS |
+| H13 | Playback | renderer `H13 …` | none beyond test | PASS |
+| H14 | B-magnitude graph | renderer `H14 …` | none beyond test | PASS |
+| H15 | Control loop | renderer `H15 …`, `ControlLoop.test.tsx` | none beyond test | PASS |
+| H16 | Equation, parameter table, statements | renderer `H16 …` | none beyond test | PASS |
+| H17 | Radiative edge actuator, amended by D-052 | `test_H4_the_radiated_fraction_follows_its_target_with_the_lag_tauRad`, `test_H4_the_seeding_target_is_clamped_to_fRad_fRadMax`, `test_H4_the_build_guards_the_target_closure_version_11`, `test_H5_seeding_golden_and_the_lag_in_the_run` (all exist, all pass); loopPolicy, scenarioRegime, ControlLoop tests pass | all four seeded divertors detached at f 0.6 with every coil on (probe below) | PASS |
+| H18 | Error field and correction | backend H18 tests, renderer `H8 version 10 …`, `D-051 …` | v10 behaviour is recovered with E_ion = 0 (`test_H4_no_ionisation_cost_reproduces_the_version_10_target_relation` passes) | PASS |
+| H19 | Detachment reduced closure | the eight backend tests named in TASK.md (all exist, all pass) and renderer `H7 version 11`, `H8 …`, `D-052 …` | energy accounting, fold continuity, fixture display and D-052 numbers, see Real output | PASS |
+
+### Real output
+```
+$ python -m pytest -q main/tests/test_heatfield.py
+47 passed in 103.28s (0:01:43)
+$ (git archive f52a2e8 copy) cd main && python -m labyrinth_main.build_artifacts --only heatfield
+wrote heatfield.json 077eb3f630ef
+sha256 rebuilt copy: 077eb3f630eff15d4d91fa7779242285ccbc5e788ad5bf8da5084ccf0148cb5e
+sha256 artifacts/heatfield.json: 077eb3f630eff15d4d91fa7779242285ccbc5e788ad5bf8da5084ccf0148cb5e
+manifest heatfield sha256:      077eb3f630eff15d4d91fa7779242285ccbc5e788ad5bf8da5084ccf0148cb5e
+$ python scripts/validate_artifacts.py
+artifacts: schema-valid
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ npx vitest run src/features/heatfield src/features/geometry src/shell
+ Test Files  32 passed (32)
+      Tests  242 passed (242)
+   Duration  535.10s
+```
+No test file timed out, so no solo re-run was needed.
+
+Independent probe of H19 (own script against model.Model built from the committed artifact, not the repo's tests): for corrections full/none/trim, f in 0.2, 0.35, 0.5, 0.6, 0.85 and coils off / all on / D1+D4, for every divertor with power, I recomputed from the solve outputs plate = Γ·keV·(γT_t + E_rec), ionisation = Γ·keV·E_ion, recombination = Γ·keV·E_rec, and checked plate + ionisation − recombination = q_par, and that q_plate equals plate.
+```
+E_ion 0.03 E_rec 0.0136 gamma 7.0 fold keV 0.004285714285714286
+full 0.6 (1, 1, 1, 1) D1..D4 det True Tt eV 4.286 relerr 2.9e-16 / 0 / 0 / 1.5e-16
+none 0.35 (0, 0, 0, 0) D1 det False Tt eV 45.011; D2 28.113; D3 37.464; D4 det True 4.286
+worst relative energy imbalance 3.9598846952525003e-16
+fold q_par 2.58e+08 max step in Tt over +-1% of fold: 3.850e-05 keV  T at fold-eps (0.004285714285714286, True) fold+eps (0.00428609762883772, False)
+```
+Fold continuity: T_t is 4.2857 eV on both sides of the fold (1e-9 relative offset), the branch flag flips, and the discriminant is zero there so the attached root equals E/γ.
+
+Fixtures read from the artifact (model.detachmentFixtures), claimed vs computed, comparison mode, matches: rollover-frad 0.5 vs 0.5611983, equal, false; peak-heat-flux-reduction-085 10 vs 12.60391, atLeast, true; ion-flux-ratio-085 0.3 vs 0.4312509, equal, false; ion-flux-drop-peak-to-09 3–5 vs 4.388017, range, true. These match D-052 (0.56 Mismatch, 12.6 Match, 0.43 Mismatch, 4.4 Match). `D-052 the four detachment fixtures …` (ErrorFieldPanel.test.tsx:202) asserts all four are rendered with claimed, computed, outcome words ("Mismatch", "At or above published bound", "Inside published range"), source, and the artifact's matches flag, and the "W7-X measured the upstream drop in temperature" statement (line 109, PowerFlow.tsx:239). The "detached (reduced closure)" marker is asserted at ErrorFieldPanel.test.tsx:102.
+
+### Findings
+- Two of the four detachment fixtures (rollover f_rad 0.56 vs 0.5, ion-flux ratio 0.43 vs 0.30) are Mismatches; both are visible and explained in the artifact and in D-052, none hidden.
+- Native checks, not verify.sh. No mutation probe was run; the probes were an independent energy and fold re-computation, a byte-identical rebuild and a fixture read-back. The renderer H9 to H16 outcomes rest on passing named tests without a visual probe.
+- The D-052 renderer-consequence numbers (loop cycling timings, scenario peaks) were not independently reproduced; only the artifact fixtures, regime flags and detachment state were.
+
+Verdict: PASS
