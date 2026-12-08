@@ -575,6 +575,21 @@ export default function Gallery() {
             unit="USD"
             fixture={{ id: 'r3', label: 'Halved-timestep cost (specimen)', claimed: null, claimedRange: [6200, 6400], computed: 6512.3, printedDecimals: 0, matches: false }}
           />
+          {/* D-053: a fixture with no defined value (status notComputable) reads "Not computable" with its reason; a categorical
+              claim (comparison "state") compares two words and shows a mismatch's stated cause. */}
+          <FixtureCheck
+            claimedLabel="Claimed (published)"
+            fixture={{ id: 'nc', label: 'Ratio to the attached reference (specimen)', claimed: 0.3, claimSource: 'published', computed: null, printedDecimals: 2, matches: null, status: 'notComputable', reason: 'There is no attached reference at this operating point.' }}
+          />
+          <FixtureCheck
+            unit="dimensionless"
+            claimedLabel="Claimed (Feng et al. 2021)"
+            fixture={{ id: 'ncr', label: 'Flux drop from its peak (specimen)', claimed: 3, claimedRange: [3, 5], claimSource: 'published', computed: null, printedDecimals: 0, matches: null, status: 'notComputable', reason: 'There is no attached reference at this operating point.' }}
+          />
+          <FixtureCheck
+            claimedLabel="Claimed (Jakubowski et al.)"
+            fixture={{ id: 'st', label: 'Reference discharge state (specimen)', claimed: null, claimedState: 'attached', computed: null, computedState: 'detached', claimSource: 'published', printedDecimals: 0, matches: false, status: 'computed', reason: 'The one-dimensional closure misses cross-field transport.' }}
+          />
           <div className="gal-stack">
             <Callout tone="blocked" title="129 saved stella samples are not in the repository" action={<a href="#d-007">What would unblock this</a>}>
               Validated against the saved ρ = 0.7 geometry instead (25 samples).

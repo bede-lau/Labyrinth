@@ -56,7 +56,8 @@ const X_MIN = 0.1;
 /** Tail points behind each ion and their spacing in L/c_s units. */
 const TAIL = 5;
 const TAIL_STEP = 0.05;
-/** Reference target temperature (keV) for the slow-motion clock: the model's nominal ~30 eV at the plates. */
+/** Reference target temperature (keV) for the slow-motion clock: a fixed display reference of 30 eV (the plates' nominal
+ * temperature up to version 11; since version 12, D-053, they sit at T* ≈ 4.3 eV and their clocks run slower). */
 const REF_TARGET_KEV = 0.03;
 /** Fade-in at birth (L/c_s units). */
 const FADE = 0.12;
@@ -371,7 +372,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
       const leg = legs[l]!;
       return ionAt(2 * leg.divertor + (leg.phiStagnation > leg.phiPlate ? 1 : 0), s, clocks[leg.divertor]!);
     },
-    /** Display time over real time: how much the flow is slowed down (a nominal ~30 eV target, the model's L_c). */
+    /** Display time over real time: how much the flow is slowed down (the 30 eV display reference, the model's L_c). */
     slowdown: () => slowdown,
     update(sim: Simulation, visible: boolean) {
       group.visible = visible;

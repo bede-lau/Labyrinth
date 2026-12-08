@@ -5,6 +5,7 @@ export type IconName =
   | 'check'
   | 'cross'
   | 'dash'
+  | 'ringDash'
   | 'equals'
   | 'alert'
   | 'danger'
@@ -26,6 +27,9 @@ const PATHS: Record<IconName, { stroke?: string[]; fill?: string[]; circle?: [nu
   check: { stroke: ['M3.5 8.5l3 3 6-7'] },
   cross: { stroke: ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'] },
   dash: { stroke: ['M4 8h8'] },
+  // A small ring around a short bar: a comparison with no defined value (FixtureCheck "Not computable", D-053); not the
+  // struck circle of `blocked`, not the long bar of `dash`.
+  ringDash: { circle: [[8, 8, 4.25, false]], stroke: ['M6.4 8h3.2'] },
   equals: { stroke: ['M4 6h8', 'M4 10h8'] },
   alert: { circle: [[8, 8, 6, false], [8, 11, 0.9, true]], stroke: ['M8 4.75v3.75'] },
   // A SOLID octagon (the stop sign) with a knocked-out "!": billing risk. At 12px an outlined octagon

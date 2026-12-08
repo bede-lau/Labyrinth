@@ -224,6 +224,22 @@ export interface HeatModel {
   steadySurface(Q: number): number;
 }
 
+/**
+ * The plate fraction of a detached divertor (version 11, D-052): T_t = E_ion/γ in p = (γT_t + E_rec)/(γT_t + E_ion) gives
+ * p̄ = (E_ion + E_rec)/(2·E_ion). The rest, (1 − p̄) of the conducted power, is the hydrogen ionisation and excitation loss.
+ */
+export function detachedPlateFraction(p: Pick<Params, 'ionisationCost' | 'recombinationEnergy'>): number {
+  return (p.ionisationCost + p.recombinationEnergy) / (2 * p.ionisationCost);
+}
+
+/**
+ * The total radiated fraction of a detached edge, f + (1 − f)(1 − p̄) (m2 review): the model's f excludes the ionisation
+ * loss at the targets, which a bolometric f_rad (W7-X's) includes, so W7-X's numbers compare with this, not with f.
+ */
+export function totalRadiatedFraction(f: number, p: Pick<Params, 'ionisationCost' | 'recombinationEnergy'>): number {
+  return f + (1 - f) * (1 - detachedPlateFraction(p));
+}
+
 /** Every parameter value as written in the artifact. */
 export function paramsOf(art: HeatfieldArtifact): Params {
   return Object.fromEntries(Object.entries(art.model.parameters).map(([k, v]) => [k, v.value])) as Params;

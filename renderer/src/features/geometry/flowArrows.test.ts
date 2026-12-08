@@ -10,6 +10,24 @@ import { buildFlowArrows, inverseMachPotential, ionAt, mach, machPotential, SLOT
 import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 
 const saved: HeatfieldArtifact = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
+/**
+ * Version 12 (D-053, W7-X's measured wetted area): at the view's power every plate is detached (T_t = T*), so the
+ * attached relations (fewer watts, more ions; seeding cools the target; a detaching divertor dims) are checked on an
+ * explicitly illustrative copy at 2x P_heat, where every divertor is attached with full correction (measured T_t
+ * 10.4–12.8 eV at fRad).
+ */
+const hot2x: HeatfieldArtifact = (() => {
+  const a: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
+  a.model.parameters.Pheat.value *= 2;
+  return a;
+})();
+/** At 2.5x P_heat (measured T_t 24.7–28.2 eV with full correction) a detached plate's ion carries a fifth of the
+ * hottest plate's heat, as at version 11's operating point: the dimming tests use it. */
+const hot25x: HeatfieldArtifact = (() => {
+  const a: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
+  a.model.parameters.Pheat.value *= 2.5;
+  return a;
+})();
 const angle = (v: THREE.Vector3) => Math.atan2(v.y, v.x);
 const gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
@@ -134,9 +152,9 @@ test('every fed divertor gets two SOL legs from the stagnation planes, ions only
   expect(flow.group.visible).toBe(false);
 });
 
-test('a plate that catches less power gets MORE ions, each carrying less heat (two-point model, fixed n_u)', () => {
+test('a plate that catches less power gets MORE ions, each carrying less heat (two-point model, fixed n_u; attached, 2x copy)', () => {
   // A share shift (η 0.3, a DC island shift) makes D3 catch least, so the relation can be checked.
-  const shifted: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
+  const shifted: HeatfieldArtifact = JSON.parse(JSON.stringify(hot2x));
   shifted.model.parameters.shareShift.value = 0.3;
   const art = fiveTargetScenario(shifted);
   const sim = startupSimulation(art);
@@ -178,8 +196,8 @@ test('the drawn ion density along a leg is the isothermal SOL fluid density, n �
   expect(bins[0]!).toBeGreaterThan(1.5 * bins[8]!);
 });
 
-test('the SOL flow reads the edge at the simulation\'s radiated fraction: seeding cools the targets, so the clocks slow (D-047)', () => {
-  const art = fiveTargetScenario(saved);
+test('the SOL flow reads the edge at the simulation\'s radiated fraction: seeding cools the targets, so the clocks slow (D-047; attached, 2x copy)', () => {
+  const art = fiveTargetScenario(hot2x);
   const sim = startupSimulation(art);
   const n = sim.model.nDiverters;
   const { dt, keV, ionMass, amu } = sim.model.params;
@@ -201,8 +219,8 @@ test('the SOL flow reads the edge at the simulation\'s radiated fraction: seedin
   }
 });
 
-test('D-051 with no error-field correction a divertor that gains power glows brighter and one that loses glows dimmer (scaled to the symmetric split)', () => {
-  const art = fiveTargetScenario(saved);
+test('D-051 with no error-field correction a divertor that gains power glows brighter and one that loses glows dimmer (scaled to the symmetric split; 2.5x copy)', () => {
+  const art = fiveTargetScenario(hot25x);
   const glow = (correction: 'full' | 'none') => {
     const sim = startupSimulation(art);
     const flow = buildFlowArrows(THREE, art);
@@ -232,8 +250,8 @@ test('D-051 with no error-field correction a divertor that gains power glows bri
   expect(full.energy[1]!).toBeCloseTo(perIon(e.Tt[1]!) / Math.max(...Array.from(e.Tt, perIon)), 12);
 });
 
-test('D-052 a detached divertor looks dim: fewer ions per second, each faint, once its flux has rolled over, and seeding at the ceiling dims every plate', () => {
-  const art = fiveTargetScenario(saved);
+test('D-052 a detached divertor looks dim: fewer ions per second, each faint, once its flux has rolled over, and seeding at the ceiling dims every plate (2.5x copy)', () => {
+  const art = fiveTargetScenario(hot25x);
   const look = (correction: 'full' | 'none', seeded: boolean) => {
     const sim = startupSimulation(art);
     const flow = buildFlowArrows(THREE, art);
@@ -266,5 +284,26 @@ test('D-052 a detached divertor looks dim: fewer ions per second, each faint, on
   for (let k = 0; k < 5; k++) {
     expect(seeded.leg(k).energy).toBeLessThan(0.25);
     expect(seeded.glow(k)).toBeLessThan(full.glow(k));
+  }
+});
+
+test('D-053 at the view power every plate is detached: every ion carries the same heat γT* + E_rec, and the ion count follows the power', () => {
+  const art = fiveTargetScenario(saved);
+  const sim = startupSimulation(art);
+  const flow = buildFlowArrows(THREE, art);
+  sim.advance(Math.round(1 / sim.model.params.dt));
+  for (const correction of ['full', 'none'] as const) {
+    sim.setCorrection(correction);
+    flow.update(sim, true);
+    const e = sim.edge();
+    const P = sim.model.params;
+    expect(e.detached.every(Boolean)).toBe(true);
+    e.Tt.forEach((t) => expect(t).toBe(sim.model.foldTemperature()));
+    // Γ = q_∥/(2·e·E_ion) on the detached closure: proportional to each plate's conducted load.
+    for (let k = 0; k < 5; k++) {
+      const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
+      expect(e.Gamma[k]!).toBeCloseTo(qPar / (2 * P.keV * P.ionisationCost), -10);
+    }
+    for (const leg of flow.paths()) expect(leg.energy).toBe(1);
   }
 });

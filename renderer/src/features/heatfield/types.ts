@@ -163,22 +163,32 @@ export interface Checkpoint {
 }
 
 /**
- * Version 11 (D-052): the detachment closure compared with W7-X (Schmitz et al. 2021; Feng et al. 2021). claimed = the
- * published number as the paper states it (claimedMax closes a range); computed = the model's steady coils-off scan;
- * matches follows comparison: "equal" at printedDecimals, "atLeast" computed ≥ claimed, "range" claimed ≤ computed ≤
- * claimedMax.
+ * Version 11 (D-052), amended by version 12 (D-053): the detachment closure compared with W7-X (Schmitz et al. 2021;
+ * Feng et al. 2021; the anchor discharge of Jakubowski et al., arXiv:2001.02067). claimed = the published claim as the
+ * paper states it (claimedMax closes a range; a string for "state"); computed = the model's value; matches follows
+ * comparison: "equal" at printedDecimals, "atLeast" computed ≥ claimed, "range" claimed ≤ computed ≤ claimedMax, "state"
+ * the same string. status "notComputable" (version 12: no attached reference): computed and matches are null and
+ * reason says why; it is never a match. reason may also state a computed mismatch's cause.
  */
-export const DETACHMENT_COMPARISONS = ['equal', 'atLeast', 'range'] as const;
+export const DETACHMENT_COMPARISONS = ['equal', 'atLeast', 'range', 'state'] as const;
 export type DetachmentComparison = (typeof DETACHMENT_COMPARISONS)[number];
+export const FIXTURE_STATUSES = ['computed', 'notComputable'] as const;
+export type FixtureStatus = (typeof FIXTURE_STATUSES)[number];
 export interface DetachmentFixture {
   id: string;
   description: string;
-  claimed: number;
+  /** A number, or a string for comparison "state" (e.g. "attached"). */
+  claimed: number | string;
   claimedMax?: number;
   comparison: DetachmentComparison;
-  computed: number;
+  /** Null exactly when status is "notComputable"; a string for comparison "state". */
+  computed: number | string | null;
   printedDecimals: number;
-  matches: boolean;
+  /** Null exactly when status is "notComputable". */
+  matches: boolean | null;
+  status: FixtureStatus;
+  /** Why it is not computable, or a computed mismatch's stated cause. */
+  reason?: string;
   source: string;
 }
 
@@ -320,14 +330,33 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
   }
   if (!Array.isArray(m.detachmentFixtures) || m.detachmentFixtures.length < 1) return 'model.detachmentFixtures is missing or empty (D-052)';
   for (const f of m.detachmentFixtures) {
-    if (typeof f?.id !== 'string' || !isNum(f.claimed) || !isNum(f.computed) || !(isInt(f.printedDecimals) && f.printedDecimals >= 0) ||
-      typeof f.matches !== 'boolean' || typeof f.source !== 'string') {
-      return `model.detachmentFixtures entry ${String(f?.id)} needs id, claimed, computed, printedDecimals (a whole number ≥ 0), matches and source`;
+    if (typeof f?.id !== 'string' || !(isInt(f.printedDecimals) && f.printedDecimals >= 0) || typeof f.source !== 'string') {
+      return `model.detachmentFixtures entry ${String(f?.id)} needs id, claimed, computed, printedDecimals (a whole number ≥ 0), matches, status and source`;
     }
     if (!(DETACHMENT_COMPARISONS as readonly unknown[]).includes(f.comparison)) {
       return `model.detachmentFixtures entry ${f.id}: comparison must be one of ${DETACHMENT_COMPARISONS.join(', ')}`;
     }
-    if (f.comparison === 'range' ? !(isNum(f.claimedMax) && f.claimedMax >= f.claimed) : f.claimedMax !== undefined) {
+    if (!(FIXTURE_STATUSES as readonly unknown[]).includes(f.status)) {
+      return `model.detachmentFixtures entry ${f.id}: status must be one of ${FIXTURE_STATUSES.join(', ')} (D-053)`;
+    }
+    if (f.reason !== undefined && typeof f.reason !== 'string') return `model.detachmentFixtures entry ${f.id}: reason must be a string (D-053)`;
+    // Version 12 (D-053), as the contract's allOf: notComputable has computed and matches null and a reason; computed has both set.
+    if (f.status === 'notComputable') {
+      if (f.computed !== null || f.matches !== null || typeof f.reason !== 'string') {
+        return `model.detachmentFixtures entry ${f.id}: a notComputable fixture needs computed and matches null and a reason (D-053)`;
+      }
+    } else if (f.computed === null || typeof f.matches !== 'boolean') {
+      return `model.detachmentFixtures entry ${f.id}: a computed fixture needs a computed value and a boolean matches (D-053)`;
+    }
+    // A "state" claim is categorical (strings); every other comparison is numeric.
+    const state = f.comparison === 'state';
+    if (state ? typeof f.claimed !== 'string' : !isNum(f.claimed)) {
+      return `model.detachmentFixtures entry ${f.id}: claimed must be ${state ? 'a string for a "state"' : 'a finite number for a numeric'} comparison`;
+    }
+    if (f.computed !== null && (state ? typeof f.computed !== 'string' : !isNum(f.computed))) {
+      return `model.detachmentFixtures entry ${f.id}: computed must be ${state ? 'a string for a "state"' : 'a finite number for a numeric'} comparison`;
+    }
+    if (f.comparison === 'range' ? !(isNum(f.claimedMax) && f.claimedMax >= (f.claimed as number)) : f.claimedMax !== undefined) {
       return `model.detachmentFixtures entry ${f.id}: claimedMax (≥ claimed) belongs to a "range" comparison only`;
     }
   }

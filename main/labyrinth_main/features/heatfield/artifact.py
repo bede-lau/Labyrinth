@@ -22,7 +22,7 @@ SCHEMA = "heatfield.schema.json"
 RUNTIME = "not recorded (artifact is byte-deterministic; no wall-clock values are stored)"
 MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
-MODEL_VERSION = 11
+MODEL_VERSION = 12
 MODEL_NAME = ("Two-point scrape-off layer with an ionisation-cost target closure and conducting CFC tiles, energy "
               f"conserved (MODEL.md version {MODEL_VERSION})")
 SUMMARY = (
@@ -46,9 +46,11 @@ SUMMARY = (
     "Each tile is 6 mm of CFC armour that conducts the heat through its "
     "thickness, with temperature-dependent conductivity and heat capacity, into a water-cooled copper heat sink. The "
     "heating, transport, sheath and tile-material inputs are W7-X orders of magnitude; the strip width is illustrative; the "
-    "coil sweep follows W7-X's AC sweep experiment (a few cm at 600 A, 5 Hz) and its field is an estimate. The operating point is a high-power "
-    "case (with every coil off the peak load passes the 10 MW/m² target design load at the two divertors with the "
-    "higher |B|). Not fitted, not a simulation of W7-X, and every number it gives is labelled model."
+    "coil sweep follows W7-X's AC sweep experiment (a few cm at 600 A, 5 Hz) and its field is an estimate. The wetted area is the one W7-X "
+    "measured (version 12: machine-wide 1.5 m²), so at the 7.5 MW operating point every divertor is detached in this "
+    "reduced closure (where W7-X stays attached: a stated mismatch) and no tile nears the 1200 °C limit; the tiles reach "
+    "it only near W7-X's full heating power. Not fitted, not a simulation of W7-X, and every number it gives is labelled "
+    "model."
 )
 EQUATIONS = [
     {"id": "power",
@@ -204,9 +206,6 @@ def _tiles(values) -> str:
     return ", ".join(f"D{k + 1} {v:.0f} °C" for k, v in enumerate(values))
 
 
-HOLD_FAILS = ("NOT all below the limit: the physical sweep (a few cm) spreads the heat a little and lowers each swept "
-              "peak, but at this power it cannot hold the tiles on its own; W7-X then makes the edge radiate by "
-              "impurity seeding (D-046, D-047).")
 EFFENBERG = ("Effenberg et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab32c4: \"High radiative power losses "
              "(≥ 80%) were found to reduce the divertor heat loads globally by 2/3\", detachment \"for the price of a "
              "loss of (≥ -15%) in the stored energy\"")
@@ -247,19 +246,30 @@ KK17_URL = "https://doi.org/10.1017/S0022377817000654"
 FENG21_URL = "https://doi.org/10.1088/1741-4326/ac0772"
 SCHMITZ21_URL = "https://doi.org/10.1088/1741-4326/abb51e"
 LEONARD18_URL = "https://doi.org/10.1088/1361-6587/aaa7a9"
-DETACHMENT_SOURCES = {"feng": FENG21, "schmitz": SCHMITZ21}
+JAK20 = ("M. Jakubowski et al., arXiv:2001.02067: the reference discharge #20180814.024 (P_div ≈ 4.5 MW, n_sep "
+         "4–6·10¹⁹ m⁻³), attached")
+JAK20_URL = "https://arxiv.org/abs/2001.02067"
+JAK21_URL = "https://doi.org/10.1088/1741-4326/ac1b68"
+JAK21 = ("M. Jakubowski et al., Nucl. Fusion 61 (2021) 106003, doi:10.1088/1741-4326/ac1b68, §2.3 and Table 1: the "
+         "wetted area, standard "
+         "configuration, \"up to 1.5 m²\" (Niemann et al. 2020: 0.6 m² at P_SOL = 1 MW growing to 1.5 m² at 4 MW)")
+DETACHMENT_SOURCES = {"feng": FENG21, "schmitz": SCHMITZ21, "jakubowski": JAK20}
 
 
 def detachment_fixtures(fixtures: list[dict]) -> list[dict]:
     """model.detachmentFixtures: W7-X's detachment claims as the papers state them (claimed; claimedMax for a range)
-    against the steady scan (computed), with the comparison, the printed precision of each claim and its source."""
+    against the steady scan (computed), with the comparison, the printed precision of each claim, its source, and
+    (version 12) its status: "notComputable" (computed and matches null, with the reason) when there is no attached
+    reference; the anchor discharge's state is compared as a category ("state")."""
     out = []
     for f in fixtures:
         rec = {"id": f["id"], "description": f["description"], "claimed": f["claimed"], "computed": f["computed"],
                "comparison": f["comparison"], "printedDecimals": f["printedDecimals"], "matches": f["matches"],
-               "source": DETACHMENT_SOURCES[f["sourceKey"]]}
+               "status": f["status"], "source": DETACHMENT_SOURCES[f["sourceKey"]]}
         if "claimedMax" in f:
             rec["claimedMax"] = f["claimedMax"]
+        if "reason" in f:
+            rec["reason"] = f["reason"]
         out.append(rec)
     return out
 
@@ -269,23 +279,35 @@ def _claim(f: dict) -> str:
         return f"≥ {f['claimed']:g}"
     if f["comparison"] == "range":
         return f"{f['claimed']:g}–{f['claimedMax']:g}"
+    if f["comparison"] == "state":
+        return str(f["claimed"])
     return f"{f['claimed']:g}"
 
 
-def detachment_text(scan: dict, dfix: list[dict], params: dict) -> str:
-    """Version 11 (D-052) limitations: the closure, its fold, the stated mismatches, the steady scan and the fixtures."""
+def _fixture_result(f: dict) -> str:
+    """claimed against computed as the limitations state it; a not-computable fixture is never shown as a match."""
+    if f["status"] == "notComputable":
+        return f"{f['id']}: claimed {_claim(f)}, not computable"
+    computed = f["computed"] if f["comparison"] == "state" else f"{f['computed']:.{f['printedDecimals'] + 1}f}"
+    return (f"{f['id']}: claimed {_claim(f)}, computed {computed}"
+            f"{' (matches)' if f['matches'] else ' (does not match)'}")
+
+
+def detachment_text(scan: dict, dfix: list[dict], params: dict, reg: dict | None = None) -> str:
+    """Version 11 (D-052) limitations: the closure, its fold, the stated mismatches, the steady scan and the fixtures;
+    version 12 (D-053): with no attached reference the four scan fixtures are not computable and the anchor discharge is
+    compared as a state."""
     hot = scan["hottest"]
     rows = {r["r"]: r for r in scan["rows"]}
     first, r85 = rows[0.3], rows[0.85]
     pts = scan["points"]
     fold = 1000 * params["ionisationCost"] / params["sheathGamma"]
     roll = ", ".join(f"D{k + 1} {r:.3f}" if r is not None else f"D{k + 1} none" for k, r in enumerate(scan["rollover"]))
-    fx = "; ".join(f"{f['id']}: claimed {_claim(f)}, computed {f['computed']:.{f['printedDecimals'] + 1}f}"
-                   f"{' (matches)' if f['matches'] else ' (does not match)'}" for f in dfix)
+    fx = "; ".join(_fixture_result(f) for f in dfix)
     plate = (params["ionisationCost"] + params["recombinationEnergy"]) / (2 * params["ionisationCost"])
     radiated = ", ".join(f"{v['totalRadiated']:.3f} at f {v['r']:.3f}" if key == "peak" else
                          f"{v['totalRadiated']:.3f} at f {v['r']:g}" for key, v in pts.items())
-    return (
+    closure = (
         "Detachment (version 11, D-052): the conducted heat flux pays the sheath and the ionisation cost of each "
         f"recycled atom, q_∥ = Γ_t·e·(γT_t + E_ion) with E_ion = {1000 * params['ionisationCost']:g} eV (Krasheninnikov & "
         "Kukushkin 2017, eq. 4.7; Feng et al. 2021, eq. 1). With the upstream density fixed this balance folds at "
@@ -299,22 +321,44 @@ def detachment_text(scan: dict, dfix: list[dict], params: dict) -> str:
         f"fraction, is {radiated} (steady, every coil off). Stated mismatch: "
         "the closure's upstream drop lands in the density (steady, every coil off, f 0.85: the hottest divertor's "
         f"n_u,out is {r85['nUpOut'] / params['nSep']:.2f} of n_u while its T_u falls only from {1000 * first['Tu']:.0f} "
-        f"to {1000 * r85['Tu']:.0f} eV), whereas W7-X measured the separatrix density roughly constant at ~4·10¹⁹ m⁻³ "
-        "and the edge temperature falling (Schmitz et al. 2021); Feng et al. 2021 attribute the flux drop to the falling "
-        "upstream (LCFS) pressure set by cross-field transport, which this 1D closure does not contain. The footprint "
-        "widening w ∝ T_u^(−5/4) assumes a fixed density, while the detached closure lowers n_u (λ_q ∝ √n would narrow "
-        "the footprint again): the hottest divertor's peak flux density falls by "
-        f"{scan['hotPeakDrop']:.1f} from its fold to f 0.9 and its peak heat flux by more than the power, and both rest "
-        "on that widening; the total particle flux, in which the width cancels, follows the power alone "
-        f"({dfix[-1]['computed']:.1f} from its peak to f 0.9). Momentum loss to "
+        f"eV at f 0.3 to {1000 * r85['Tu']:.0f} eV), whereas W7-X measured the separatrix density roughly constant at "
+        "~4·10¹⁹ m⁻³ and the edge temperature falling (Schmitz et al. 2021); Feng et al. 2021 attribute the flux drop to "
+        "the falling upstream (LCFS) pressure set by cross-field transport, which this 1D closure does not contain. The "
+        "footprint widening w ∝ T_u^(−5/4) assumes a fixed density, while the detached closure lowers n_u (λ_q ∝ √n "
+        "would narrow the footprint again). Momentum loss to "
         "neutrals is omitted (nearly constant on W7-X, Feng et al.), but in tokamaks it starts below ~5–10 eV, so an "
         f"attached divertor between T* and tTargetMin = {1000 * params['tTargetMin']:g} eV is computed and marked. The "
         "ionisation cost is fixed (it rises as the target cools) and volume recombination is left out (no evidence on "
-        "W7-X, Schmitz et al.). Steady scan, every coil off and full correction, f = r beyond the seeding clamp: the "
-        f"divertors fold (their ion flux rolls over) at f {roll} (the hottest divertor is D{hot + 1}; the first at "
-        f"{scan['onset']:.3f}); the total target particle flux, integrated over the footprints, peaks at "
-        f"f {scan['totalPeak']['r']:.3f}. Fixtures (claimed as the papers state them: equal at the printed precision, at "
-        f"least, or a range; nothing is tuned to them): {fx}. Sources: {KK17}; {FENG21}; {SCHMITZ21}; {LEONARD18}."
+        "W7-X, Schmitz et al.). ")
+    if scan["attachedReference"]:
+        body = (
+            f"The hottest divertor's peak flux density falls by {scan['hotPeakDrop']:.1f} from its fold to f 0.9 and its "
+            "peak heat flux by more than the power, and both rest on that widening; the total particle flux, in which "
+            f"the width cancels, follows the power alone ({scan['computed']['ion-flux-drop-peak-to-09']:.1f} from its "
+            "peak to f 0.9). Steady scan, every coil off and full correction, f = r beyond the seeding clamp: the "
+            f"divertors fold (their ion flux rolls over) at f {roll} (the hottest divertor is D{hot + 1}; the first at "
+            f"{scan['onset']:.3f}); the total target particle flux, integrated over the footprints, peaks at "
+            f"f {scan['totalPeak']['r']:.3f}. ")
+    else:
+        above = "" if reg is None or "attachedAbove" not in reg else (
+            " With every coil off and full correction every divertor is attached only above P_heat ≈ "
+            f"{reg['attachedAbove']['full']:.1f} MW (no correction: ≈ {reg['attachedAbove']['none']:.1f} MW).")
+        body = (
+            "At the version-12 operating point (D-053: W7-X's measured wetted area) every divertor is already detached "
+            "at f = 0: in the steady scan, every coil off and full correction, f = r beyond the seeding clamp, the "
+            f"hottest divertor D{hot + 1} sits at T* at every f, with n_u,out {first['nUpOut'] / params['nSep']:.2f} of "
+            f"n_u at f 0.3 and {rows[0.9]['nUpOut'] / params['nSep']:.2f} at f 0.9, and no divertor folds within f 0–0.99 "
+            f"(rollover {roll}). The four scan fixtures need an attached reference, so they are not computable: "
+            f"{model.no_attached_reference(params)}. No ratio between two detached states is formed, and the scan is not moved to "
+            "another power to make them computable. The anchor discharge #20180814.024 (P_div ≈ 4.5 MW), attached on "
+            "W7-X (Jakubowski et al., arXiv:2001.02067), is detached in the model: a stated mismatch. The likely cause "
+            "is the cross-field transport and the long connection length in the islands (Feng et al. 2021), which the "
+            "one-dimensional closure misses; no momentum-loss factor was added, because tuning one to the anchor would "
+            f"fit a fixture.{above} ")
+    return (
+        closure + body
+        + "Fixtures (claimed as the papers state them: equal at the printed precision, at least, a range, or a state; "
+        f"nothing is tuned to them): {fx}. Sources: {KK17}; {FENG21}; {SCHMITZ21}; {LEONARD18}; {JAK20}."
     )
 
 
@@ -368,6 +412,13 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
                      "volume losses the closure omits matter (computed and marked). ")
     else:
         validity += f"no attached divertor falls below {t_min:g} eV, where the omitted momentum losses would matter. "
+    if all(unc["detachedOff"]) and all(unc["detachedOnSeeded"]):  # no attached divertor: say only what holds
+        validity = validity.replace(f"no attached divertor falls below {t_min:g} eV, where the omitted momentum losses "
+                                    "would matter. ", "")
+    if all(unc["detachedOff"]):
+        validity += (f"with no correction every divertor is on the reduced detached closure, which holds T_t at T* = "
+                     f"{1000 * unc['tFold']:.2f} eV by design (below {t_min:g} eV; \"outside the attached model\" marks "
+                     "only an attached divertor below it). ")
     return (
         "Error field and its correction (version 10, D-051): the intrinsic n = 1 and n = 2 error field of W7-X "
         "(|b11| ≈ |b22| ≈ 0.5·10⁻⁴) shares the power unevenly between the divertors, and the correction (trim coils at "
@@ -405,20 +456,56 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
     )
 
 
+def _mw(value: float | None) -> str:
+    return "not reached in the scanned range" if value is None else f"≈ {value:.1f} MW"
+
+
+def overload_text(reg: dict, params: dict) -> str:
+    """Version 12 (D-053): where the tiles would reach the limit, from the build's power envelope (reported)."""
+    if "powerAtLimit" not in reg:
+        return ""
+    hot, pal, cap = reg["hottestAtLimitStep"], reg["powerAtLimit"], reg["heatingCapabilityMW"]
+    step_s = model.LIMIT_STEP * params["dt"]
+    def at(c: str) -> str:
+        return " and ".join(f"{v:.0f} °C at {float(ph):g} MW" for ph, v in hot[c].items())
+
+    return (
+        f"Overload (reported, not required): the hottest coils-off tile after {step_s:g} s is {at('full')} with full "
+        f"correction and {at('none')} with none; it reaches the {reg['limit']:g} °C limit at "
+        f"P_heat {_mw(pal['full'])} with full correction and {_mw(pal['none'])} with none (fixed bisection, "
+        f"{model.POWER_BISECTIONS} halvings of {model.POWER_RANGE[0]:g}–{model.POWER_RANGE[1]:g} MW, every other "
+        f"parameter as written). W7-X's heating capability: {model.HEATING_CAPABILITY}. So in this model the tiles reach "
+        f"the limit only near W7-X's full heating power (about {cap:g} MW), and with full correction only above it; "
+        "this is a statement at that rounding, not a pass/fail (the uncorrected value lies between 16 and 16.3 MW, and "
+        f"NBI's hydrogen pulses last about 5 s against the {step_s:g} s evaluated here). Real W7-X overloads come from local "
+        "hot spots, leading edges and strike-line shifts by the toroidal current, which are not modelled. ")
+
+
 def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list[dict] | None = None,
                 scan: dict | None = None, dfix: list[dict] | None = None) -> str:
     limit = reg["limit"]
     above = [f"D{k + 1}" for k, v in enumerate(reg["off"]) if v > limit]
-    below = [f"D{k + 1}" for k, v in enumerate(reg["off"]) if v < limit]
-    changed = [n for n in model.TUNED if params[n] != model.MODEL_MD_START[n]]
-    kept = [n for n in model.TUNED if n not in changed]
-    tuned = ("; ".join(f"{n} changed from MODEL.md's starting value {model.MODEL_MD_START[n]:g} to {params[n]:g}" for n in changed)
-             or "both kept at MODEL.md's starting values")
-    if changed and kept:
-        tuned += "; " + ", ".join(f"{n} kept at {params[n]:g}" for n in kept)
+    off_state = ("all below" if not above else f"{', '.join(above)} above")
+    detached_off = [f"D{k + 1}" for k, v in enumerate(reg["offDetached"]) if v]
+    t_min = params["tTargetMin"]
+    t_star = 1000 * params["ionisationCost"] / params["sheathGamma"]
+    # "outside the attached model" marks an attached divertor below tTargetMin; a detached divertor is on the reduced
+    # detached closure, which holds T_t at T* by design
+    outside = [f"D{k + 1}" for k, v in enumerate(reg["offTt"]) if v < t_min and not reg["offDetached"][k]]
+    if all(reg["offDetached"]):
+        validity = (f"every divertor is on the reduced detached closure, which holds T_t at T* = {t_star:.2f} eV by "
+                    f"design, below tTargetMin = {1000 * t_min:g} eV (\"outside the attached model\" marks only an "
+                    "attached divertor below tTargetMin; there is none at the operating point). ")
+    elif outside:
+        validity = (f"{', '.join(outside)} {'is' if len(outside) == 1 else 'are'} attached below tTargetMin = "
+                    f"{1000 * t_min:g} eV, outside the attached model at the operating point (computed and marked). ")
+    else:
+        validity = f"no attached divertor falls below tTargetMin = {1000 * t_min:g} eV at the operating point. "
+    machine = reg.get("machineWettedArea")
     return (
-        "Reduced model, not a simulation of W7-X. The heating power, radiated fraction, wetted area, connection length, "
-        "Spitzer coefficient, sheath coefficient, separatrix density and incidence angle are W7-X orders of magnitude; "
+        "Reduced model, not a simulation of W7-X. The heating power, radiated fraction, connection length, "
+        "Spitzer coefficient, sheath coefficient, separatrix density and incidence angle are W7-X orders of magnitude, "
+        "and the wetted area is W7-X's measured one (version 12); "
         "the tile armour (6 mm CFC NB31) and the 30 °C cooling water follow the W7-X target elements, the material fits "
         "are approximate and the heat-sink resistance is an effective lumped value, not calibrated; the strip width at T_λ remains illustrative and the coil field is an estimate (since version 8 the width follows the edge temperature as T_u^(−5/4), a conduction-limited scrape-off layer with a fixed cross-field diffusivity; measured widths depend mainly on the poloidal field). "
         "The parameters are not fitted to measurements, and the model is not verified against measurements or a W7-X "
@@ -435,7 +522,9 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "no momentum (pressure) loss along the field line, a fixed ionisation cost per recycled atom (in reality it rises "
         "as the target cools), no volume recombination and no volume losses along the field line other than the radiated "
         "fraction and the ionisation cost; the iteration is run a fixed number of times, converged while the scrape-off "
-        "layer is conduction-limited (the build checks the target power balance to 1e-6 at the operating loads). The power is shared between the four "
+        "layer is conduction-limited (the build checks Spitzer conduction and, for an attached divertor, the target "
+        "power balance to 1e-6 at the operating loads, and the closure across a real fold in load). The power is shared "
+        "between the four "
         "divertors by toroidal sector; W7-X has ten island-divertor units, so each schematic divertor here carries "
         "about 2.5 times the power of a real one. The LCFS temperature is each sector's upstream temperature: no 2D "
         "transport across the surface and no poloidal variation (the edge is quasi-steady; only the tiles evolve). The "
@@ -444,7 +533,7 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated by a field-line calculation: the sweep (±1.5 cm, 5 Hz) follows "
         "W7-X's AC sweep experiment (Śleczka et al., EPS 2018 P2.1020: 600 A at 5 Hz moved the strike line a few cm), "
         "taken as ~3 cm peak to peak and mapped one to one from target to LCFS; ε (7.2·10⁻⁴) is an order-of-magnitude "
-        "estimate at 600 A with an assumed 8 turns; η is 0 (a zero-mean sweep moves no "
+        "estimate at 600 A with 8 turns (Füllenbach et al., SOFE 2017: 8 turns, ±2.5 kA); η is 0 (a zero-mean sweep moves no "
         "power between divertors; a DC island shift that would is not modelled); the coil envelope widths are "
         "estimates from the coil size (the PRD keeps a validated coil response, state transfer across "
         "equilibria and matched divertor and core-energy measurements for a later milestone). Each tile cell conducts only "
@@ -453,14 +542,20 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "approximations to published NB31 data; the surface temperature extrapolates with k at the first cell's centre "
         "(a few °C below the Kirchhoff form at 16 MW/m²). The prediction is this model run ahead from the current state, not the GENE-X "
         "spatial-parallel run (D-027 §6). "
-        f"Operating point (MODEL.md, Pheat and wettedArea within their stated ranges, chosen so that two divertors "
-        f"pass the tile limit): {tuned}. It is a high-power case: "
-        "at 6 MW or with a larger wetted area no diverter reaches the tile limit; the two divertors whose strike lines "
-        "sit at the higher |B| (field compression ~1.23 against ~1.02) pass it, above the 10 MW/m² design load of the W7-X targets. With every coil off, at "
+        "Operating point (version 12, D-053, the owner's decision \"Use W7-X's real area\"; nothing is tuned): "
+        f"P_heat {params['Pheat']:g} MW (W7-X's ECRH, ~8.5 MW in the torus; the only operating-point choice) and the "
+        f"wetted area W7-X measured, A_wet = {params['wettedArea']:.7g} m² per modelled divertor, so that the "
+        f"machine-wide A_wet = P_div/q_peak is "
+        f"{'1.5' if machine is None else f'{machine:.4f}'} m² ({JAK21}). This sets the peak load by construction, so "
+        "q_peak is an input, not a validation. With every coil off, at "
         f"{model.REGIME_STEP * params['dt']:g} s (the view's starting state) the peak tile temperatures are "
-        f"{_tiles(reg['off'])}: {', '.join(above) or 'none'} above the {limit:g} °C tile limit and "
-        f"{', '.join(below) or 'none'} below it. With every coil on from 0 s they are {_tiles(reg['on'])} at the same "
-        f"time, {'all below the limit.' if all(v < limit for v in reg['on']) else HOLD_FAILS} "
+        f"{_tiles(reg['off'])}: {off_state} the {limit:g} °C tile limit (the CFC surface limit, Puig Sitjes et al. "
+        f"2021). With every coil on from 0 s they are {_tiles(reg['on'])} at the same time, each lower"
+        f"{'' if all(o < f for o, f in zip(reg['on'], reg['off'], strict=True)) else ' (NOT each lower)'}. At the "
+        "operating point no tile nears the limit: the control loop is a safety net that stays idle. Every coil off, "
+        f"{', '.join(detached_off) or 'no divertor'} {'is' if len(detached_off) == 1 else 'are'} detached (target "
+        f"temperature held at T* = {1000 * params['ionisationCost'] / params['sheathGamma']:.2f} eV); {validity}"
+        + overload_text(reg, params) +
         "The radiative edge actuator (version 9, D-047): impurity seeding drives the radiated "
         f"fraction from its intrinsic {params['fRad']:g} towards a target of at most fRadMax = {params['fRadMax']:g}, "
         f"with a first-order lag τ_rad = {params['tauRad']:g} s (10–90 % rise 2.2·τ_rad = 200 ms, set to the reported "
@@ -468,7 +563,9 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         f"from 0 s the peak tile temperatures at {model.REGIME_STEP * params['dt']:g} s are {_tiles(reg['seeded'])} "
         f"(radiated fraction {reg['seededFRad']:.2f}, peak heat flux up to {max(reg['seededHeatFlux']):.1f} MW/m²): "
         f"{'all below the limit' if all(v < limit for v in reg['seeded']) else 'NOT all below the limit'}. "
-        f"The ceiling is D-047's value, not tuned; since version 11 it no longer marks the attached limit: at "
+        f"The ceiling is D-047's value, not tuned; since version 11 it no longer marks the attached limit, and since "
+        "version 12 every divertor is detached already at the intrinsic fraction, so 0.6 has no physical basis (an open "
+        "owner decision, unchanged): at "
         f"{params['fRadMax']:g}, every coil on at {model.REGIME_STEP * params['dt']:g} s, "
         f"{', '.join(f'D{k + 1}' for k, v in enumerate(reg['seededDetached']) if v) or 'no divertor'} "
         f"{'is' if sum(reg['seededDetached']) == 1 else 'are'} detached (target temperature held at "
@@ -479,7 +576,7 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "Effenberg et al.) is not modelled: the core keeps the ISS04 confinement at the heating power. The radiated power "
         "and the ionisation loss are deposited nowhere in the model (no radiation load on the wall or targets). "
         f"Sources: {EFFENBERG}; {IAEA}."
-        + ("" if scan is None else " " + detachment_text(scan, dfix or [], params))
+        + ("" if scan is None else " " + detachment_text(scan, dfix or [], params, reg))
         + ("" if unc is None else " " + error_field_text(unc, fixtures or [], params))
     )
 
@@ -501,7 +598,7 @@ def build() -> dict:
     m = model.Model(inputs)
     stability = m.check_stability()
     scenarios = model.golden(m)
-    reg = model.regime(m, scenarios)
+    reg = model.regime(m, scenarios, envelope=True)  # version 12: with the power envelope (build only)
     unc = model.uncorrected(m, scenarios)
     fixtures = share_fixtures(inputs.params)
     scan = model.detachment_scan(m)
@@ -560,7 +657,15 @@ def build() -> dict:
                       "regime checks with every coil on, and with every coil on and the seeding target at fRadMax, to "
                       "the same time; with no error-field correction, every coil off to the same time and the two-point "
                       "target over one sweep period; a steady detachment scan, every coil off, radiated fraction "
-                      f"{model.DETACHMENT_SCAN[0]:g} to {model.DETACHMENT_SCAN[-1]:g} (beyond the seeding clamp)"),
+                      f"{model.DETACHMENT_SCAN[0]:g} to {model.DETACHMENT_SCAN[-1]:g} (beyond the seeding clamp); "
+                      "version 12 (D-053), reported in the limitations, outside the golden time range: the power "
+                      f"envelope, every coil off from t = 0 to {model.LIMIT_STEP * dt:g} s at P_heat "
+                      f"{model.POWER_RANGE[0]:g}–{model.POWER_RANGE[1]:g} MW (and at "
+                      f"{', '.join(f'{ph:g}' for ph in model.POWER_POINTS)} MW), full and no correction, and the steady "
+                      f"edge at P_heat {model.ATTACH_RANGE[0]:g}–{model.ATTACH_RANGE[1]:g} MW at {model.REGIME_STEP * dt:g} "
+                      f"s; the anchor state, steady, at P_div {model.ANCHOR_PDIV:g} MW (P_heat "
+                      f"{model.ANCHOR_PDIV / (1 - inputs.params['fRad']):.2f} MW); the build's fold guard, the hottest "
+                      "divertor's edge across its fold in load"),
             t_start=0.0,
             t_end=t_end,
             sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC),
@@ -592,6 +697,10 @@ def build() -> dict:
                             "(D-052)", SCHMITZ21_URL),
                      source("Leonard, Plasma detachment in divertor tokamaks, Plasma Phys. Control. Fusion 60 (2018) "
                             "044001: surface recombination energy 13.6 (+ 2.2) eV per ion (D-052)", LEONARD18_URL),
+                     source("Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1: wetted area of the "
+                            "standard configuration \"up to 1.5 m²\" (the wettedArea parameter, D-053)", JAK21_URL),
+                     source("Jakubowski et al., arXiv:2001.02067: the reference discharge #20180814.024 (P_div ≈ 4.5 "
+                            "MW, n_sep 4–6·10¹⁹ m⁻³) was attached (the anchor-attached fixture, D-053)", JAK20_URL),
                      source("Stangeby, Basic physical processes and reduced models for plasma detachment, Plasma Phys. "
                             "Control. Fusion 60 (2018) 044022 (abstract): pressure-momentum loss begins below ~10 eV, very "
                             "strong by 1 eV (the tTargetMin label, D-052)", "https://doi.org/10.1088/1361-6587/aaacf6")],
@@ -605,8 +714,12 @@ def build() -> dict:
                      "repo). The error-field power sharing (version 10) is compared with Gao et al. 2026's Rstd in "
                      f"model.shareFixtures ({sum(bool(f['matches']) for f in fixtures)} of {len(fixtures)} match at "
                      "printed precision); the detachment closure (version 11) with Schmitz et al. 2021 and Feng et "
-                     f"al. 2021 in model.detachmentFixtures ({sum(bool(f['matches']) for f in dfix)} of {len(dfix)} "
-                     "match). Its only other check is internal: the renderer's TypeScript port is checked against the golden "
+                     f"al. 2021 and the anchor discharge of Jakubowski et al. in model.detachmentFixtures "
+                     f"({sum(f['matches'] is True for f in dfix)} of "
+                     f"{sum(f['status'] == 'computed' for f in dfix)} computable match, "
+                     f"{sum(f['matches'] is False for f in dfix)} not; "
+                     f"{sum(f['status'] == 'notComputable' for f in dfix)} not computable). Its only other check is "
+                     "internal: the renderer's TypeScript port is checked against the golden "
                      f"checkpoints of this Python reference to relativeTolerance {model.RELATIVE_TOLERANCE:g}."),
             runtime=RUNTIME,
         ),

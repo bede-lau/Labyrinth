@@ -597,9 +597,10 @@ test('H12 diverter table: peak tile °C, peak heat flux MW/m², status against t
     expect(status).toBe(over ? 'Above limit' : 'Below limit');
     expect(row.querySelector('.hf-limit svg')).toHaveAttribute('data-icon', over ? 'alert' : 'check');
   });
-  // The regime the model was tuned for: D1 and D4 above, D2 and D3 below.
-  expect(IDS.map((id) => divRow(id).dataset.over)).toEqual(['true', 'false', 'false', 'true']);
-  expect(screen.getByTestId('diverter-verdict')).toHaveTextContent('D1, D4 are above the illustrative 1200 °C tile limit.');
+  // Version 12 (D-053, W7-X's measured wetted area): every diverter below the limit at the operating point (v11: D1 and
+  // D4 above), measured 206 / 161 / 159 / 204 °C at the spun-up start.
+  expect(IDS.map((id) => divRow(id).dataset.over)).toEqual(['false', 'false', 'false', 'false']);
+  expect(screen.getByTestId('diverter-verdict')).toHaveTextContent('Every diverter is below the illustrative 1200 °C tile limit.');
 
   const t1 = screen.getByRole('button', { name: 'Field adjustment D1' });
   expect(t1).toHaveAttribute('aria-pressed', 'false');
@@ -790,9 +791,17 @@ test('H14 while playing, the |B| curve is redrawn on every frame of a 60 Hz disp
 
 // ---------------------------------------------------------------------------------------------- H15
 
-test('H15 one switch predicts and adjusts the field; switching off releases the coils', async () => {
+test('H15 one switch predicts and adjusts the field; switching off releases the coils (stress copy, 2.75x P_heat)', async () => {
+  // Version 12 (D-053): at the operating point no tile is predicted hot, so the loop's escalation is shown on an
+  // explicitly illustrative copy at 2.75x P_heat (D1 and D4 above the limit, D2 and D3 below it: the mixed case; at 3x
+  // D2 passes it within the horizon too).
+  const stress = JSON.parse(RAW) as HeatfieldArtifact;
+  stress.model.parameters.Pheat.value *= 2.75;
+  const model = modelFor(stress);
+  const start = spunUpState(model);
+  const P = model.params;
   const user = userEvent.setup();
-  renderContent();
+  render(<HeatFieldContent art={stress} autoPlay={false} />);
   const control = screen.getByRole('switch', { name: 'Control loop' });
   expect(control).not.toBeChecked();
   await user.click(control);
@@ -836,7 +845,7 @@ test('H16 the equation, the parameter table and the honesty notes are shown; eve
     expect(dt, e.id).toBeDefined();
     expect(dt.textContent).toBe(e.text.replace(/_/g, ''));
   }
-  // Parameter table: symbol, value, unit and meaning of every parameter (65 in version 11, D-052), from the artifact.
+  // Parameter table: symbol, value, unit and meaning of every parameter (65 since version 11, D-052; unchanged in version 12), from the artifact.
   const params = screen.getByRole('table', { name: /Parameters as written in artifacts\/heatfield.json/ });
   const rows = within(params).getAllByRole('row').slice(1);
   expect(rows).toHaveLength(65);
@@ -845,7 +854,7 @@ test('H16 the equation, the parameter table and the honesty notes are shown; eve
     expect(row.querySelector('th')!.textContent).toBe(p.symbol.replace('_', ''));
     expect(cells(row)).toEqual([trimNumber(p.value), p.unit, p.description]);
   }
-  expect(params.querySelector('tr[data-parameter="kRef"] td')).toHaveTextContent('350');
+  expect(params.querySelector('tr[data-parameter="kRef"] td')).toHaveTextContent('300'); // version 12 (D-053)
   expect(screen.getByText(norm(ART.model.limitations))).toBeInTheDocument();
 
   // Model status on every panel that shows model numbers; geometry and |B| say Derived (VMEC).

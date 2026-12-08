@@ -120,15 +120,33 @@ export function startupSimulation(art: HeatfieldArtifact) {
 /**
  * Heating power of the plasma explorer's scenario relative to the model's nominal P_heat (7.5 MW): 8.25 MW on average,
  * modulated between about 7.3 and 9.2 MW (W7-X: ECRH, with NBI at the top). A display scenario, stated in the view
- * (`scenarioHeating`): chosen (version 9) so that with every coil off every divertor passed the tile limit (at 1.0×
- * none does). Version 11 (D-052, not retuned) puts ~5 % less on the plates: four of the five pass it and D1 peaks just
- * below it. The physical coil sweep (±1.5 cm at 5 Hz, D-046) lowers each peak by a few percent and cannot hold them
- * under the limit; impurity seeding at fRadMax (D-047) with every coil on does, and at that ceiling every divertor
- * detaches (version 11's reduced closure). All of this with the error field fully corrected (MODEL.md version 10, D-051,
- * the default); with no correction the power is shared unevenly and the coldest divertor detaches. Pinned by
- * scenarioRegime.test.ts.
+ * (`scenarioHeating`), chosen in version 9 so that every divertor passed the tile limit with every coil off. Version 12
+ * (D-053) uses the wetted area W7-X measured, and the owner kept this factor (not retuned to make the loop busy): with
+ * every coil off and the error field fully corrected the tiles now peak at about 200 °C (SCENARIO_PEAKS_C), every
+ * divertor is detached (the reduced closure) and the control loop stays idle; overload needs about 16 MW uncorrected
+ * (OVERLOAD_PHEAT_MW). Pinned by scenarioRegime.test.ts and loopHeadless.test.ts.
  */
 export const SCENARIO_POWER = 1.1;
+
+/**
+ * The scenario's peak tile temperatures (°C, whole degrees) between 4 s and 12 s, every coil off, as the view states
+ * them (version 12, D-053): [coolest divertor's peak, hottest divertor's peak] with the error field fully corrected, and
+ * the hottest with none. Measured from the simulation; scenarioRegime.test.ts recomputes them and fails if they differ
+ * at this precision.
+ */
+export const SCENARIO_PEAKS_C = { full: [190, 202], noneHottest: 303 } as const;
+
+/**
+ * Where this model's tiles reach the limit (D-053), as the artifact's limitations report it (the build's power envelope:
+ * P_heat at which the hottest coils-off tile reaches tileLimit after 10 s, four divertors): ≈ 16.2 MW uncorrected,
+ * ≈ 18.3 MW with full correction; and W7-X's heating capability, about 16 MW (a sum of system figures, not a published
+ * total). The view quotes the uncorrected value rounded to whole MW, attributed to that envelope, and says what its own
+ * five targets do at that mean heating (measured, 4–12 s, every coil off, mean 16.2 MW: uncorrected the hottest reaches
+ * 1244 °C, past the limit; full correction 600–666 °C), which scenarioRegime.test.ts pins; GeometryView.test.tsx checks
+ * both envelope values against model.limitations.
+ */
+export const OVERLOAD_PHEAT_MW = { none: 16.2, full: 18.3 } as const;
+export const HEATING_CAPABILITY_MW = 16;
 
 /**
  * The scenario's heating once on (MW): its mean and the range of the power crossing the LCFS (the heating modulation

@@ -55,4 +55,17 @@ export interface FixtureCheckData {
   matches: boolean | null;
   basis?: 'data' | 'arithmetic';
   note?: string;
+  /**
+   * "notComputable" (D-053): the comparison has no defined value (for example no attached reference), so it reads
+   * "Not computable" with its `reason`, never a match, whatever `matches` says. Omitted: "computed".
+   */
+  status?: 'computed' | 'notComputable';
+  /** Why the fixture is not computable, or a computed mismatch's stated cause. Shown in full (never clamped) and spoken. */
+  reason?: string;
+  /**
+   * A categorical claim (D-053, comparison "state"), e.g. "attached": checked as the same string. With it `claimed` is
+   * null and the computed side is `computedState` (null when not available); `computed` is ignored.
+   */
+  claimedState?: string;
+  computedState?: string | null;
 }

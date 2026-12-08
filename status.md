@@ -1,11 +1,38 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-11-30 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-08 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-08: heat model v12 — W7-X's measured wetted area (D-053, the owner's decision)
+- The owner chose "Use W7-X's real area". wettedArea is now 0.4865109 m² per modelled divertor, which gives the
+  machine-wide A_wet = P_div/q_peak = 1.5 m² (Jakubowski NF 61 (2021) 106003). kRef is 300 (NB31, Hildebrandt 2005).
+  widthRefTu and Tcore0 are re-derived. Nothing is tuned; wettedArea is no longer a tuning parameter.
+- Consequences, accepted by the owner beforehand:
+  - **Tiles:** with coils off the hottest tile reaches about 206 °C at 3 s (view: 190–202 °C full correction, at most
+    303 °C uncorrected).
+  - **Control loop:** a safety net that stays idle at normal power.
+  - **Overload:** needs ≈ 16.2 MW uncorrected (18.3 MW full), about W7-X's full heating capability. That ≈ 16 MW is a
+    sum of system figures, not a published total.
+  - **Detachment:** every divertor is detached at every f, where W7-X stays attached up to f_rad ≈ 0.5.
+- Fixtures:
+  - The four v11 detachment fixtures are not computable (no attached reference).
+  - New anchor fixture: #20180814.024 attached vs model detached, Mismatch (Feng 2021: cross-field transport in the
+    islands).
+  - No momentum-loss factor was added, because tuning one to the anchor would fit a fixture.
+- Regime check redefined: coils off all below the limit, every coil on lower, seeded lower. Loop escalation, release
+  and hysteresis tests now run on test-only stress copies of the artifact (2–3× P_heat), each labelled as not an
+  operating point.
+- Known gap (review M5): the v11 release-and-re-raise cycle no longer occurs at any stress factor tried (2.6–3×): after
+  seeding is removed the hottest tile passes the 1000 °C release temperature within the 3 s look-ahead. Recorded in
+  `loopHeadless.test.ts` and H17; changing the release policy would be a retune (not done).
+- Checks: backend 48/48 heatfield and 135 main; renderer 1848/1848; tsc clean; boundaries OK (native runs). The view
+  was opened in the dev server; the only console errors were 502s from the live API, which was not running.
+- **Open owner decisions:** fRadMax = 0.6 has no physical basis. Whether to add an island momentum-loss or
+  cross-field closure would be a separate decision.
 
 ### 2026-12-01: heat model v11 — detachment as a reduced target closure (D-052)
 - Ionisation cost in the target balance (E_ion 30 eV; Krasheninnikov & Kukushkin 2017, Feng et al. 2021); past the

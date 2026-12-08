@@ -917,10 +917,11 @@ export function rampLut(kind: ColorBy, theme: ThemeName): Float32Array {
 }
 
 /**
- * Lowest temperature on Heat & field's shared temperature scale (keV): 20 eV, below every target temperature of the model.
- * In that view every temperature map (the 3D edge and the cross-sections) uses ONE logarithmic scale from here to the
- * hottest core, so a temperature has one colour across its maps; logarithmic because the model spans two decades (targets
- * ~0.03 keV, edge ~0.2 keV, core ~3 keV). The W7-X explorer instead reads its maps on a LINEAR scale from 0 (D-038
+ * Lowest temperature on Heat & field's shared temperature scale (keV): 20 eV, below every temperature its maps draw (the
+ * upstream edge and the core; the targets are not mapped: up to version 11 they sat near 0.03 keV, since version 12,
+ * D-053, at T* ≈ 4.3 eV). In that view every temperature map (the 3D edge and the cross-sections) uses ONE logarithmic
+ * scale from here to the hottest core, so a temperature has one colour across its maps; logarithmic because the model
+ * spans decades (edge ~0.14 keV since version 12, core ~3.5 keV). The W7-X explorer instead reads its maps on a LINEAR scale from 0 (D-038
  * addendum), so its cold edge is blue and its core red; a range starting at 0 means linear.
  */
 export const T_FLOOR = 0.02;

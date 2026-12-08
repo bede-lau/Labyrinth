@@ -51,7 +51,7 @@ export function RadiationReadout({ sim }: { sim: Simulation }) {
   return <p className="auto-feedback__radiation" data-testid="radiation" data-seeded={now.seeded}>
     <span className="lab-num">f<sub>rad</sub> {now.f}</span>{' → '}
     <span className="lab-num">target {now.r}</span>{' · '}
-    <span>{now.seeded ? `seeding N₂/Ne (≤ ${now.max}; at the ceiling the divertors detach)` : 'no seeding'}</span>{' '}
+    <span>{now.seeded ? `seeding N₂/Ne (≤ ${now.max})` : 'no seeding'}</span>{' '}
     <small>(model)</small>
   </p>;
 }

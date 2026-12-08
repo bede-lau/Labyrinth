@@ -7,7 +7,11 @@ import { fiveTargetScenario, heatedEdge, startupSimulation } from './heatedEdge'
 
 // The worker is a thin message handler around decideLoop: drive its handler directly, as a Worker would.
 test('the forecast worker answers a loop request with the decision a synchronous call makes', async () => {
-  const art: HeatfieldArtifact = fiveTargetScenario(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  // Version 12 (D-053): the view's scenario never needs the coils, so a hot decision is asked of an explicitly illustrative
+  // stress copy at 3x P_heat (as loopHeadless.test.ts).
+  const raw = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  raw.model.parameters.Pheat.value *= 3;
+  const art: HeatfieldArtifact = fiveTargetScenario(raw);
   const posted: LoopOutcome[] = [];
   const scope = { onmessage: undefined as undefined | ((e: MessageEvent) => void), postMessage: (m: LoopOutcome) => posted.push(m) };
   (globalThis as unknown as { self: typeof scope }).self = scope;

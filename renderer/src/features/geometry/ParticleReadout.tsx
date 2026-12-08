@@ -43,7 +43,7 @@ export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulat
           onClick={() => onFollow(followed === row.id ? null : row.id)}>
           <i style={{background: particleColours[row.id-1]}}/>P{row.id}
         </button></th>
-        <td>{'D'+(row.from+1)}{regimes[row.from] === 'detached' && <small className="geo-detached" data-testid={'tracer-detached-'+row.id}> detached</small>}{regimes[row.from] === 'near' && <small className="geo-outside" data-testid={'tracer-near-'+row.id}> near detachment</small>}</td><td>{row.flux.toFixed(2)}</td>
+        <td>{'D'+(row.from+1)}{regimes[row.from] === 'detached' && <small className="geo-detached" data-testid={'tracer-detached-'+row.id}> detached</small>}{regimes[row.from] === 'near' && <small className="geo-outside" data-testid={'tracer-near-'+row.id}> outside the attached model (near detachment)</small>}</td><td>{row.flux.toFixed(2)}</td>
         <td>{row.field.toFixed(2)}</td><td>{row.temperature.toFixed(3)}</td>
       </tr>)}</tbody>
     </table></div>

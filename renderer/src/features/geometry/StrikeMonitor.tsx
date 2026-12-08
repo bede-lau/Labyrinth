@@ -78,7 +78,7 @@ export function StrikeMonitor({ sim }: { sim: Simulation }) {
               Detached (reduced closure): plate held at {((1000 * params.ionisationCost) / params.sheathGamma).toFixed(1)} eV, ion flux rolled over
             </small>
             <small className="geo-strike__outside" hidden>
-              Near detachment: attached below {(1000 * params.tTargetMin).toFixed(0)} eV (momentum loss not modelled)
+              Outside the attached model: attached below {(1000 * params.tTargetMin).toFixed(0)} eV, near detachment (momentum loss not modelled)
             </small>
           </div>
         ))}

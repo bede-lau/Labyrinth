@@ -2,6 +2,7 @@
 import copy
 import json
 import math
+import re
 from functools import lru_cache
 
 import jsonschema
@@ -261,17 +262,17 @@ def test_H3_four_schematic_diverters_at_quarter_turns():
 
 # ---- H4: the reference model ----------------------------------------------------------------------------------------
 MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 11 (Pheat and wettedArea set the operating point)
-    "Tcore0": (3.381538, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
+    "Tcore0": (3.538761, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.2160215, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.1374099, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
     "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
-    "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.1, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
+    "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.4865109, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
     "ionisationCost": (0.03, "keV"), "recombinationEnergy": (0.0136, "keV"),  # version 11 (D-052)
     "nSep": (4.0e19, "m⁻³"), "ionMass": (1.0, "u"), "incidence": (0.03490659, "rad"), "keV": (1.602177e-16, "J"),
     "amu": (1.660539e-27, "kg"), "MW": (1.0e6, "W"), "tileThickness": (0.006, "m"), "tileCells": (6.0, "–"),
-    "tileDensity": (1900.0, "kg m⁻³"), "kRef": (350.0, "W m⁻¹ K⁻¹"), "kScale": (700.0, "°C"),
+    "tileDensity": (1900.0, "kg m⁻³"), "kRef": (300.0, "W m⁻¹ K⁻¹"), "kScale": (700.0, "°C"),
     "cpRef": (710.0, "J kg⁻¹ K⁻¹"), "cpHigh": (2000.0, "J kg⁻¹ K⁻¹"), "cpScale": (670.0, "°C"), "Tref": (20.0, "°C"),
     "sinkResistance": (4.5e-5, "m² K W⁻¹"), "Tcool": (30.0, "°C"), "tileLimit": (1200.0, "°C"), "dt": (0.001, "s"), "spinup": (3.0, "s"),
     # version 10 (D-051): the error field and its correction
@@ -290,10 +291,12 @@ def test_H4_parameters_are_the_model_md_table():
         assert set(rec) == {"value", "unit", "symbol", "description"} and rec["symbol"] and rec["description"], name
         assert rec["unit"] == unit, name
         assert rec["value"] == value, name
-    for n in model.TUNED:  # the operating point lies inside the stated ranges
-        lo, hi = model.TUNING_RANGES[n]
-        assert lo <= params[n]["value"] <= hi, n
-    assert model.MODEL_MD_START == {n: MODEL_MD_TABLE[n][0] for n in model.TUNED}
+    # version 12 (D-053): nothing is tuned; the wetted area is W7-X's measured one (its description carries the source)
+    assert not any(hasattr(model, n) for n in ("TUNED", "TUNING_RANGES", "MODEL_MD_START"))
+    assert "Jakubowski et al., Nucl. Fusion 61 (2021) 106003" in params["wettedArea"]["description"]
+    assert "Hildebrandt et al., EPS 2005" in params["kRef"]["description"]
+    assert "Puig Sitjes et al. 2021" in params["tileLimit"]["description"]
+    assert "Füllenbach et al., SOFE 2017" in params["epsilon"]["description"]
     # kappa0 is Spitzer's 2000 W m^-1 eV^-7/2 in keV units, nu is 7/2
     assert params["kappa0"]["value"] == pytest.approx(2000 * 1000**3.5, rel=1e-6)
     assert params["conductionExponent"]["value"] == 3.5
@@ -495,8 +498,13 @@ def test_H4_the_tile_conducts_and_conserves_energy():
         stored = (p["tileDensity"] * m.heat_capacity(st.slab) * dz * (nxt.slab - st.slab)).sum(axis=-1) / p["dt"]
         np.testing.assert_allclose(stored + m.sink_flux(st.slab), loads * p["MW"], rtol=1e-9, atol=1e-3)
         st = nxt
-    # the material fits: k falls, c rises with temperature (NB31: ~170 W/m/K and ~1600 J/kg/K at 800 C)
-    assert m.conductivity(800.0) == pytest.approx(170, rel=0.05) and m.heat_capacity(800.0) == pytest.approx(1600, rel=0.05)
+    # the material fits: k falls, c rises with temperature. Version 12 (D-053): k_ref is NB31's room-temperature 300
+    # W/m/K (Hildebrandt et al., EPS 2005) with version 4's shape T_k kept (not re-fitted), so k(800 C) is ~142 W/m/K
+    # (version 11: ~166 with k_ref 350); c ~1600 J/kg/K at 800 C
+    assert p["kRef"] == 300.0 and m.conductivity(20.0) == 300.0
+    assert m.conductivity(800.0) == pytest.approx(300 / (1 + 780 / 700), rel=1e-12) == pytest.approx(142, abs=0.5)
+    assert "~142 W m⁻¹ K⁻¹ at 800 °C" in built()["model"]["parameters"]["kScale"]["description"]
+    assert m.heat_capacity(800.0) == pytest.approx(1600, rel=0.05)
     # steady state under a uniform load: the closed form with k(T) (Kirchhoff transform) and the sink resistance
     q_mw = 10.0
     slab = np.full((1, 1, n_z), p["Tcool"])
@@ -571,9 +579,15 @@ def test_H4_the_two_point_solution_satisfies_conduction_sheath_and_pressure_bala
     # a low load is past the fold: the target sits exactly at T* = E_ion/gamma (the reduced, detached closure)
     tu, tt = m.two_point(1.0)
     assert tt == m.fold_temperature() and tu > 0
-    # at the operating point: upstream ~0.2 keV, target ~0.025-0.035 keV (attached, high power)
+    # version 12 (D-053): at the operating point (W7-X's wetted area) every divertor is past the fold: upstream
+    # ~0.13-0.15 keV, the target held at T* by the detached closure (below tTargetMin), the conduction still holds
     sol = m.solve(0, (0, 0, 0, 0))
-    assert np.all((0.15 < sol["Tu"]) & (sol["Tu"] < 0.25)) and np.all((0.015 < sol["Tt"]) & (sol["Tt"] < 0.05))
+    assert np.all((0.13 < sol["Tu"]) & (sol["Tu"] < 0.15)) and np.all(sol["Tt"] == m.fold_temperature())
+    assert sol["detached"] == [True] * 4 and np.all(sol["Tt"] < p["tTargetMin"])
+    for k in range(4):
+        q_par = sol["q_t"][k] * p["MW"] / math.sin(p["incidence"])
+        assert sol["Tu"][k] ** nu - sol["Tt"][k] ** nu == pytest.approx(
+            nu * q_par * p["connectionLength"] / p["kappa0"], rel=1e-9)
     assert m.two_point(0.0) == (0.0, 0.0)
 
 
@@ -735,36 +749,39 @@ def test_H5_golden_values_equal_a_fresh_run_on_the_written_inputs():
 
 
 def test_H5_regime_requirements_hold():
+    """MODEL.md "Operating point", redefined by version 12 (D-053, the owner's decision "Use W7-X's real area"): coils
+    off every peak below the limit; every coil on lowers every peak; every coil on with seeding at fRadMax keeps every
+    peak below the limit. (D-046's "some above, some below" retired with that decision.)"""
     p = built()["model"]["parameters"]
     limit = p["tileLimit"]["value"]
     off = _golden("coils-off", 3000)["peakTileC"]
-    assert any(v > limit for v in off) and any(v < limit for v in off), off
-    # D-046: the physical sweep lowers every peak but does not hold the hottest under the limit at this power
+    assert all(v < limit for v in off), off
     on = all_on_at_3s()["peakTileC"]
     assert all(o < f for o, f in zip(on, off, strict=True)), (on, off)
-    assert any(v > limit for v in on), on
     assert p["spinup"]["value"] == 3.0 == _golden("coils-off", 3000)["t"]  # the view's starting state
     lim = built()["model"]["limitations"]
-    assert "both kept at MODEL.md's starting values" in lim
-    assert "high-power case" in lim and "Energy is conserved by construction" in lim
-    assert "D1, D4 above the 1200 °C tile limit and D2, D3 below it" in lim
-    assert "NOT all below the limit" in lim and "radiate" in lim
-    # D-047: every coil on with the seeding target at fRadMax from 0 s holds every tile below the limit
+    for phrase in ("Energy is conserved by construction", "the owner's decision \"Use W7-X's real area\"",
+                   "nothing is tuned", "all below the 1200 °C tile limit", "each lower",
+                   "q_peak is an input, not a validation", "the control loop is a safety net that stays idle"):
+        assert phrase in lim, phrase
+    for gone in ("high-power case", "both kept at MODEL.md's starting values", "NOT all below the limit", "NOT each lower"):
+        assert gone not in lim, gone
     reg = model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])
     assert reg["ok"] is True and reg["off"] == off
     assert all(v < limit for v in reg["seeded"]), reg["seeded"]
-    assert all(s < o for s, o in zip(reg["seeded"], on, strict=True))  # and far below the coils alone
+    assert all(s < o for s, o in zip(reg["seeded"], on, strict=True))  # and below the coils alone
     assert reg["seededFRad"] == pytest.approx(p["fRadMax"]["value"], abs=1e-9)
     assert f"from 0 s the peak tile temperatures at 3 s are {artifact._tiles(reg['seeded'])}" in lim
     assert "all below the limit." in lim.split("radiative edge actuator")[1]
-    # the regime fails when the seeding cannot reach far enough (a ceiling at the intrinsic fraction)
-    weak = model.regime(model.Model(written_inputs().with_params(fRadMax=p["fRad"]["value"])))
-    assert weak["ok"] is False and any(v > limit for v in weak["seeded"])
+    # the regime fails when the coils-off tiles pass the limit (at 22 MW, above powerAtLimit; parameters otherwise as
+    # written)
+    weak = model.regime(model.Model(written_inputs().with_params(Pheat=22.0)))
+    assert weak["ok"] is False and any(v > limit for v in weak["off"])
 
 
 def test_H5_model_text_states_what_the_model_is():
     m = built()["model"]
-    assert m["version"] == 11 and "version 11" in m["name"] and m["summary"]
+    assert m["version"] == 12 and "version 12" in m["name"] and m["summary"]
     ids = [e["id"] for e in m["equations"]]
     assert ids == ["power", "error-field", "target-load", "two-point", "detachment", "lcfs-map", "field", "strike-line",
                    "core", "tiles", "radiation"]
@@ -784,7 +801,7 @@ def test_H5_model_text_states_what_the_model_is():
                    "ten island-divertor units", "coil response is not validated", "later milestone",
                    "no 2D transport across the surface", "ISS04", "no momentum (pressure) loss", "2.5 times the power",
                    "not the GENE-X spatial-parallel run", "remains illustrative", "Śleczka et al., EPS 2018 P2.1020",
-                   "assumed 8 turns", "Detachment (version 11, D-052)", "f_rad ≈ 0.85 on W7-X", "≥ 15 % in Effenberg et al.",
+                   "8 turns (Füllenbach et al., SOFE 2017", "Detachment (version 11, D-052)", "f_rad ≈ 0.85 on W7-X", "≥ 15 % in Effenberg et al.",
                    "T_t below T* is not computed", "Stated mismatch", "separatrix density roughly constant",
                    "doi:10.1017/S0022377817000654", "doi:10.1088/1741-4326/ac0772", "doi:10.1088/1741-4326/abb51e",
                    "doi:10.1088/1361-6587/aaa7a9",
@@ -794,7 +811,8 @@ def test_H5_model_text_states_what_the_model_is():
         assert phrase in lim, phrase
     assert "two-point model" in m["summary"] and "not a simulation of W7-X" in m["summary"]
     assert "the strip width is illustrative" in m["summary"] and "AC sweep experiment" in m["summary"]
-    assert "high-power case" in m["summary"]
+    assert "high-power case" not in m["summary"] and "The wetted area is the one W7-X measured" in m["summary"]
+    assert "every divertor is detached" in m["summary"] and "no tile nears the 1200 °C limit" in m["summary"]
 
 
 # ---- H6: provenance, determinism, schema, manifest ------------------------------------------------------------------
@@ -845,6 +863,17 @@ def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
                 lambda x: x["model"]["parameters"].pop("recombinationEnergy"),
                 lambda x: x["model"].pop("detachmentFixtures"),
                 lambda x: x["model"]["detachmentFixtures"][0].pop("printedDecimals"),
+                # version 12 (D-053): status, and what each status allows
+                lambda x: x["model"]["detachmentFixtures"][0].pop("status"),
+                lambda x: x["model"]["detachmentFixtures"][0].update(status="maybe"),
+                lambda x: x["model"]["detachmentFixtures"][0].update(matches=True),
+                lambda x: x["model"]["detachmentFixtures"][0].update(computed=0.5),
+                lambda x: x["model"]["detachmentFixtures"][0].pop("reason"),
+                lambda x: x["model"]["detachmentFixtures"][4].update(computed=None),
+                lambda x: x["model"]["detachmentFixtures"][4].update(matches=None),
+                lambda x: x["model"]["detachmentFixtures"][4].update(claimed=1.0),
+                lambda x: x["model"]["detachmentFixtures"][4].update(comparison="equal"),
+                lambda x: x["model"]["detachmentFixtures"][1].update(claimed="ten"),
                 lambda x: x["model"]["golden"]["scenarios"][0]["checkpoints"][0].update(detached=[True])):
         doc = copy.deepcopy(a)
         bad(doc)
@@ -985,7 +1014,10 @@ def test_H4_energy_is_conserved_with_the_radiated_fraction():
     # None is the intrinsic fraction, and the cache tells radiated fractions apart
     np.testing.assert_array_equal(m.solve(7, (1, 1, 1, 1))["q_t"], m.solve(7, (1, 1, 1, 1), p["fRad"])["q_t"])
     lo, hi = m.solve(7, (1, 1, 1, 1), p["fRad"]), m.solve(7, (1, 1, 1, 1), p["fRadMax"])
-    assert np.all(hi["q_t"] < lo["q_t"]) and np.all(hi["Tu"] < lo["Tu"]) and np.all(hi["Tt"] < lo["Tt"])
+    assert np.all(hi["q_t"] < lo["q_t"]) and np.all(hi["Tu"] < lo["Tu"])
+    # version 12: both are past the fold, so the target is held at T* and the upstream density falls instead
+    assert np.all(hi["Tt"] == lo["Tt"]) and np.all(lo["Tt"] == m.fold_temperature())
+    assert np.all(hi["nUpOut"] < lo["nUpOut"])
     # the cooler edge widens the footprint, so the peak load falls more than the power (0.4/0.7 of it)
     assert np.all(hi["w"] > lo["w"])
     assert np.all(hi["q_t"] / lo["q_t"] < (1 - p["fRadMax"]) / (1 - p["fRad"]))
@@ -1065,18 +1097,32 @@ def test_H4_the_two_point_solution_converges_at_the_seeding_ceiling():
             n_t = sol["nUpOut"][k] * tu / (2 * tt)
             assert n_t * c_s * p["keV"] * (p["sheathGamma"] * tt + p["ionisationCost"]) == pytest.approx(q_par, rel=1e-6)
             assert w == pytest.approx((tu / p["widthRefTu"]) ** p["widthExponent"], rel=1e-9)
-    # with no seeding every divertor is attached and the upstream density is the input
+    # version 12: with no seeding every divertor is detached too (W7-X's wetted area): the upstream density falls
     sol = m.solve(0, (0, 0, 0, 0), p["fRad"])
-    assert sol["detached"] == [False] * 4 and np.allclose(sol["nUpOut"], p["nSep"], rtol=1e-8)
+    assert sol["detached"] == [True] * 4 and np.all(sol["nUpOut"] < p["nSep"])
 
-    # the guard really runs at the operating loads: a solution that misses the target balance only there is refused
+    # the guard really runs at the operating loads: a solution that misses Spitzer conduction only there is refused
     class OffAtTheOperatingPoint(model.Model):
         def solve(self, n, coils, f=None, correction="full"):
             out = super().solve(n, coils, f, correction)
-            return {**out, "Tt": out["Tt"] * 1.01} if self.radiated(f) == p["fRad"] else out
+            return {**out, "Tu": out["Tu"] * 1.01} if self.radiated(f) == p["fRad"] else out
 
-    with pytest.raises(ValueError, match=r"not converged .*f_rad 0\.3\)"):
+    with pytest.raises(ValueError, match=r"not converged .*conduction residual\) \(f_rad 0\.3\)"):
         OffAtTheOperatingPoint(inp).check_stability()
+
+    # and an attached divertor's target power balance is checked (at 20 MW every divertor is attached at fRad)
+    class OffTheBalance(model.Model):  # T_t 1 % off, with T_u moved so that Spitzer conduction still holds exactly
+        def solve(self, n, coils, f=None, correction="full"):
+            out = super().solve(n, coils, f, correction)
+            if self.radiated(f) != p["fRad"]:
+                return out
+            tt = out["Tt"] * 1.01
+            return {**out, "Tt": tt, "Tu": (tt ** nu + out["Tu"] ** nu - out["Tt"] ** nu) ** (1 / nu)}
+
+    hot_inp = inp.with_params(Pheat=20.0)
+    assert model.Model(hot_inp).solve(0, (0, 0, 0, 0), p["fRad"])["detached"] == [False] * 4
+    with pytest.raises(ValueError, match=r"not converged .*target power balance residual\) \(f_rad 0\.3\)"):
+        OffTheBalance(hot_inp).check_stability()
 
     # and a detached divertor away from the fold temperature is refused at the ceiling
     class OffTheFold(model.Model):
@@ -1100,8 +1146,9 @@ def test_H5_seeding_golden_and_the_lag_in_the_run():
     assert s3000["fRad"] == pytest.approx(f_max, abs=1e-7)
     off3000 = _golden("coils-off", 3000)
     limit = p["tileLimit"]["value"]
-    # seeding alone (coils off) brings every tile below the limit and the loads down by more than the power
-    assert all(v < limit for v in s3000["peakTileC"]) and any(v > limit for v in off3000["peakTileC"])
+    # seeding alone (coils off) brings the loads down by more than the power; version 12: every tile is below the
+    # limit with or without it (W7-X's wetted area)
+    assert all(v < limit for v in s3000["peakTileC"]) and all(v < limit for v in off3000["peakTileC"])
     for s, o in zip(s3000["peakHeatFlux"], off3000["peakHeatFlux"], strict=True):
         assert s / o < (1 - f_max) / (1 - f0)
     # the edge cools: lower upstream temperature on the LCFS
@@ -1257,18 +1304,23 @@ def test_H5_uncorrected_golden_and_the_attached_validity():
     assert all(u3000["peakTileC"][k] > off3000["peakTileC"][k] for k in range(3))
     assert u3000["fRad"] == p["fRad"]["value"] and u1500["peakTileC"][3] > u3000["peakTileC"][3]
     # version 11: the coldest divertor (D4) detaches with no correction, every coil off and no seeding: its target
-    # sits at T* and its upstream density falls; the other three stay attached (the golden records the flags)
+    # sits at T* and its upstream density falls. Version 12 (W7-X's wetted area): every divertor is detached, with or
+    # without correction (the golden records the flags), each held at T* (below tTargetMin) by the detached closure
     m = model.Model(written_inputs())
     unc = model.uncorrected(m, built()["model"]["golden"]["scenarios"])
-    assert unc["detachedOff"] == [False, False, False, True] and u3000["detached"] == [False, False, False, True]
+    assert unc["detachedOff"] == [True] * 4 and u3000["detached"] == [True] * 4
     assert unc["ttOff"][3] == m.fold_temperature() and unc["nUpOutOff"][3] < 0.75 * p["nSep"]["value"]
-    assert all(t > model.T_T_MIN for t in unc["ttOff"][:3])
+    assert min(unc["nUpOutOff"]) == unc["nUpOutOff"][3]  # the coldest divertor's upstream density falls furthest
+    assert all(t == m.fold_temperature() < model.T_T_MIN for t in unc["ttOff"])
     assert unc["ttOff"][3] == pytest.approx(m.solve(3000, (0, 0, 0, 0), None, "none")["Tt"][3], rel=1e-12)
     assert unc["offFromOneSecond"] == u3000["peakTileC"]
     lim = built()["model"]["limitations"]
     assert "D4 with every coil off" in lim and "holds T_t at T* = 4.29 eV" in lim
     assert f"D4 {1000 * unc['ttOff'][3]:.2f} eV" in lim and f"D4 {1000 * unc['ttOnSeeded'][3]:.2f} eV" in lim
     assert "the n = 2 term puts the most power on D3, not on D2" in lim
+    assert "with no correction every divertor is on the reduced detached closure, which holds T_t at T* = 4.29 eV by " \
+           "design" in lim
+    assert "outside the attached model (not clamped)" not in lim
     for phrase in ("never plate to plate", "1.8 MW", "χ⊥ reduces it", "ψ_2 is illustrative", "δ = 15° is an inference",
                    "per-discharge DC setting", "not part of the fast control loop", "upper/lower drift asymmetry",
                    "doi:10.1088/1741-4326/ae738e", "doi:10.1088/1361-6587/aae96b", "Plasma Phys. Control. Fusion 60 (2018) 124002"):
@@ -1337,10 +1389,13 @@ def test_H4_the_fold_is_at_E_over_gamma():
 
 
 def test_H4_the_closure_is_continuous_across_the_fold():
-    inp = written_inputs()
+    # version 12: at the operating point every divertor is detached already at f = 0, so this property of the closure is
+    # tested at 20 MW (every divertor attached at fRad; the build's fold guard scans the load instead, check_fold)
+    inp = written_inputs().with_params(Pheat=20.0)
     p = inp.params
     m = model.Model(inp)
     t_star = m.fold_temperature()
+    assert model.rollover(model.Model(written_inputs()), 0) is None
     r_star = model.rollover(m, 0)  # the hottest divertor's fold, every coil off, steady
     assert 0.5 < r_star < 0.6
     below, above = m.solve(0, (0, 0, 0, 0), r_star), m.solve(0, (0, 0, 0, 0), r_star + 1e-9)
@@ -1394,59 +1449,77 @@ def test_H4_every_coil_on_and_seeded_detaches_every_divertor():
     p = written_inputs().params
     assert reg["seededDetached"] == [True, True, True, True]
     assert reg["seededTt"] == [model.Model(written_inputs()).fold_temperature()] * 4
-    assert all(0.6 * p["nSep"] < n < p["nSep"] for n in reg["seededNUpOut"])
+    assert all(0.2 * p["nSep"] < n < 0.35 * p["nSep"] for n in reg["seededNUpOut"])  # version 12: 0.23-0.29 n_u
     assert reg["coldTt"] == pytest.approx(0.030 / 7, rel=1e-12)
-    # the golden seeding run detaches too, and the unseeded ones stay attached (full correction)
-    assert _golden("seeding-at-1s", 3000)["detached"] == [True] * 4
-    assert _golden("seeding-at-1s", 1000)["detached"] == [False] * 4
-    for sid in ("coils-off", "coils-D1-D3", "switch-at-1s"):
-        assert all(c["detached"] == [False] * 4 for c in
-                   next(s for s in built()["model"]["golden"]["scenarios"] if s["id"] == sid)["checkpoints"])
+    # version 12 (W7-X's wetted area): every divertor of every golden checkpoint is detached, seeded or not
+    for sc in built()["model"]["golden"]["scenarios"]:
+        assert all(c["detached"] == [True] * 4 for c in sc["checkpoints"]), sc["id"]
     lim = built()["model"]["limitations"]
     assert "D1, D2, D3, D4 are detached (target temperature held at 4.29 eV" in lim
 
 
 def test_H5_regime_checks_version_11():
-    """MODEL.md "Operating point" with the version 11 closure: the three requirements still hold (not retuned)."""
+    """MODEL.md "Operating point" with the version 11 closure, as redefined by version 12 (D-053): the three
+    requirements hold (not retuned); coils off no divertor passes the limit, and every one is detached."""
     lim = built()["model"]["parameters"]["tileLimit"]["value"]
     reg = model.regime(model.Model(written_inputs()), built()["model"]["golden"]["scenarios"])
     assert reg["ok"] is True
-    assert [v > lim for v in reg["off"]] == [True, False, False, True]
+    assert [v > lim for v in reg["off"]] == [False] * 4 and reg["offDetached"] == [True] * 4
     assert all(o < f for o, f in zip(reg["on"], reg["off"], strict=True))
     assert all(v < lim for v in reg["seeded"])
 
 
+_EV = re.compile(r"\d+(?:[.,]\d+)?\s*(?:[–-]\s*\d+(?:[.,]\d+)?\s*)?eV")
+_TARGET_T = re.compile(r"target temperature|T_t\b|T_e,div|T_e,t\b|divertor temperature", re.IGNORECASE)
+_MEASURED = re.compile(r"measur|observ|experiment", re.IGNORECASE)
+
+
+def _measured_target_temperatures(doc) -> list[str]:
+    """Every sentence (split at . and ;) of the strings in doc (the bulky grids skipped) that names W7-X, a measurement
+    and a target temperature together with an eV value."""
+    def strings(x):
+        if isinstance(x, str):
+            yield x
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("surfaces", "fieldLines", "grid"):
+                    yield from strings(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from strings(v)
+    return [sent for t in strings(doc) for sent in re.split(r"(?<=[.;])\s+", t)
+            if "W7-X" in sent and _MEASURED.search(sent) and _TARGET_T.search(sent) and _EV.search(sent)]
+
+
 def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
+    """Version 11 (D-052) fixtures at the version-12 operating point (D-053): every divertor is detached already at
+    f = 0, so the four scan fixtures have no attached reference and are not computable (never shown as a match, no
+    ratio between two detached states); the anchor discharge, attached on W7-X, is a stated mismatch."""
     m = model.Model(written_inputs())
     p = written_inputs().params
     off = (0, 0, 0, 0)
     scan = model.detachment_scan(m)
     assert scan["hottest"] == 0 and [r["r"] for r in scan["rows"]] == list(model.DETACHMENT_SCAN)
+    # every divertor detached at every f, from f = 0 on: no fold, no onset, no total-flux peak, nothing compared
+    assert not model.attached_reference(m) and scan["attachedReference"] is False
+    for f in (0.0, 0.1, 0.2, 0.3):
+        for correction in ("full", "none"):
+            assert m.solve(0, off, f, correction)["detached"] == [True] * 4, (f, correction)
+    assert all(r["detached"] and r["nDetached"] == 4 and r["Tt"] == m.fold_temperature() for r in scan["rows"])
+    assert scan["rollover"] == [None] * 4 and scan["onset"] is None
+    assert scan["totalPeak"] is None and scan["hotPeakDrop"] is None and "peak" not in scan["points"]
+    assert all(v is None for v in scan["computed"].values())
+    # detached, the ion flux is q_par/(2 E_ion e): it falls with the conducted power, and the upstream density with it
     rows = {r["r"]: r for r in scan["rows"]}
-    # attached at low f, detached from the fold on; the hottest divertor's ion flux rises to its fold and falls after it
-    assert not rows[0.3]["detached"] and rows[0.6]["detached"] and rows[0.9]["detached"]
-    g = [r["gamma"] for r in scan["rows"]]
-    i_peak = int(np.argmax(g))
-    assert all(np.diff(g[: i_peak + 1]) > 0) and all(np.diff(g[i_peak:]) < 0)
-    assert scan["rows"][i_peak - 1]["r"] < scan["rollover"][0] < scan["rows"][i_peak + 1]["r"]
-    # the closure's ion flux is q_par/(2 E_ion e) once detached
     q_par = rows[0.8]["qConducted"] * p["MW"] / math.sin(p["incidence"])
     assert rows[0.8]["gamma"] == pytest.approx(q_par / (2 * p["ionisationCost"] * p["keV"]), rel=1e-12)
-    # the colder divertors fold first (D2, D3 near 0.47; D1, D4 near 0.56)
-    assert scan["onset"] == min(scan["rollover"]) == scan["rollover"][2]
-    assert 0.46 < scan["onset"] < 0.48 and 0.55 < scan["rollover"][0] < 0.57
-    # the total target particle flux, integrated over the footprints (sum_k Gamma_k sin(alpha) A_wet w_k / b_k), from
-    # the edge solution directly; it peaks where the hottest divertors fold (their flux rises steeply into the fold)
+    g = [r["gamma"] for r in scan["rows"]]
+    assert all(np.diff(g) < 0) and all(np.diff([r["nUpOut"] for r in scan["rows"]]) < 0)
+    # the total target particle flux, integrated over the footprints (sum_k Gamma_k sin(alpha) A_wet w_k / b_k)
     for r in (0.35, 0.56, 0.85):
         sol = m.solve(0, off, r)
         want = float(np.sum(sol["Gamma"] * math.sin(p["incidence"]) * p["wettedArea"] * sol["w"] / sol["b"]))
         assert model.total_flux(m, r) == pytest.approx(want, rel=1e-12)
-    r_peak = scan["totalPeak"]["r"]
-    grid = np.arange(0.30, 0.95, 0.0025)
-    tot = np.array([model.total_flux(m, float(r)) for r in grid])
-    assert model.total_flux(m, r_peak) >= tot.max()
-    assert abs(r_peak - grid[int(np.argmax(tot))]) <= 0.0025
-    assert r_peak == pytest.approx(scan["rollover"][0], abs=1e-3)
     # the total radiated fraction adds the ionisation and excitation loss the model's f excludes
     for key, pt in scan["points"].items():
         sol = m.solve(0, off, pt["r"])
@@ -1455,49 +1528,166 @@ def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
         assert pt["totalRadiated"] == pytest.approx(pt["r"] + (1 - pt["r"]) * (1 - p_bar), rel=1e-12), key
         assert pt["r"] < pt["totalRadiated"] < 1
     fx = {f["id"]: f for f in built()["model"]["detachmentFixtures"]}
-    assert list(fx) == ["rollover-frad", "peak-heat-flux-reduction-085", "ion-flux-ratio-085", "ion-flux-drop-peak-to-09"]
-    # the claims as the papers state them
-    assert [fx[i]["claimed"] for i in fx] == [0.5, 10.0, 0.3, 3.0]
-    assert [fx[i]["comparison"] for i in fx] == ["equal", "atLeast", "equal", "range"]
+    assert list(fx) == ["rollover-frad", "peak-heat-flux-reduction-085", "ion-flux-ratio-085", "ion-flux-drop-peak-to-09",
+                        "anchor-attached"]
+    # the claims as the papers state them (unchanged ids and claims)
+    assert [fx[i]["claimed"] for i in fx] == [0.5, 10.0, 0.3, 3.0, "attached"]
+    assert [fx[i]["comparison"] for i in fx] == ["equal", "atLeast", "equal", "range", "state"]
     assert fx["ion-flux-drop-peak-to-09"]["claimedMax"] == 5.0
-    assert all("claimedMax" not in fx[i] for i in list(fx)[:3])
-    assert [fx[i]["printedDecimals"] for i in fx] == [2, 0, 2, 0]
-    computed = scan["computed"]
-    for i, f in fx.items():
-        assert f["computed"] == pytest.approx(computed[i], rel=1e-6)
-        c = computed[i]
-        want = {"equal": round(c, f["printedDecimals"]) == round(f["claimed"], f["printedDecimals"]),
-                "atLeast": c >= f["claimed"],
-                "range": f["claimed"] <= c <= f.get("claimedMax", -1)}[f["comparison"]]
-        assert f["matches"] == want, i
+    assert all("claimedMax" not in fx[i] for i in ("rollover-frad", "peak-heat-flux-reduction-085", "ion-flux-ratio-085",
+                                                    "anchor-attached"))
+    assert [fx[i]["printedDecimals"] for i in fx] == [2, 0, 2, 0, 0]
+    for i in list(fx)[:4]:
+        f = fx[i]
+        assert f["status"] == "notComputable" and f["computed"] is None and f["matches"] is None, i
+        assert f["reason"] == model.no_attached_reference(p)
+        assert "excludes the hydrogen ionisation and excitation loss" in f["description"]
+    # the model's f and W7-X's bolometric f_rad are kept apart: at f = 0, detached, the total radiated fraction is
+    # 1 - (E_ion + E_rec)/(2 E_ion) = 0.2733 (computed from the parameters, written at 2 decimals)
+    assert model.no_attached_reference(p) == (
+        "every divertor is already detached at the model's f = 0 at this operating point (a total radiated fraction of "
+        "about 0.27), so there is no attached reference; W7-X stays attached up to a bolometric f_rad ≈ 0.5")
+    assert 1 - (p["ionisationCost"] + p["recombinationEnergy"]) / (2 * p["ionisationCost"]) == pytest.approx(0.2733,
+                                                                                                         abs=1e-4)
+    assert scan["points"]["0.35"]["totalRadiated"] > 0.35  # the same accounting as the scan's total radiated fraction
+    # the anchor: W7-X #20180814.024 attached at P_div ≈ 4.5 MW; the model at P_div 4.5 MW (P_heat 4.5/(1 - fRad)),
+    # coils off, full correction, f = fRad, is detached: a stated mismatch with its reason (Feng et al. 2021)
+    anchor = fx["anchor-attached"]
+    state = model.anchor_state(m)
+    assert state["Pheat"] == pytest.approx(4.5 / (1 - p["fRad"]), rel=1e-15) and state["detached"] == [True] * 4
+    assert anchor["status"] == "computed" and anchor["computed"] == "detached" == state["state"]
+    assert anchor["matches"] is False and "Feng et al. 2021" in anchor["reason"]
+    assert "#20180814.024" in anchor["description"] and "arXiv:2001.02067" in anchor["source"]
+    assert model.fixture_matches("attached", "attached", None, "state", 0) is True
+    assert model.fixture_matches("detached", "attached", None, "state", 0) is False
     assert model.fixture_matches(9.99, 10.0, None, "atLeast", 0) is False
     assert model.fixture_matches(5.01, 3.0, 5.0, "range", 0) is False
     with pytest.raises(ValueError, match="unknown comparison"):
         model.fixture_matches(1.0, 1.0, None, "range", 0)
-    q35 = m.solve(0, off, 0.35)["q_plate"][0]
-    assert computed["peak-heat-flux-reduction-085"] == pytest.approx(q35 / rows[0.85]["qPlate"], rel=1e-12)
-    assert computed["rollover-frad"] == pytest.approx(r_peak, rel=1e-12)
-    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(
-        model.total_flux(m, r_peak) / model.total_flux(m, 0.9), rel=1e-12)
-    # measured, not tuned: the model's values and verdicts
-    assert computed["rollover-frad"] == pytest.approx(0.561, abs=0.002)
-    assert computed["peak-heat-flux-reduction-085"] == pytest.approx(12.6, abs=0.2)
-    assert computed["ion-flux-ratio-085"] == pytest.approx(0.431, abs=0.005)
-    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx(4.39, abs=0.05)
-    assert [fx[i]["matches"] for i in fx] == [False, True, False, True]
-    # the width cancels in the total flux, which follows the conducted power: (1 - r_peak)/(1 - 0.9) to ~1 %
-    assert computed["ion-flux-drop-peak-to-09"] == pytest.approx((1 - r_peak) / 0.1, rel=0.01)
-    # the hottest divertor's peak flux density falls about twice as far (the footprint widens as T_u falls)
-    assert scan["hotPeakDrop"] == pytest.approx(10.0, abs=0.2)
-    assert "10.1088/1741-4326/ac0772" in fx["rollover-frad"]["source"]
-    assert "10.1088/1741-4326/abb51e" in fx["ion-flux-ratio-085"]["source"]
-    for f in fx.values():
-        assert "excludes the hydrogen ionisation and excitation loss" in f["description"]
+    # no measured W7-X target temperature is quoted anywhere (none was found in the sources): no sentence of any artifact
+    # text pairs W7-X, a measurement word and a target temperature with an eV value
+    text = json.dumps(built()["model"], ensure_ascii=False)
+    assert "20–40 eV" not in text and "20-40 eV" not in text
+    assert _measured_target_temperatures(built()) == []
+    assert _measured_target_temperatures({"x": ["The model holds T* = 4.29 eV.",
+                                                "W7-X measured target temperatures of 20–40 eV; the model differs."]}) == [
+        "W7-X measured target temperatures of 20–40 eV;"]  # the check finds a planted claim
     lim = built()["model"]["limitations"]
-    for phrase in ("rollover-frad: claimed 0.5, computed 0.561 (does not match)",
-                   "peak-heat-flux-reduction-085: claimed ≥ 10, computed 12.6 (matches)",
-                   "ion-flux-ratio-085: claimed 0.3, computed 0.431 (does not match)",
-                   "ion-flux-drop-peak-to-09: claimed 3–5, computed 4.4 (matches)", "nothing is tuned to them",
-                   "peaks at f 0.561", "the first at 0.469", "assumes a fixed density", "λ_q ∝ √n",
-                   "falls by 10.0 from its fold to f 0.9", "the total radiated fraction f + (1 − f)(1 − p̄)"):
+    for phrase in ("rollover-frad: claimed 0.5, not computable", "peak-heat-flux-reduction-085: claimed ≥ 10, not computable",
+                   "ion-flux-ratio-085: claimed 0.3, not computable", "ion-flux-drop-peak-to-09: claimed 3–5, not computable",
+                   "anchor-attached: claimed attached, computed detached (does not match)", "nothing is tuned to them",
+                   "No ratio between two detached states is formed", "no momentum-loss factor was added",
+                   "every divertor is attached only above P_heat ≈ 15.7 MW (no correction: ≈ 29.6 MW)",
+                   "assumes a fixed density", "λ_q ∝ √n", "the total radiated fraction f + (1 − f)(1 − p̄)",
+                   "rollover D1 none, D2 none, D3 none, D4 none"):
         assert phrase in lim, phrase
+    assert "(matches)" not in lim.split("Fixtures (claimed as the papers state them")[1].split("Error field")[0]
+    details = built()["provenance"]["verification"]["details"]
+    assert "(0 of 1 computable match, 1 not; 4 not computable)" in details
+    # The computed path where an attached reference exists, checked independently (version 11's checks) at 20 MW, where
+    # every divertor is attached at fRad. This exercises the code; these are NOT fixture results of the model at its
+    # operating point, and no number here is reported as one.
+    hot = model.Model(written_inputs().with_params(Pheat=20.0))
+    hot_scan = model.detachment_scan(hot)
+    assert hot_scan["attachedReference"] is True and all(r is not None for r in hot_scan["rollover"])
+    assert hot_scan["onset"] == min(hot_scan["rollover"])
+    hot_rows = {r["r"]: r for r in hot_scan["rows"]}
+    # the hottest divertor's ion flux rises while attached and falls once detached, peaking at its fold in f
+    g = [r["gamma"] for r in hot_scan["rows"]]
+    i_peak = int(np.argmax(g))
+    assert 0 < i_peak < len(g) - 1
+    assert all(np.diff(g[: i_peak + 1]) > 0) and all(np.diff(g[i_peak:]) < 0)
+    k_hot = hot_scan["hottest"]
+    assert hot_scan["rows"][i_peak - 1]["r"] < hot_scan["rollover"][k_hot] < hot_scan["rows"][i_peak + 1]["r"]
+    # the total-flux peak against an independent grid (within one grid step, and at least the grid's maximum)
+    r_peak = hot_scan["totalPeak"]["r"]
+    grid = np.arange(0.30, 0.95, 0.0025)
+    tot = np.array([model.total_flux(hot, float(r)) for r in grid])
+    assert model.total_flux(hot, r_peak) >= tot.max()
+    assert abs(r_peak - grid[int(np.argmax(tot))]) <= 0.0025
+    assert r_peak == pytest.approx(hot_scan["rollover"][k_hot], abs=1e-3)  # where the hottest divertors fold
+    # each compared quantity from the edge solution directly
+    hc = hot_scan["computed"]
+    q35 = hot.solve(0, off, 0.35)["q_plate"][k_hot]
+    assert hc["peak-heat-flux-reduction-085"] == pytest.approx(q35 / hot_rows[0.85]["qPlate"], rel=1e-12)
+    assert hc["ion-flux-ratio-085"] == pytest.approx(hot_rows[0.85]["gamma"] / hot.solve(0, off, 0.35)["Gamma"][k_hot],
+                                                     rel=1e-12)
+    assert hc["ion-flux-drop-peak-to-09"] == pytest.approx(
+        model.total_flux(hot, r_peak) / model.total_flux(hot, 0.9), rel=1e-12)
+    # the width cancels in the total flux, which follows the conducted power: (1 - r_peak)/(1 - 0.9) to ~1 %
+    assert hc["ion-flux-drop-peak-to-09"] == pytest.approx((1 - r_peak) / 0.1, rel=0.01)
+    for f in model.detachment_fixtures(hot, hot_scan)[:4]:
+        assert f["status"] == "computed" and "reason" not in f and f["computed"] == hc[f["id"]]
+
+
+# ---- version 12 (D-053): W7-X's measured wetted area ----------------------------------------------------------------
+def test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown():
+    """H20 (D-053, MODEL.md version 12): the wetted area is W7-X's measured one (machine-wide A_wet = P_div/q_peak =
+    1.5 m², Jakubowski et al. 2021), derived by its definition with T_lambda re-derived, not tuned; at 7.5 MW no tile
+    nears the limit and every divertor is detached (T_t held at T*); the power envelope (powerAtLimit,
+    attachedAbove, heating capability) is reported; the spec's measured numbers reproduce."""
+    a = built()
+    inp = written_inputs()
+    p = inp.params
+    m = model.Model(inp)
+    # the parameters: sourced and re-derived by their definitions (7 significant figures), nothing tuned
+    assert (p["wettedArea"], p["widthRefTu"], p["Tcore0"], p["kRef"], p["Pheat"]) == (0.4865109, 0.1374099, 3.538761,
+                                                                                        300.0, 7.5)
+    area, t_lambda = model.derive_wetted_area(inp)
+    assert float(f"{area:.7g}") == p["wettedArea"] and float(f"{t_lambda:.7g}") == p["widthRefTu"]
+    assert float(f"{m.confinement()['axisT']:.7g}") == p["Tcore0"]
+    assert m.machine_wetted_area() == pytest.approx(model.MACHINE_WETTED_AREA, rel=model.MACHINE_WETTED_AREA_TOLERANCE)
+    assert m.power_shares().sum() == pytest.approx(5.25, rel=1e-12)  # P_div, so the saturated 1.5 m² applies
+    # the build refuses a wetted area that does not give the machine-wide 1.5 m²
+    class OtherArea(model.Model):
+        def machine_wetted_area(self):
+            return 1.3
+
+    with pytest.raises(ValueError, match="machine-wide A_wet of 1.3 m², not 1.5 m²"):
+        OtherArea(inp).check_stability()
+    assert m.check_stability() == pytest.approx(0.4448, abs=5e-5) and "here 0.4448" in a["model"]["discretization"]
+    # the spec's measured numbers: coils off, every coil on, seeded (step 3000, full correction), uncorrected from 0
+    reg = model.regime(m, a["model"]["golden"]["scenarios"])
+    assert [round(v, 1) for v in reg["off"]] == [205.6, 161.1, 158.6, 204.0]
+    assert [round(v, 1) for v in reg["on"]] == [201.2, 159.2, 156.7, 199.7]
+    assert [round(v, 1) for v in reg["seeded"]] == [100.3, 83.2, 82.2, 99.7]
+    unc = model.uncorrected(m, a["model"]["golden"]["scenarios"])
+    assert [round(v, 1) for v in unc["offFromZero"]] == [245.1, 193.8, 222.6, 77.0]
+    assert reg["ok"] is True and reg["machineWettedArea"] == m.machine_wetted_area()
+    # every divertor detached, T_t held at T* (below tTargetMin) by the detached closure, at f 0-0.3, full and none
+    for f in (0.0, 0.1, 0.2, 0.3):
+        for correction in ("full", "none"):
+            sol = m.solve(3000, (0, 0, 0, 0), f, correction)
+            assert sol["detached"] == [True] * 4 and np.all(sol["Tt"] == m.fold_temperature())
+    assert m.fold_temperature() < p["tTargetMin"]
+    assert [model.rollover(m, k) for k in range(4)] == [None] * 4
+    # the build's fold guard still crosses a real fold (in load): about 1.7 times the hottest coils-off load
+    load = float(m.power_shares()[0] * m.solve(0, (0, 0, 0, 0))["b"][0])
+    assert 1.6 < m.fold_load(0) / load < 1.8
+    # the power envelope (reported, not required; the build only): the hottest coils-off tile reaches the limit at
+    # ≈ 18.3 MW (full) and ≈ 16.2 MW (none) after 10 s; every divertor is attached above ≈ 15.7 / 29.6 MW
+    lim = a["model"]["limitations"]
+    for phrase in ("207 °C at 7.5 MW and 1011 °C at 17 MW with full correction",
+                   "247 °C at 7.5 MW and 1339 °C at 17 MW with none",
+                   "P_heat ≈ 18.3 MW with full correction and ≈ 16.2 MW with none",
+                   "12 halvings of 5–40 MW", "8.5 + 7 + 0.8 ≈ 16.3, given as about 16 MW",
+                   "sum of system figures, not a published total", "not a pass/fail", "hot spots",
+                   "every divertor is on the reduced detached closure, which holds T_t at T* = 4.29 eV by design",
+                   "\"outside the attached model\" marks only an attached divertor below tTargetMin; there is none",
+                   "attached only above P_heat ≈ 15.7 MW (no correction: ≈ 29.6 MW)", "A_wet = 0.4865109 m²",
+                   "machine-wide A_wet = P_div/q_peak is 1.5000 m²", "0.6 has no physical basis"):
+        assert phrase in lim, phrase
+    # the bisected powers really bracket the limit at step 10000 (one batched run), and the batched tile run equals the
+    # full model run bit for bit
+    t = model.hottest_tiles(m, [(18.3258 - 0.01, "full"), (18.3258 + 0.01, "full"), (16.2067 - 0.01, "none"),
+                                (16.2067 + 0.01, "none")])
+    assert t[0] < p["tileLimit"] <= t[1] and t[2] < p["tileLimit"] <= t[3]
+    cases = [(11.0, "none"), (7.5, "full"), (19.0, "full"), (14.0, "none")]  # stacked, both corrections
+    assert model.hottest_tiles(m, cases, 400) == [
+        max(model.run(model.Model(inp.with_params(Pheat=ph)), model.correction_schedule(c), [400])[0][0]["peakTileC"])
+        for ph, c in cases]
+    assert model.attached_above(m, "full") == pytest.approx(15.73, abs=0.005)
+    urls = [src["url"] for src in a["provenance"]["sources"]]
+    assert "https://doi.org/10.1088/1741-4326/ac1b68" in urls and "https://arxiv.org/abs/2001.02067" in urls
+    assert (model.POWER_RANGE, model.POWER_BISECTIONS, model.LIMIT_STEP) == ((5.0, 40.0), 12, 10000)
+    assert (model.HEATING_CAPABILITY_MW, model.ATTACH_RANGE, model.ATTACH_BISECTIONS) == (16.0, (1.0, 60.0), 30)

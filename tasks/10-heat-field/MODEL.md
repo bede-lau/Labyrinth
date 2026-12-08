@@ -1,4 +1,4 @@
-# Edge heat model, version 11: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047, D-051, D-052; coil parameters D-044–D-046)
+# Edge heat model, version 12: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047, D-051, D-052, D-053; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -21,7 +21,9 @@ T_t at T* and lets the upstream density be the output, so the ion flux rolls ove
 heat plus the surface recombination energy; the rest of the ionisation cost stays in the divertor volume. E_ion acts on
 the attached branch too, so **every golden changes** in version 11. The heating, transport, sheath and tile inputs are W7-X orders
 of magnitude (the material fits are approximate); the strip width is illustrative and the coil sweep follows W7-X's AC sweep experiment (D-046); nothing
-is fitted to measurements. The operating point is a **high-power case** (below). It is
+is fitted to measurements. Version 12 (D-053, the owner's decision "Use W7-X's real area") changes no equation: the
+wetted area is the one W7-X measured (machine-wide 1.5 m²), so at the operating point every divertor is detached and no
+tile nears the limit (below; until version 11 the operating point was a high-power case). It is
 **not** a simulation of W7-X, its diverter positions are schematic (the owner's four; W7-X has ten divertor units, so
 each one here carries about 2.5 times the power of a real one) and its "control coils" are not a validated coil
 response (PRD: that remains a later milestone). Every number it produces is labelled `model`.
@@ -48,7 +50,7 @@ document exactly; a change here changes both implementations and the golden valu
 
 | Name | Symbol | Value | Unit | Meaning |
 |---|---|---|---|---|
-| Tcore0 | T_0 | 3.381538 | keV | core temperature on axis (cross-sections only), from energy confinement: the ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature |
+| Tcore0 | T_0 | 3.538761 | keV | core temperature on axis (cross-sections only), from energy confinement: the ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature |
 | majorRadius | R | 5.5 | m | W7-X major radius |
 | minorRadius | a | 0.53 | m | W7-X effective minor radius |
 | coreDensity | n̄ | 6e+19 | m⁻³ | line-averaged density (flat profile assumed; W7-X high-performance range) |
@@ -64,43 +66,43 @@ document exactly; a change here changes both implementations and the golden valu
 | B0 | B_0 | 2.5 | T | reference field |
 | sigmaTheta | σ_θ | 0.12 | rad | width in θ of the target strip at B_0 and T_λ (illustrative) |
 | widthExponent | e_λ | -1.25 | – | footprint width ∝ T_u^e_λ: λ_q = (χ_⊥ τ_∥)^½ with the conduction-limited parallel loss time τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), χ_⊥ and n fixed (a modelling choice: the sheath-limited estimate gives −1/4, measured widths depend mainly on the poloidal field) |
-| widthRefTu | T_λ | 0.2160215 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), re-derived for version 11 and written to 7 significant figures; the build checks it to 1e-6 (0.216125 in versions 8–10) |
+| widthRefTu | T_λ | 0.1374099 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), a damped fixed point, re-derived for version 12 and written to 7 significant figures; the build checks it to 1e-6 (0.2160215 in version 11, 0.216125 in versions 8–10) |
 | sweepAmplitude | A_s | 0.0283019 | rad | strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046) |
 | sweepFrequency | f | 5 | Hz | coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020) |
-| epsilon | ε | 0.00072 | – | relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (the turn count is assumed, not sourced) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046) |
+| epsilon | ε | 0.00072 | – | relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (8 turns, ±2.5 kA: Füllenbach et al., SOFE 2017) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046) |
 | sigmaCoilPhi | σ_cφ | 0.2 | rad | coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size) |
 | sigmaCoilTheta | σ_cθ | 0.6 | rad | coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size) |
 | shareShift | η | 0 | – | a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045) |
-| Pheat | P_heat | 7.5 | MW | heating power crossing the LCFS (W7-X: ECRH up to ~8 MW, more with NBI) |
+| Pheat | P_heat | 7.5 | MW | heating power crossing the LCFS, the only operating-point choice since version 12 (D-053): W7-X's ECRH, ~8.5 MW in the torus |
 | fRad | f_rad,0 | 0.3 | – | intrinsic radiated fraction with no seeding: the fraction of the heating power radiated before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower bound of the seeding target |
-| fRadMax | f_rad,max | 0.6 | – | ceiling of the seeding target, kept at D-047's value (not tuned). Since version 11 (D-052) it is no longer an attached-validity limit: at 0.6 every divertor is past the fold (detached reduced closure, T_t held at E_ion/γ), and W7-X's deep detachment (f_rad ≈ 0.8–0.9, Schmitz et al. 2021) lies above it |
+| fRadMax | f_rad,max | 0.6 | – | ceiling of the seeding target, kept at D-047's value (not tuned). Since version 11 (D-052) it is no longer an attached-validity limit: at 0.6 every divertor is past the fold (detached reduced closure, T_t held at E_ion/γ), and W7-X's deep detachment (f_rad ≈ 0.8–0.9, Schmitz et al. 2021) lies above it. Since version 12 (D-053) every divertor is detached already at fRad, so 0.6 has no physical basis (an open owner decision; unchanged) |
 | tauRad | τ_rad | 0.0909 | s | time constant of the radiated fraction following its seeding target (first-order lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % (piezo valves, bolometer proxy, N2 and Ne: "a rise time of less than 200 ms", IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047) |
-| wettedArea | A_wet | 0.1 | m² | effective wetted target area per divertor at B_0 and T_λ |
-| connectionLength | L_c | 200 | m | parallel connection length, upstream to target (island divertor) |
+| wettedArea | A_wet | 0.4865109 | m² | effective wetted target area per modelled divertor at B_0 and T_λ, W7-X's measured area (version 12, D-053; sourced, not tuned): the machine-wide A_wet = P_div/q_peak = Σ_k P_k / max_k q_t,k (every coil off, full correction, f = fRad) is 1.5 m², Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1, standard configuration, "up to 1.5 m²" (Niemann et al. 2020: 0.6 m² at P_SOL = 1 MW to 1.5 m² at 4 MW; P_div = 5.25 MW here, so the saturated value applies). Bisected with T_λ re-derived at each step, 7 significant figures; the build checks it to 1e-6. This sets q_peak by construction (an input, not a validation). The anchor #20180814.024 (4.5 MW, ≈ 3.5 MW/m²) would give ≈ 1.3 m²; not used. Version 11: 0.1 (tuned) |
+| connectionLength | L_c | 200 | m | parallel connection length, upstream to target (island divertor): about half of the published target-to-target length, 283–350+ m |
 | kappa0 | κ_0 | 6.32456e+13 | W m⁻¹ keV⁻⁷ᐟ² | Spitzer parallel conductivity coefficient (2000 W m⁻¹ eV⁻⁷ᐟ²) |
 | conductionExponent | ν | 3.5 | – | Spitzer exponent: q_∥ L_c = (κ_0/ν)(T_u^ν − T_t^ν), ν = 7/2 |
 | twoPointIterations | N_2pt | 20 | – | fixed iteration count of the two-point solve |
 | sheathGamma | γ | 7 | – | sheath heat-transmission coefficient |
 | ionisationCost | E_ion | 0.03 | keV | energy lost per recycled hydrogen atom up to its ionisation (ionisation, excitation, dissociation radiation): "E_ion ≈ 30/40 eV" (Krasheninnikov & Kukushkin, J. Plasma Phys. 83 (2017) 155830501, eq. 4.7, doi:10.1017/S0022377817000654); the target balance q_∥ = Γ_t·e·(γT_t + E_ion) is Feng et al., Nucl. Fusion 61 (2021) 086012, eq. 1 (doi:10.1088/1741-4326/ac0772), whose threshold ε_i/γ ≈ 4 eV at γ = 7 implies ε_i ≈ 28 eV. Fixes the fold T* = E_ion/γ (version 11) |
 | recombinationEnergy | E_rec | 0.0136 | keV | energy each ion deposits on the plate when it recombines at the surface: 13.6 eV (Leonard, Plasma Phys. Control. Fusion 60 (2018) 044001, doi:10.1088/1361-6587/aaa7a9, gives 13.6 + 2.2 eV for atomic plus molecular recombination of deuterium; the molecular part is left out). The plate receives Γ_t·e·(γT_t + E_rec) (version 11) |
-| nSep | n_u | 4e+19 | m⁻³ | upstream (separatrix) density |
+| nSep | n_u | 4e+19 | m⁻³ | upstream (separatrix) density: Jakubowski et al., arXiv:2001.02067, the anchor discharge #20180814.024 (attached), n_sep 4–6·10¹⁹ m⁻³ |
 | ionMass | m_i | 1 | u | ion mass (hydrogen plasma) |
-| incidence | α | 0.0349066 | rad | field-line incidence angle on the target (2°) |
+| incidence | α | 0.0349066 | rad | field-line incidence angle on the target (2°): Endler et al. (preprint) give 1–3°, 2.5° in the design |
 | keV | keV | 1.60218e-16 | J | one keV in joules (unit conversion) |
 | amu | u | 1.66054e-27 | kg | atomic mass unit (unit conversion) |
 | MW | MW | 1e+06 | W | one megawatt in watts (unit conversion) |
 | tileThickness | d | 0.006 | m | CFC armour thickness (W7-X target elements: NB31 tiles, ~6 mm machined) |
 | tileCells | N_z | 6 | – | conduction cells through the tile thickness |
 | tileDensity | ρ | 1900 | kg m⁻³ | CFC NB31 density |
-| kRef | k_ref | 350 | W m⁻¹ K⁻¹ | CFC conductivity through the thickness at T_ref (approximate NB31 fit) |
-| kScale | T_k | 700 | °C | k(T) = k_ref/(1 + (T − T_ref)/T_k): ~170 W m⁻¹ K⁻¹ at 800 °C (approximate fit) |
+| kRef | k_ref | 300 | W m⁻¹ K⁻¹ | NB31 CFC conductivity through the thickness at room temperature (Hildebrandt et al., EPS 2005; version 12, D-053); T_ref = 20 °C, so it enters k(T) directly (version 11: 350) |
+| kScale | T_k | 700 | °C | k(T) = k_ref/(1 + (T − T_ref)/T_k): the shape of version 4's approximate fit, kept (not re-fitted); with k_ref = 300 it gives ~142 W m⁻¹ K⁻¹ at 800 °C (with version 11's 350: ~166) |
 | cpRef | c_ref | 710 | J kg⁻¹ K⁻¹ | graphite specific heat at T_ref |
 | cpHigh | c_∞ | 2000 | J kg⁻¹ K⁻¹ | high-temperature limit of the graphite specific heat |
 | cpScale | T_c | 670 | °C | c(T) = c_∞ − (c_∞ − c_ref)·exp(−(T − T_ref)/T_c): ~1600 at 800 °C (approximate fit) |
 | Tref | T_ref | 20 | °C | reference temperature of the material fits |
 | sinkResistance | R_sink | 4.5e-05 | m² K W⁻¹ | effective lumped resistance of the Cu interlayer, CuCrZr heat sink and water film per unit area (not calibrated; it puts the CFC/Cu interface at ~1000 °C at 22 MW m⁻², consistent with element tests in which the interlayer approached its ~1100 °C melting point above 22 MW m⁻²) |
 | Tcool | T_cool | 30 | °C | cooling-water temperature (W7-X design inlet 30 °C) |
-| tileLimit | T_lim | 1200 | °C | tile surface temperature limit (operational, illustrative) |
+| tileLimit | T_lim | 1200 | °C | tile surface temperature limit: the CFC surface limit (Puig Sitjes et al. 2021) |
 | dt | Δt | 0.001 | s | time step |
 | spinup | t_spin | 3 | s | the view starts from the state after this time with every coil off |
 | errorFieldB1 | b₁₁ | 5e-05 | – | intrinsic |b11| at the LCFS, ≈ 0.5·10⁻⁴ (GAO26; an earlier estimate of (0.8 ± 0.1)·10⁻⁴ is cited there) (version 10) |
@@ -112,7 +114,7 @@ document exactly; a change here changes both implementations and the golden valu
 | unitPhaseOffset | δ | 0.2617994 | rad | 15°: each modelled divertor stands for the upper unit of a module, centred 15° from the module centre (control coils at ±15°, GAO26); which half-module holds the upper unit is an inference |
 | trimCurrent | I_trim | 109 | A | trim-coil amplitude for b11 = 0.5·10⁻⁴ (GAO26); display only |
 | controlCurrent | I_cc,2 | 480 | A | control-coil n = 2 amplitude for b22 = 0.5·10⁻⁴ (GAO26); display only |
-| tTargetMin | T_t,min | 0.008 | keV | since version 11 (D-052) a labelling threshold, not a build guard: below it the momentum (pressure) and volume losses the reduced closure omits become important (pressure loss starts below ~10 eV, strong by 1 eV, Stangeby, Plasma Phys. Control. Fusion 60 (2018) 044022, doi:10.1088/1361-6587/aaacf6, abstract; C-Mod ~5 eV, Leonard 2018), so an attached divertor between T* and T_t,min is computed but marked. T_t below T* is not computed (the detached closure holds it at T* and lets the upstream density fall; W7-X measured n_sep roughly constant with T falling, Schmitz et al., Nucl. Fusion 61 (2021) 016026: a stated mismatch) |
+| tTargetMin | T_t,min | 0.008 | keV | since version 11 (D-052) a labelling threshold, not a build guard: below it the momentum (pressure) and volume losses the reduced closure omits become important (pressure loss starts below ~10 eV, strong by 1 eV, Stangeby, Plasma Phys. Control. Fusion 60 (2018) 044022, doi:10.1088/1361-6587/aaacf6, abstract; C-Mod ~5 eV, Leonard 2018), so an attached divertor between T* and T_t,min is computed but marked. T_t below T* is not computed (the detached closure holds it at T* and lets the upstream density fall; W7-X measured n_sep roughly constant with T falling, Schmitz et al., Nucl. Fusion 61 (2021) 016026: a stated mismatch). At the version-12 operating point every divertor is detached: it sits on the reduced detached closure, which holds T_t at T* = 4.29 eV by design, so the label "outside the attached model" (which applies only to an attached divertor below T_t,min) is not used there (D-053) |
 
 `diverters.thetaCentre` = θ_d = π/2 (the strike line's unswept θ; the top), `diverters.halfWidthTheta` = 0.35 rad
 (drawing only). The θ_d used by the model is the artifact value.
@@ -297,14 +299,20 @@ Scenarios (all from the initial condition, step 0):
   Every other golden is unchanged by version 10 (e ≡ 1).
 Each checkpoint records `step`, `t`, `probesT`, `meanT`, `peakTileC`, `peakHeatFlux`, `fRad` and (version 11)
 `detached` of the state after `step` steps; a schedule entry with seeding writes it as `seeding`, one with a correction as
-`errorFieldCorrection`. Version 11 changes every golden value (the ionisation cost acts on the attached branch too).
+`errorFieldCorrection`. Version 11 changes every golden value (the ionisation cost acts on the attached branch too), and
+so does version 12 (D-053: wetted area, kRef, T_λ, Tcore0); every checkpoint of version 12 is detached in every divertor.
 The detachment scan below is a test, not a golden scenario.
 `relativeTolerance` = 2e-6 (the artifact rounds to 7 significant figures); a renderer test reproduces all of them.
 
 ## Operating point (backend, once; then frozen)
 
-The view must show both regimes, so `Pheat` (2–8 MW) and `wettedArea` (0.1–0.2 m²) set the operating point, each only
-within its stated range. Requirements, checked by tests and recorded in `model.limitations`:
+**Amended by version 12 (D-053), see "Version 12" below:** the wetted area is W7-X's measured one (sourced, not tuned),
+`Pheat` 7.5 MW is the only operating-point choice, and the first requirement below is replaced by "coils off at step
+3000, every peak tile temperature is below `tileLimit`" (the owner's decision retires "some above, some below"). The
+text from here to "Version 12" is the history of versions 3–11.
+
+Until version 11: the view had to show both regimes, so `Pheat` (2–8 MW) and `wettedArea` (0.1–0.2 m²) set the
+operating point, each only within its stated range. Requirements, checked by tests and recorded in `model.limitations`:
 - `coils-off` at step 3000 (= the view's starting state): at least one diverter's peak tile temperature is above
   `tileLimit` and at least one is below it.
 - all coils on from step 0 (a test scenario, not necessarily golden): every peak tile temperature is lower than with
@@ -422,3 +430,119 @@ transport, which this 1D closure does not contain.
 Version 3 (D-032): lumped tile, `tileGain` 100 °C per MW m⁻², `tauTile` 1 s, `Pheat` 6 MW.
 Version 2 (D-031): sheath-law deposition from a 2D diffusion edge, `nSep` 6e19, `incidence` 4°, not energy-conserving.
 Version 1 (D-028): `tileGain` 165, `heatFluxScale` 0.2, T_ped 1 keV, T_t 0.01 keV.
+
+## Version 12 (D-053): W7-X's measured wetted area
+
+**Owner decision (2026-12-01):** "Use W7-X's real area". The owner accepted two consequences up front:
+- at normal power the tiles stay far below the limit;
+- the simple two-point closure detaches where W7-X stayed attached, and that is shown as a stated mismatch.
+
+No equation changes. The parameter changes below each carry their source in `model.parameters`.
+
+| key | version 11 | version 12 | source / status |
+|---|---|---|---|
+| wettedArea | 0.1 (tuned) | **0.4865109** m² | per modelled divertor. The machine-wide A_wet = P_div/q_peak = Σ_k P_k / max_k q_t,k (every coil off, full correction, f = fRad, the conducted load) is 1.5 m²: Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1, standard configuration, "up to 1.5 m²". Niemann et al. 2020: A_wet grows from 0.6 m² at P_SOL = 1 MW to 1.5 m² at 4 MW; P_div here is 5.25 MW, so the saturated value applies. `derive_wetted_area`: 40 halvings of [0.1, 1.0] m², T_λ re-derived at each step (80 damped fixed-point passes); result 0.48651086, written to 7 significant figures. The build checks the machine A_wet to 1e-6 (computed 1.4999995 m²). This sets q_peak (3.5 MW/m² conducted) by construction, so it is an input, not a validation. The anchor #20180814.024 (4.5 MW, ≈ 3.5 MW/m²) would give ≈ 1.3 m²; not used. |
+| widthRefTu | 0.2160215 | **0.1374099** keV | re-derived by its existing definition (mean coils-off T_u, damped fixed point); not tuned |
+| Tcore0 | 3.381538 | **3.538761** keV | re-derived by its existing definition (`confinement()["axisT"]`) |
+| kRef | 350 | **300** W m⁻¹ K⁻¹ | NB31 CFC through the thickness at room temperature (Hildebrandt et al., EPS 2005); T_ref = 20 °C. kScale (700 °C) is kept, so k(800 °C) is now ~142 W m⁻¹ K⁻¹ (was ~166); its description says so |
+
+Source wording added, values unchanged: tileLimit 1200 °C (Puig Sitjes et al. 2021, the CFC surface limit); control
+coils 8 turns, ±2.5 kA (Füllenbach et al., SOFE 2017; the turn count in ε is no longer an assumption); α = 2° (Endler,
+preprint: 1–3°, 2.5° in the design); n_u = 4·10¹⁹ m⁻³ (Jakubowski arXiv:2001.02067, the attached anchor #20180814.024,
+n_sep 4–6·10¹⁹); L_c = 200 m (upstream to target, about half of the published target-to-target 283–350+ m).
+Retired: `TUNED`, `TUNING_RANGES` and `MODEL_MD_START`. Pheat stays 7.5 MW, now the only operating-point choice (W7-X
+ECRH, ~8.5 MW in the torus).
+
+**Measured at the version-12 set** (the build reproduces every one; `test_H20_…`):
+- Stability number 0.4448 (k_ref 300).
+- Every coil off at 3 s, full correction: tiles **D1 205.6, D2 161.1, D3 158.6, D4 204.0 °C**; T_u 143.2/132.2/131.5/142.8
+  eV; every divertor detached (T_t = T* = 4.29 eV, n_u,out 2.17/1.78/1.76/2.16·10¹⁹ m⁻³); plate loads
+  2.54/1.92/1.89/2.52 MW/m². Every coil on from 0 s: 201.2/159.2/156.7/199.7 °C. Every coil on with the seeding target
+  at 0.6 from 0 s: 100.3/83.2/82.2/99.7 °C (n_u,out 1.17/0.96/0.94/1.16·10¹⁹). Seeding alone from 1 s (golden):
+  136.3/109.2/107.7/135.3 °C at 1.5 s, 103.3/84.9/83.9/102.7 °C at 3 s.
+- No correction, every coil off from 0 s: 245.1/193.8/222.6/77.0 °C at 3 s (golden `uncorrected-at-1s` at 3 s:
+  243.9/193.0/220.9/78.8 °C).
+- Every divertor is detached at f = 0, 0.1, 0.2 and 0.3, full and no correction: there is no attached state anywhere on
+  the scan, and `rollover()` returns None for every divertor. Every divertor is on the reduced detached closure, which
+  holds T_t at T* = 4.29 eV (below tTargetMin, 8 eV) by design; "outside the attached model" is kept for an attached
+  divertor below tTargetMin, so it is not used at the operating point (the artifact and the limitations say so).
+- Every coils-off divertor is attached only above P_heat ≈ 15.7 MW with full correction (no correction: ≈ 29.6 MW).
+- Hottest coils-off tile after 10 s (step 10000):
+
+  | Correction | at 7.5 MW | at 17 MW | P_heat that brings it to 1200 °C |
+  |---|---|---|---|
+  | full | 206.6 °C | 1011 °C | ≈ 18.3 MW |
+  | none | 246.6 °C | 1339 °C | ≈ 16.2 MW |
+
+  W7-X's heating capability: about 8.5 MW of ECRH in the torus, plus NBI 7 MW (its hydrogen pulses are limited to about
+  5 s), plus an ICRH target of > 0.8 MW. That sum is 16.3 MW, given as about 16 MW in all; it is a sum of system figures,
+  not a published total. So in this model the tiles reach the limit only near W7-X's full heating power, uncorrected. At
+  that rounding this is not a pass/fail statement: 16.2 lies between 16 and 16.3, and NBI's ~5 s pulses are shorter than
+  the 10 s evaluated.
+
+**Regime check (redefined, D-053).** `regime()["ok"]` requires:
+- every coil off: every peak is below the limit;
+- every coil on lowers every peak;
+- every coil on plus seeding at fRadMax keeps every peak below the limit.
+D-046's "some above, some below" retires with the owner's decision.
+
+The build adds to the regime record, reported, not required (`power_envelope`, build only; it runs the model many times):
+- `powerAtLimit` {full, none}: 12 halvings of [5, 40] MW, the midpoint (±0.0043 MW), hottest coils-off tile at step
+  10000. The tile runs are batched (`hottest_tiles`), bit-identical to `run`.
+- `attachedAbove` {full, none}: 30 halvings of [1, 60] MW, the attached end, at step 3000 and f = fRad.
+- `hottestAtLimitStep` at 7.5 and 17 MW.
+- `heatingCapabilityMW` 16, with the breakdown string.
+These appear in `model.limitations`. The artifact gains no field for them.
+
+**Detachment fixtures at the version-12 operating point.** There is no attached reference, so the four version-11
+fixtures are `status: "notComputable"`, with `computed` and `matches` null and the reason "every divertor is already
+detached at the model's f = 0 at this operating point (a total radiated fraction of about 0.27), so there is no attached
+reference; W7-X stays attached up to a bolometric f_rad ≈ 0.5". The 0.27 is computed, f + (1 − f)(1 − p̄) at f = 0 with
+the detached plate fraction p̄ = (E_ion + E_rec)/(2E_ion): the model's f excludes the ionisation loss a bolometer counts.
+- No ratio between two detached states is formed. The scan is not moved to another power to make them computable.
+- `detachment_scan()` gives the onset, the total-flux peak, the hottest divertor's drop and every compared quantity as
+  None. The rule is general: not computable when every divertor is detached at f = 0 (`attached_reference`).
+
+New fixture `anchor-attached`, comparison `"state"`:
+- W7-X discharge #20180814.024 (P_div ≈ 4.5 MW, n_sep 4–6·10¹⁹ m⁻³) was attached (Jakubowski et al., arXiv:2001.02067).
+- Claimed: "attached". Computed: the model at P_div = 4.5 MW (P_heat = 4.5/(1 − fRad) = 6.43 MW), steady, every coil
+  off, full correction, f = fRad. It is "attached" only if every divertor is on the attached branch, else "detached".
+- Result: **detached, Mismatch**. Reason (stated in `reason`): Feng et al. 2021, the one-dimensional closure misses the
+  cross-field transport and the long connection length in the islands.
+- No momentum-loss factor was added: tuning one to the anchor would fit a fixture.
+- No measured W7-X target temperature is quoted, because none was found in the sources.
+- `printedDecimals` is 0 and unused for `state`. It stays required, so the contract keeps one field set for every
+  fixture.
+
+Contract (`contracts/heatfield.schema.json`):
+- each detachment fixture gains `status` (`computed` | `notComputable`) and an optional `reason`;
+- `computed` and `matches` are null exactly when the status is notComputable, enforced by `if`/`then`, and then
+  `reason` is required;
+- `claimed` and `computed` are strings for comparison `state`, numbers otherwise;
+- the comparison enum gains `state`.
+
+**Guards (check_stability).** At this operating point every divertor is detached at fRad and fRadMax, and no divertor
+folds in f. Two guards would otherwise go vacuous, so version 12 changes them:
+- Every divertor, attached or detached, must satisfy Spitzer conduction with its final load to 1e-6. An attached one
+  must also satisfy the target power balance to 1e-6. A detached one must sit exactly at T*, past the fold at n_u, with
+  n_u,out < n_u.
+- The fold-continuity guard now crosses a real fold in load (`fold_load`, `check_fold`). The hottest divertor's
+  coils-off load P_k·b_k is scaled by factors of 2 to bracket its fold, then halved 60 times on the detached flag. That
+  is the same as scaling P_heat. The fold lies at about 1.7 times the operating load.
+- New: the written wettedArea must give the machine-wide 1.5 m² to 1e-6.
+- A cache-only change: with every coil off the edge does not depend on n, so `solve` keys it at n = 0. The version-11
+  artifact rebuilt with it was byte-identical.
+
+**Limitations to state** (in `model.limitations`):
+- **Attached vs detached.** The closure detaches where W7-X stays attached (the anchor mismatch). The likely cause is
+  cross-field transport and the long connection length in the islands (Feng 2021). No momentum-loss factor was added.
+- **No overheating at the operating point.** No tile nears the limit. The control loop is a safety net that stays idle.
+  Overload in this model needs about 16 MW uncorrected, W7-X's full heating capability.
+- **Hot spots.** Real W7-X overloads come from local hot spots: leading edges, and strike-line shifts by the toroidal
+  current. These are not modelled.
+- **q_peak** is set by the chosen A_wet, so it is an input, not a validation.
+- **fRadMax = 0.6** has no physical basis now (open owner decision; unchanged).
+- **kScale** keeps version 4's shape. With the sourced k_ref, k(800 °C) is ~142 W m⁻¹ K⁻¹, not the ~170 the old
+  description gave.
+
+Every golden is regenerated at the version-12 set, relativeTolerance 2e-6. The renderer reproduces them.

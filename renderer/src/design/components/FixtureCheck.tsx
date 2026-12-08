@@ -5,7 +5,11 @@ import { Icon, type IconName } from './Icon';
 import { Unit } from './Unit';
 import './components.css';
 
-export type FixtureOutcome = 'match' | 'mismatch' | 'unknown';
+/**
+ * `notComputable` (D-053): the fixture's status says the comparison has no defined value (e.g. no attached reference);
+ * distinct from `unknown` ("Not recomputable": a value this repo could not recompute).
+ */
+export type FixtureOutcome = 'match' | 'mismatch' | 'unknown' | 'notComputable';
 
 /**
  * What a match is backed by.
@@ -24,9 +28,12 @@ type Claim =
   | { kind: 'value'; value: number }
   | { kind: 'range'; lo: number; hi: number }
   | { kind: 'atLeast'; lo: number }
+  | { kind: 'state'; value: string }
   | { kind: 'none' };
 
 function claimOf(f: FixtureCheckData): Claim {
+  // A categorical claim (D-053): "attached" against the model's state, compared as strings.
+  if (typeof f.claimedState === 'string') return { kind: 'state', value: f.claimedState };
   // A range wins over `claimed`: an old artifact put the range's midpoint there, a value the PRD never printed.
   if (f.claimedRange) {
     const [a, b] = f.claimedRange;
@@ -76,7 +83,16 @@ const sourceWord = (f: FixtureCheckData): SourceWord =>
  * Printed strings round exact ties to even, as Python's round() does when it sets `matches`.
  */
 export function fixtureOutcome(f: FixtureCheckData): { outcome: FixtureOutcome; inconsistent: boolean } {
+  // The status wins over everything (D-053): a not-computable fixture is never a match, whatever its flag says.
+  if (f.status === 'notComputable') return { outcome: 'notComputable', inconsistent: false };
   const claim = claimOf(f);
+  if (claim.kind === 'state') {
+    const c = f.computedState;
+    if (typeof c !== 'string' || f.matches === null) return { outcome: 'unknown', inconsistent: false };
+    const same = c === claim.value;
+    if (f.matches && same) return { outcome: 'match', inconsistent: false };
+    return { outcome: 'mismatch', inconsistent: f.matches !== same };
+  }
   if (claim.kind === 'none' || f.computed === null || f.matches === null) return { outcome: 'unknown', inconsistent: false };
   const d = placesOf(f.printedDecimals);
   const agrees =
@@ -97,12 +113,14 @@ const OUTCOME: Record<FixtureOutcome, OutcomeWords> = {
   match: { icon: 'check', text: 'Match' },
   mismatch: { icon: 'cross', text: 'Mismatch' },
   unknown: { icon: 'dash', text: 'Not recomputable' },
+  notComputable: { icon: 'ringDash', text: 'Not computable' },
 };
 /** A match whose basis is arithmetic only: its own words and glyph, never the ✓ of a data-backed match. */
 const ARITHMETIC_MATCH: OutcomeWords = { icon: 'equals', text: 'Arithmetic consistent' };
 
 /** The words that name the claim's source ("Inside PRD range", "No TASK.md value"). */
 function words(outcome: FixtureOutcome, basis: FixtureBasis, claim: Claim, computedInRange: boolean | null, source: SourceWord): OutcomeWords {
+  if (outcome === 'notComputable') return OUTCOME.notComputable;
   if (claim.kind === 'none') return { icon: 'dash', text: `No ${source} value` };
   if (outcome === 'match') {
     if (claim.kind === 'range')
@@ -152,6 +170,10 @@ function distanceText(distance: number, decimals: number): string {
 const boundText = (v: number, printed: number) => (printedValue(v, printed) === v ? formatNumber(v, printed) : fixedFull(v));
 const spokenSigned = (s: string) => s.replace('−', 'minus ').replace('+', 'plus ');
 
+/** Shown (and spoken) when a not-computable fixture carries no reason. */
+export const REASON_MISSING = 'reason not given';
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** Notes longer than this are clamped to two lines behind a "Show full note" toggle. */
 export const FIXTURE_NOTE_CLAMP = 160;
 
@@ -191,7 +213,9 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
   const claim = claimOf(fixture);
   const source = sourceWord(fixture);
   const d = placesOf(fixture.printedDecimals);
-  const c = fixture.computed;
+  const notComputable = outcome === 'notComputable';
+  // A state claim has no number on either side (its computed side is `computedState`); a not-computable one has none.
+  const c = claim.kind === 'state' || notComputable ? null : fixture.computed;
   const showUnit = Boolean(unit && unit !== 'dimensionless');
   const unitSpoken = showUnit ? ` ${spokenUnit(unit as string)}` : '';
 
@@ -206,7 +230,7 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
     const lo = boundText(claim.lo, d);
     const hi = boundText(claim.hi, d);
     claimedText = `${lo}–${hi}`;
-    claimedSpoken = `${source} range ${lo} to ${hi}${unitSpoken}`;
+    claimedSpoken = `${capitalise(source)} range ${lo} to ${hi}${unitSpoken}`;
     deltaKey = 'Δ to range';
     if (c === null) computedText = formatNumber(c, d);
     else {
@@ -223,7 +247,7 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
     // distance below the bound, 0 at or above it.
     const lo = boundText(claim.lo, d);
     claimedText = `≥ ${lo}`;
-    claimedSpoken = `${source} lower bound ${lo}${unitSpoken}`;
+    claimedSpoken = `${capitalise(source)} lower bound ${lo}${unitSpoken}`;
     deltaKey = 'Δ to bound';
     if (c === null) computedText = formatNumber(c, d);
     else {
@@ -233,6 +257,11 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
       delta = distanceText(c < claim.lo ? c - claim.lo : 0, shown.decimals);
       deltaSpoken = `, distance to the bound ${spokenSigned(delta)}`;
     }
+  } else if (claim.kind === 'state') {
+    // Categorical (D-053): the two states as words; no Δ (a difference of categories is not a number).
+    claimedText = claim.value;
+    claimedSpoken = `Claimed ${claim.value}`;
+    computedText = notComputable || typeof fixture.computedState !== 'string' ? '—' : fixture.computedState;
   } else {
     claimedText = claim.kind === 'value' ? formatNumber(claim.value, d) : '—';
     claimedSpoken = claim.kind === 'value' ? `Claimed ${claimedText}${unitSpoken}` : 'Claimed value not available';
@@ -244,12 +273,18 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
     }
   }
   const o = words(outcome, basis, claim, computedInRange, source);
-  const disagreement = claim.kind === 'range' ? 'the range test' : claim.kind === 'atLeast' ? 'the bound test' : 'the printed values';
+  const disagreement =
+    claim.kind === 'range' ? 'the range test' : claim.kind === 'atLeast' ? 'the bound test' : claim.kind === 'state' ? 'the states' : 'the printed values';
+  const hasComputed = claim.kind === 'state' ? computedText !== '—' : c !== null;
+  // The reason is shown when the fixture is not computable, and beside a computed mismatch (its stated cause).
+  // A not-computable fixture always says why; with no reason given it says so (never a silent row).
+  const reason = notComputable ? fixture.reason || REASON_MISSING : fixture.reason && outcome === 'mismatch' ? fixture.reason : null;
   const spoken =
     `${fixture.label}: ${o.text}. ${claimedSpoken}, ` +
-    (c === null ? 'computed value not available' : `computed ${computedText}${unitSpoken}`) +
+    (hasComputed ? `computed ${computedText}${claim.kind === 'state' ? '' : unitSpoken}` : 'computed value not available') +
     deltaSpoken +
-    (inconsistent ? `. The match flag disagrees with ${disagreement}.` : '');
+    (inconsistent ? `. The match flag disagrees with ${disagreement}.` : '') +
+    (reason ? `. ${notComputable ? 'Why' : 'Stated cause'}: ${reason}` : '');
   const longNote = Boolean(fixture.note) && (fixture.note as string).length > FIXTURE_NOTE_CLAMP;
 
   return (
@@ -287,7 +322,7 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
         <span className="lab-fixture__v lab-num" data-testid="computed">
           {computedText}
           {/* No unit after the em dash of a value that could not be recomputed: "— Q_gB" reads as a quantity. */}
-          {c !== null && showUnit && <Unit unit={unit as string} className="lab-fixture__unit" />}
+          {c !== null && !notComputable && showUnit && <Unit unit={unit as string} className="lab-fixture__unit" />}
         </span>
       </div>
       <div className="lab-fixture__cell">
@@ -300,8 +335,13 @@ export function FixtureCheck({ fixture, unit, claimedLabel, basis: basisProp, cl
         </span>
         <span className="lab-fixture__outcome-text">{o.text}</span>
       </div>
-      {(fixture.note || inconsistent) && (
+      {(fixture.note || inconsistent || reason) && (
         <div className="lab-fixture__notes">
+          {reason && (
+            <span className="lab-fixture__note lab-fixture__reason" data-testid="fixture-reason">
+              <span className="lab-fixture__reason-key">{notComputable ? 'Why not computable' : 'Stated cause'}:</span> {reason}
+            </span>
+          )}
           {inconsistent && (
             <span className="lab-fixture__note lab-fixture__note--warn">
               Match flag disagrees with {disagreement} — treated as a mismatch.

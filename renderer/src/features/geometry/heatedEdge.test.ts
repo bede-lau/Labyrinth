@@ -139,7 +139,7 @@ test('each hundredth-speed slider setting advances exactly one second of wall ti
   }
 });
 
-test('cold startup heats the core before the edge (0-D energy balance), then feedback relieves a hot target', () => {
+test('cold startup heats the core before the edge (0-D energy balance); no tile nears the limit, and a coil still relieves the hottest target (D-053)', { timeout: 60_000 }, () => {
   const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
   const sim = startupSimulation(fiveTargetScenario(saved));
   const {Tcool, tileLimit, dt} = sim.model.params;
@@ -162,17 +162,17 @@ test('cold startup heats the core before the edge (0-D energy balance), then fee
   // Steady state: the loss power is the heating (within the modulation's lag), so the targets get the scenario power.
   const late = [8, 9, 10].map((t) => energy.lossPower(t) / energy.heating(t));
   late.forEach((r) => expect(Math.abs(r - 1)).toBeLessThan(0.05));
-  let peaks = sim.coils.map((_, k) => sim.peakTileC(k));
-  while (Math.max(...peaks) < tileLimit && sim.time < 12) {
-    sim.advance(100);
-    peaks = sim.coils.map((_, k) => sim.peakTileC(k));
-  }
-  expect(Math.max(...peaks)).toBeGreaterThanOrEqual(tileLimit);
+  // Version 12 (D-053, W7-X's measured wetted area): at the scenario power no tile nears the limit in the 12 s the
+  // view shows (it reached it within 12 s up to version 11). Measured: the hottest tile ≈ 202 °C (SCENARIO_PEAKS_C).
+  sim.advance(Math.round((12 - sim.time) / dt));
+  const peaks = sim.coils.map((_, k) => sim.peakTileC(k));
+  expect(Math.max(...peaks)).toBeLessThan(tileLimit / 2);
+  expect(Math.max(...peaks)).toBeGreaterThan(Tcool + 100); // heated, well above the cooling water
   const from = peaks.indexOf(Math.max(...peaks));
   const unregulated = sim.predict(600);
-  sim.setCoils(peaks.map(t => Number(t >= tileLimit)));
+  sim.setCoil(from, true);
   sim.advance(600);
-  // The strike-line sweep spreads the load: the hot target ends cooler than without its coil.
+  // The strike-line sweep spreads the load: the hottest target ends cooler than without its coil.
   expect(sim.peakTileC(from)).toBeLessThan(unregulated.peakTileC[from]!);
 });
 

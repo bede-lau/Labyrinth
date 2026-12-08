@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FixtureCheck, Icon, formatNumber, type FixtureCheckData } from '../../design';
-import type { HeatModel } from '../heatfield/model';
+import { totalRadiatedFraction, type HeatModel } from '../heatfield/model';
 import type { Simulation } from '../heatfield/sim';
 import { largestFlows, powerTransfer, sweepRegimes, type PowerTransfer, type TargetRegime } from '../heatfield/transfer';
 import type { Correction, DetachmentFixture, HeatfieldArtifact, ShareFixture } from '../heatfield/types';
@@ -63,9 +63,10 @@ export function shareFixtureRows(fixtures: readonly ShareFixture[]): FixtureChec
 /** Short names of the detachment fixtures (the artifact's descriptions are long; they go in the note). */
 const DETACHMENT_LABELS: Record<string, string> = {
   'rollover-frad': 'Radiated fraction at which the total target particle flux rolls over',
-  'peak-heat-flux-reduction-085': 'Peak heat flux at f_rad 0.35 over that at 0.85',
-  'ion-flux-ratio-085': 'Strike-point ion flux at f_rad 0.85 over that at 0.35',
-  'ion-flux-drop-peak-to-09': 'Total target particle flux at its roll-over over that at f_rad 0.9',
+  'peak-heat-flux-reduction-085': 'Peak heat flux at the model’s f 0.35 over that at 0.85',
+  'ion-flux-ratio-085': 'Strike-point ion flux at the model’s f 0.85 over that at 0.35',
+  'ion-flux-drop-peak-to-09': 'Total target particle flux at its roll-over over that at the model’s f 0.9',
+  'anchor-attached': 'W7-X discharge 20180814.024 (P_div ≈ 4.5 MW): attached or detached',
 };
 
 /** The first author's surname of a source ("O. Schmitz, Y. Feng, …" → "Schmitz"). */
@@ -81,22 +82,42 @@ export function detachmentClaimLabel(f: DetachmentFixture): string {
 
 /**
  * model.detachmentFixtures as fixture rows (a published claim): "equal" at the artifact's printedDecimals, "atLeast" as a
- * lower bound ("≥ 10"), "range" as claimed–claimedMax ("3–5"). The verdict is the artifact's `matches`, which follows the
- * same comparison (FixtureCheck flags any disagreement between them).
+ * lower bound ("≥ 10"), "range" as claimed–claimedMax ("3–5"), "state" as two words ("attached" vs "detached", D-053).
+ * The verdict is the artifact's `matches`, which follows the same comparison (FixtureCheck flags any disagreement
+ * between them); a "notComputable" status (D-053: no attached reference) reads "Not computable" with its reason, never a
+ * match, and a computed mismatch shows its stated cause.
  */
 export function detachmentFixtureRows(fixtures: readonly DetachmentFixture[]): FixtureCheckData[] {
-  return fixtures.map((f) => ({
-    id: f.id,
-    label: DETACHMENT_LABELS[f.id] ?? f.description,
-    claimed: f.claimed,
-    claimSource: 'published' as const,
-    ...(f.comparison === 'range' && f.claimedMax !== undefined ? { claimedRange: [f.claimed, f.claimedMax] as const } : {}),
-    ...(f.comparison === 'atLeast' ? { claimedAtLeast: true } : {}),
-    computed: f.computed,
-    printedDecimals: f.printedDecimals,
-    matches: f.matches,
-    note: `${f.description[0]!.toUpperCase()}${f.description.slice(1)}. Source: ${f.source}.`,
-  }));
+  return fixtures.map((f) => {
+    const state = f.comparison === 'state';
+    const num = (v: number | string | null) => (typeof v === 'number' ? v : null);
+    return {
+      id: f.id,
+      label: DETACHMENT_LABELS[f.id] ?? f.description,
+      claimed: state ? null : num(f.claimed),
+      claimSource: 'published' as const,
+      ...(state ? { claimedState: String(f.claimed), computedState: typeof f.computed === 'string' ? f.computed : null } : {}),
+      ...(f.comparison === 'range' && f.claimedMax !== undefined ? { claimedRange: [num(f.claimed) ?? Number.NaN, f.claimedMax] as const } : {}),
+      ...(f.comparison === 'atLeast' ? { claimedAtLeast: true } : {}),
+      computed: state ? null : num(f.computed),
+      printedDecimals: f.printedDecimals,
+      matches: f.matches,
+      status: f.status,
+      ...(f.reason !== undefined ? { reason: f.reason } : {}),
+      note: `${f.description[0]!.toUpperCase()}${f.description.slice(1)}. Source: ${f.source}.`,
+    };
+  });
+}
+
+/** Counts of the detachment fixtures: a not-computable fixture is neither a match nor a mismatch (D-053). */
+export function detachmentFixtureCounts(fixtures: readonly DetachmentFixture[]) {
+  const computed = fixtures.filter((f) => f.status !== 'notComputable');
+  return {
+    match: computed.filter((f) => f.matches === true).length,
+    mismatch: computed.filter((f) => f.matches === false).length,
+    computed: computed.length,
+    notComputable: fixtures.length - computed.length,
+  };
 }
 
 /** What the panel prints: the transfer, each divertor's target temperature, and its regime (version 11). */
@@ -163,8 +184,10 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
   const detachedIds = r.regimes.flatMap((g, k) => (g === 'detached' ? [`D${k + 1}`] : []));
   const nearIds = r.regimes.flatMap((g, k) => (g === 'near' ? [`D${k + 1} (${eV(r.coldest[k]!)} eV)`] : []));
   const sources = art?.provenance.sources.filter((s) => /D-051/.test(s.label)) ?? [];
-  const detachSources = art?.provenance.sources.filter((s) => /^(Feng|Schmitz) et al\./.test(s.label)) ?? [];
+  const detachSources = art?.provenance.sources.filter((s) => /^(Feng|Schmitz|Jakubowski) et al\./.test(s.label)) ?? [];
   const detachRows = art ? detachmentFixtureRows(art.model.detachmentFixtures) : [];
+  const detachCounts = art ? detachmentFixtureCounts(art.model.detachmentFixtures) : null;
+  const anchor = art?.model.detachmentFixtures.find((f) => f.id === 'anchor-attached' && f.status === 'computed');
   return (
     <figure className="geo-flow" aria-labelledby="geo-flow-title" data-preview={r.preview} data-correction={r.correction}>
       <figcaption id="geo-flow-title">
@@ -221,7 +244,7 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
                     <span className="geo-detached" data-testid={'flow-detached-' + k}> detached (reduced closure) · n<sub>u,out</sub> {density(r.nUpOut[k]!)}·10¹⁹ m⁻³</span>
                   )}
                   {r.regimes[k] === 'near' && (
-                    <span className="geo-outside" data-testid={'flow-near-' + k}> <Icon name="alert" size={12} /> near detachment (momentum loss not modelled)</span>
+                    <span className="geo-outside" data-testid={'flow-near-' + k}> <Icon name="alert" size={12} /> outside the attached model: near detachment (momentum loss not modelled)</span>
                   )}
                 </td>
               </tr>
@@ -243,8 +266,9 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
       {nearIds.length > 0 && (
         <p className="geo-flow__outside" role="note" data-testid="flow-near-note">
           <Icon name="alert" size={14} /> {nearIds.join(', ')}: attached, but below {formatNumber(1000 * p.tTargetMin, 0)} eV at the coldest point of the
-          coil sweep (sampled at 8 phases): near detachment. There the momentum (pressure) loss starts to matter, which the reduced closure
-          leaves out; the numbers are shown as computed.
+          coil sweep (sampled at 8 phases): outside the attached model, near detachment. There the momentum (pressure) loss starts to matter, which
+          the reduced closure leaves out; the numbers are shown as computed, not clamped. A detached divertor is not labelled so: it is on the
+          detached closure.
         </p>
       )}
       <p className="geo-flow__note">
@@ -272,9 +296,20 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
           </div>
           <h3 id="geo-flow-detachment">Detachment against W7-X <span>claimed vs model</span></h3>
           <p className="geo-flow__note" data-testid="detachment-fixtures-note">
-            Seeding at its ceiling ({formatNumber(p.fRadMax, 2)}) detaches every divertor in this model. The numbers below come from the model's
-            steady scan with every coil off, compared with W7-X at each claim's printed precision; nothing is tuned to them. 0.85 and 0.9 lie
-            above the seeding ceiling: they are steady values of the closure, not states the view's actuator reaches.
+            {detachCounts && detachCounts.notComputable > 0 ? (
+              <>
+                With W7-X's measured wetted area (version 12, D-053) every divertor in this model is detached at normal power, and still
+                detached at f = 0, i.e. at a total radiated fraction of about {formatNumber(totalRadiatedFraction(0, p), 2)}, below W7-X's 0.5 (W7-X stays
+                attached up to f<sub>rad</sub> ≈ 0.5). The model's f leaves out the ionisation loss at the targets, which a bolometric f<sub>rad</sub>
+                includes: the intrinsic f = {formatNumber(p.fRad, 2)} is a total of about {formatNumber(totalRadiatedFraction(p.fRad, p), 2)}. The scan claims need
+                an attached reference, so they are not computable here (no ratio between two detached states is formed).
+              </>
+            ) : (
+              <>The numbers below come from the model's steady scan with every coil off, compared with W7-X at each claim's printed precision.</>
+            )}
+            {anchor && anchor.matches === false && ` The anchor discharge 20180814.024, ${String(anchor.claimed)} on W7-X, is ${String(anchor.computed)} in the model: a stated mismatch.`}
+            {' '}Claims as the papers state them; nothing is tuned to them.
+            {detachCounts && ` ${detachCounts.match} of ${detachCounts.computed} computable ${detachCounts.computed === 1 ? 'fixture matches' : 'fixtures match'}; ${detachCounts.notComputable} not computable.`}
           </p>
           <div className="geo-flow__fixture-list" role="group" aria-labelledby="geo-flow-detachment" data-testid="detachment-fixtures">
             {art.model.detachmentFixtures.map((f, i) => (
@@ -294,6 +329,10 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
               <li>Detachment is a reduced closure: the target power balance with the ionisation cost folds at T* = E<sub>ion</sub>/γ; past it
                 T<sub>t</sub> is held there and the upstream density is the output. Momentum loss, volume recombination and the fall of the upstream
                 temperature W7-X measured are not modelled.</li>
+              <li data-testid="detachment-limitation">This simple closure detaches where W7-X stayed attached: the anchor discharge 20180814.024 (P<sub>div</sub> ≈ 4.5 MW)
+                was attached (Jakubowski et al.) and is detached in the model. The likely cause is the cross-field transport and the long connection
+                length in the islands (Feng et al. 2021), which a one-dimensional closure leaves out; no momentum-loss factor is added, because tuning
+                one to the anchor would fit a fixture (D-053).</li>
               {[...sources, ...detachSources].map((s) => (
                 <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label}</a></li>
               ))}

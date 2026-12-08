@@ -1126,3 +1126,51 @@ two-point model's validity, and the model only labelled them.
 - **Ions:** a detached leg holds about as many ions as before. They are about 3× slower and each is faint (γT* + E_rec),
   and they arrive less often once Γ has rolled over. The model's Γ is drawn as computed.
 
+
+## D-053 · Heat model v12: W7-X's measured wetted area (maintainer, on the owner's decision, 2026-12-01)
+**Context.** The demo wetted area of 0.1 m² per divertor was tuned (D-033/D-034) so that the view shows both regimes.
+It is about 4× smaller than W7-X's measured area, which is why the tiles reached 1300–1450 °C at normal power. Offered
+the choice, the owner answered "Use W7-X's real area". The owner accepted, before the build, that the tiles would no
+longer overheat at normal power and that the simple closure would detach where W7-X stays attached (shown as a
+stated mismatch).
+
+**Decision (MODEL.md version 12).**
+- **wettedArea 0.4865109 m² per modelled divertor:** chosen so that the machine-wide A_wet = P_div/q_peak (coils off,
+  full correction, f = fRad) equals 1.5 m². Source: Jakubowski et al., NF 61 (2021) 106003, standard configuration
+  "up to 1.5 m²". A_wet saturates at P_SOL ≥ 4 MW, and the model's P_div is 5.25 MW. The anchor #20180814.024 (4.5 MW,
+  ≈ 3.5 MW/m²) would give ≈ 1.3 m² and is not used. q_peak follows from this choice, so it is an input, not a
+  validation.
+- **widthRefTu 0.1374099 keV and Tcore0 3.538761 keV:** re-derived by their existing definitions.
+- **kRef 300 W/m/K:** NB31 at room temperature (Hildebrandt EPS 2005); T_ref is 20 °C. kScale is kept, so
+  k(800 °C) ≈ 142 W/m/K.
+- **Source text** for tileLimit (Puig Sitjes 2021), the control coils (Füllenbach SOFE 2017), α (Endler), n_u
+  (Jakubowski arXiv:2001.02067) and L_c (upstream to target, about half the published target-to-target length).
+- **Retired:** wettedArea is no longer tuned (TUNED, TUNING_RANGES and MODEL_MD_START are removed); Pheat 7.5 MW is the
+  only operating-point choice.
+- **Regime check redefined to what the physics supports:**
+  - coils off, every tile is below the limit (205.6/161.1/158.6/204.0 °C at 3 s);
+  - every coil on is lower;
+  - seeding at 0.6 is lower still (100.3/83.2/82.2/99.7 °C).
+  - The old "some above, some below" check retires with the owner's decision.
+- **Reported, not required:**
+  - powerAtLimit (coils off, 10 s): full 18.33 MW, none 16.21 MW;
+  - attachedAbove: full 15.73 MW, none 29.55 MW.
+  - W7-X's heating capability is about 16 MW (≈ 8.5 ECRH in the torus + 7 NBI, whose hydrogen pulses last about 5 s,
+    + > 0.8 ICRH target). That is a sum of system figures, not a published total.
+- **Fixtures:**
+  - The four v11 detachment fixtures are not computable: every divertor is already detached at the model's f = 0
+    (a total radiated fraction of about 0.27, below W7-X's bolometric 0.5), so there is no attached reference. No ratios between two detached states are given, and the scan is not moved to another
+    power.
+  - New fixture anchor-attached: #20180814.024 was attached; the model at P_div ≈ 4.5 MW is detached. Mismatch.
+
+- **Contract (`contracts/heatfield.schema.json`):** each detachment fixture gains `status` ("computed" | "notComputable") and an optional `reason`. `claimed` may be a number or a string; `computed` may be a number, a string or null; `matches` may be a boolean or null; the comparison enum gains `"state"` (categorical). `allOf` if/then rules require `computed` and `matches` to be null and `reason` to be present when not computable, non-null values when computed, and strings for `state`. MODEL_VERSION is 12. The renderer's validator (`heatfield/types.ts`) mirrors these rules, and FixtureCheck shows a "Not computable" outcome and a state comparison; counts leave not-computable fixtures out.
+
+**Stated mismatches and limits.**
+- **Attached vs detached:** the one-dimensional closure detaches where W7-X stays attached; the likely cause is
+  cross-field transport in the islands (Feng 2021). No momentum-loss factor was added, because tuning one to the anchor
+  would fit a fixture. If wanted, that is a separate decision.
+- **Tile limit and the control loop:** at the operating point no tile nears the limit, and the control loop is a
+  safety net that stays idle. Real W7-X overloads come from local hot spots (leading edges, strike-line shifts from
+  toroidal current), which are not modelled.
+- **No measured target temperature is quoted:** none was found in the sources.
+- **fRadMax = 0.6:** still has no physical basis (open owner decision).

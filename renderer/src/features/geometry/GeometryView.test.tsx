@@ -1,4 +1,4 @@
-import { fiveTargetScenario, scenarioHeating } from './heatedEdge';
+import { fiveTargetScenario, HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, scenarioHeating } from './heatedEdge';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { bmagColor, normalizeBmag, sceneTheme, themes } from '../../design';
@@ -22,6 +22,7 @@ import type { SceneModel } from './model';
 import { checkGeometry, type GeometryArtifact } from './types';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { HeatfieldArtifact } from '../heatfield/types';
 
 const rec = vi.hoisted(() => ({ scene: [] as unknown[] }));
 vi.mock('./FluxScene', () => ({
@@ -306,36 +307,57 @@ test('each power cycle leaves exactly one fresh field graph and calculation log'
   }
 });
 
-test('the plasma explorer states its heating scenario: power, range, factor over the model and why (D-032)', async () => {
-  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+test('the plasma explorer states its heating scenario: power, range, factor over the model, the measured peaks and that the loop stays idle (D-032, D-053)', async () => {
+  const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  serve(saved);
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const line = await screen.findByTestId('heating-scenario');
-  const h = scenarioHeating(fiveTargetScenario(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'))));
+  const h = scenarioHeating(fiveTargetScenario(saved));
   expect(h.factor).toBe(1.1);
   const text = line.textContent!.replace(/\s+/g, ' ');
-  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors; chosen so that with the coils off and the error field fully corrected the divertors reach the tile limit (since the ionisation cost of version 11 four of the five pass it and D1 peaks just below it; not retuned).`);
-  expect(text).toContain('lowers the peaks by only a few percent and cannot hold them');
-  // D-047: seeding is included; D-052: at its ceiling every divertor detaches (reduced closure); deep detachment, momentum
-  // loss and the stored-energy cost of seeding are not modelled.
-  expect(text).toContain('impurity seeding does (D-047): the radiated fraction frad follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s, and at that ceiling every divertor detaches (version 11, D-052: a reduced closure holds the target at Eion/γ and lets the upstream density fall; W7-X\'s deep detachment at frad ≈ 0.8–0.9, its momentum loss and the stored-energy cost of seeding are not modelled).');
+  // The peaks are SCENARIO_PEAKS_C, which scenarioRegime.test.ts recomputes from the simulation (claimed vs computed).
+  expect(SCENARIO_PEAKS_C).toEqual({ full: [190, 202], noneHottest: 303 });
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors. With the coils off, between 4 and 12 s each divertor's hottest tile peaks at 190–202 °C with the error field fully corrected (at most 303 °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no tile nears the 1200 °C limit at this power, so the control loop is a safety net that stays idle.`);
+  // Overload: the artifact's power envelope (limitations), rounded in the view; W7-X's capability is a sum, not a total.
+  expect(text).toContain("In the model's power envelope (its four divertors, every coil off, the hottest tile after 10 s) overload needs a heating power of about 16 MW with the error field uncorrected, about W7-X's full heating capability (~16 MW, a sum of system figures, not a published total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power; with full correction the five share it more evenly and stay below.");
+  const lim = saved.model.limitations;
+  expect(lim).toContain(`≈ ${OVERLOAD_PHEAT_MW.full.toFixed(1)} MW with full correction and ≈ ${OVERLOAD_PHEAT_MW.none.toFixed(1)} MW with none`);
+  expect(lim).toContain(`about ${HEATING_CAPABILITY_MW} MW`);
+  expect(text).toContain("lowers the peaks by only a few percent; impurity seeding (D-047) lowers them further: the model's radiated fraction f (without the ionisation loss at the targets) follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s.");
+  // D-053: detached already at the intrinsic fraction and still at f = 0; compared with W7-X as a total radiated fraction
+  // (m2 review: the model's f leaves out the ionisation loss a bolometer counts), with the anchor from the artifact.
+  expect(text).toContain("Every divertor is already detached at the intrinsic fraction (a reduced closure holds the target at Eion/γ and lets the upstream density fall), and still detached at f = 0, i.e. at a total radiated fraction of about 0.27 (the model's f leaves out the ionisation loss at the targets, which a bolometer counts), below W7-X's 0.5, up to which W7-X stays attached: a stated mismatch (the anchor discharge 20180814.024, attached on W7-X, is detached in the model).");
+  expect(text).not.toMatch(/intrinsic fraction[^.]*where W7-X stays attached up to frad ≈ 0\.5/);
+  expect(text).toContain("W7-X's deep detachment at frad ≈ 0.8–0.9, its momentum loss and the stored-energy cost of seeding are not modelled.");
+  // Nothing of the old overheating story survives, and no measured W7-X target temperature is quoted.
+  expect(text).not.toMatch(/reach the tile limit|cannot hold|four of the five|20–40/);
   expect(text).not.toContain('does not include');
   expect(text).toContain(`τE = ${h.tauE.toFixed(2)} s (ISS04).`);
 });
 
-test('the heat story says what the loop does when the magnets are not enough: seeding up to fRadMax, where the catchers detach and the ions trickle (D-047, D-052)', async () => {
+test('the heat story says the loop stays idle at this power, and that the catchers are already detached at normal power where W7-X stays attached (D-047, D-053)', async () => {
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Start reactor' }));
   const story = screen.getByRole('list', { name: 'How the heat moves' });
-  const text = screen.getByTestId('seeding-story').textContent!.replace(/\s+/g, ' ');
-  expect(story).toContainElement(screen.getByTestId('seeding-story'));
+  expect(story).toHaveTextContent(/At this heating power no catcher comes near its limit \(the model uses the wetted area W7-X measured\), so the loop has nothing to do: it is a safety net that stays idle\./);
+  expect(story).not.toHaveTextContent(/stay too hot/);
+  const item = screen.getByTestId('seeding-story');
+  // The text stays inside the grid item's one <span> (the icon is the other cell).
+  expect(item.children).toHaveLength(2);
+  expect(item.children[1]!.tagName).toBe('SPAN');
+  const text = item.textContent!.replace(/\s+/g, ' ');
+  expect(story).toContainElement(item);
   expect(text).toContain('When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does.');
   expect(text).toContain('radiates part of the heat away as light before it reaches the catchers');
-  expect(text).toContain('At the loop\'s ceiling, 60 % radiated, so little heat is left that the plasma at the catchers cools to about 4.3 eV');
-  expect(text).toContain('the catchers detach (model, a reduced closure)');
-  expect(text).toContain('the stream of ions dwindles to a trickle');
+  expect(text).toContain('In this model the catchers are already detached at normal power, before any gas is puffed (model, a reduced closure)');
+  expect(text).toContain('the plasma at the catchers cools to about 4.3 eV');
+  expect(text).toContain('the stream of ions dwindles further to a trickle');
+  expect(text).toContain("The model is still detached with no gas at all (f = 0), when only about 27 % of the heat is radiated (counting the energy spent ionising at the catchers, which W7-X's bolometers also count); W7-X stays attached until about half the heat is radiated (frad ≈ 0.5)");
+  expect(text).toContain('the model detaches where W7-X does not, a stated mismatch (the likely cause is the cross-field transport in the islands');
   expect(text).toContain('whereas the model lets the edge density fall instead');
+  expect(text).not.toMatch(/At the loop's ceiling|20–40/);
   await user.click(screen.getByRole('button', { name: 'Power off' }));
 });
 

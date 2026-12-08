@@ -12,9 +12,15 @@ import { Simulation } from './sim';
 import type { HeatfieldArtifact } from './types';
 
 const saved = (): HeatfieldArtifact => JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
-// Every test here runs on the physical artifact (D-046 coils): with the coils alone the tiles pass the limit at the view
-// power, and seeding (D-047, MODEL.md version 9) is what holds them. The coil-only release mechanics are pinned in
-// loopPolicy.test.ts.
+// Every test here runs on the physical artifact (D-046 coils). Version 12 (D-053, W7-X's measured wetted area): at the
+// view power the tiles stay near 200 °C and the loop is idle; its escalation is exercised on an explicitly illustrative
+// stress copy at 3x P_heat (as loopHeadless.test.ts), where the coils alone cannot hold the tiles and seeding (D-047,
+// MODEL.md version 9) does. The coil-only release mechanics are pinned in loopPolicy.test.ts.
+const stressed = (): HeatfieldArtifact => {
+  const art = saved();
+  art.model.parameters.Pheat.value *= 3; // illustrative, beyond W7-X's ~16 MW (D-053): not an operating point
+  return art;
+};
 
 /**
  * Count the forecast steps the loop runs: every model.advance call except the playback's own. Simulation.advance
@@ -64,13 +70,32 @@ function drive(sim: Simulation, stepsPerFrame: number, seconds: number, each?: (
   return { hottest, worstFrame, budget, decisions, frames };
 }
 
-test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): the loop seeds, no tile passes the limit, no frame over budget', (stepsPerFrame) => {
+test.each([17, 68])('version 12 (D-053): the view scenario at %i steps a frame (1x, 4x): the loop decides every interval but switches nothing, no frame over budget', (stepsPerFrame) => {
   const sim = startupSimulation(fiveTargetScenario(saved()));
+  const run = drive(sim, stepsPerFrame, 60);
+  if (process.env.LOOP_REPORT) {
+    writeFileSync(`${process.env.LOOP_REPORT}.component-nominal${stepsPerFrame}`,
+      JSON.stringify({ hottest: run.hottest, worstFrame: run.worstFrame, budget: run.budget, decisions: run.decisions.length }));
+  }
+  // Measured (LOOP_REPORT): hottest 202.2 °C at both rates (the coils-off peak), 235 and 220 decisions, none switching
+  // anything: far below the release temperature, nothing to do.
+  expect(run.hottest).toBeLessThan(sim.model.params.tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
+  expect(run.hottest).toBeLessThan(205);
+  expect(run.worstFrame).toBeLessThanOrEqual(run.budget);
+  expect(run.worstFrame).toBeGreaterThan(0); // it did forecast
+  expect(run.decisions.length).toBeGreaterThan(100);
+  expect(run.decisions.every((d) => d.seeding === sim.model.params.fRad && d.coils.every((c) => c === 0))).toBe(true);
+  expect(sim.commandedCoils.every((c) => c === 0)).toBe(true);
+  expect(sim.seeding).toBe(sim.model.params.fRad);
+}, 300_000);
+
+test.each([17, 68])('stress copy (3x P_heat) at %i steps a frame (1x, 4x): the loop seeds, no tile passes the limit, no frame over budget', (stepsPerFrame) => {
+  const sim = startupSimulation(fiveTargetScenario(stressed()));
   let seededFrames = 0;
   let frames = 0;
   let seed = sim.seeding;
   const seedingTimes: [number, number][] = [];
-  const run = drive(sim, stepsPerFrame, 60, () => {
+  const run = drive(sim, stepsPerFrame, 30, () => {
     frames++;
     if (sim.seeding === sim.model.params.fRadMax) seededFrames++;
     if (sim.seeding !== seed) seedingTimes.push([sim.time, sim.seeding]);
@@ -82,23 +107,21 @@ test.each([17, 68])('heated five-target scenario at %i steps a frame (1x, 4x): t
         seededFraction: seededFrames / frames, seedingTimes }));
   }
   // Switch-on early enough for the coils to ramp in before a tile crosses the limit, with a 25 °C margin (D-052
-  // review). Measured: hottest 1154.6 °C at 17 steps a frame, 1173.4 °C at 68 (1.6 °C inside the margin).
+  // review). Measured (LOOP_REPORT, D-053 stress copy): hottest 1115.8 °C at 17 steps a frame, 1147.5 °C at 68; the
+  // seeding raised once at 1.4–1.5 s and never released in 30 s (seeded 95 % of frames at both).
   expect(run.hottest).toBeLessThan(sim.model.params.tileLimit - 25);
   // No frame runs a long forecast (a release look-ahead alone is 3,000 steps), and the loop did forecast.
   expect(run.worstFrame).toBeLessThanOrEqual(run.budget);
   expect(run.worstFrame).toBeGreaterThan(0);
   // Provisional switch-ons are not logged as decisions: about one per 250-step interval.
-  expect(run.decisions.length).toBeLessThanOrEqual(Math.ceil(60 / 0.25) + 2);
-  expect(run.decisions.length).toBeGreaterThan(100);
+  expect(run.decisions.length).toBeLessThanOrEqual(Math.ceil(30 / 0.25) + 2);
+  expect(run.decisions.length).toBeGreaterThan(50);
   expect(sim.commandedCoils.every(Boolean)).toBe(true);
   // The physical sweep cannot hold the tiles at this power: the loop raised the seeding target, and it is in force most
-  // of the time. Version 11 (D-052, not retuned), measured (LOOP_REPORT): first raised at ~6 s, first released 18–23 s
-  // later, then a limit cycle of 9.9–10.1 s: released (tiles ~270 °C) for 2.3–2.6 s, raised again at ~1150 °C. Seeded
-  // 70 % of frames at 17 steps a frame (4 releases), 80 % at 68 (4 releases, the run ends released). Bounds below the
-  // measured: seeded > 60 %, at most 5 releases.
+  // of the time.
   expect(run.decisions.some((d) => d.seeding === sim.model.params.fRadMax)).toBe(true);
-  expect(seededFrames / frames).toBeGreaterThan(0.6);
-  expect(seedingTimes.filter(([, r]) => r === sim.model.params.fRad).length).toBeLessThanOrEqual(5);
+  expect(seededFrames / frames).toBeGreaterThan(0.9);
+  expect(seedingTimes).toHaveLength(1); // raised once, not released while the heating persists
 }, 300_000);
 
 /** A model whose edge heating has gone away: with the coils on, everything is cool, and the coils may go off. */
@@ -154,7 +177,7 @@ class FakeWorker {
 function heldFullDecision(workers: number) {
   vi.stubGlobal('Worker', FakeWorker);
   try {
-    const sim = startupSimulation(fiveTargetScenario(saved()));
+    const sim = startupSimulation(fiveTargetScenario(stressed())); // version 12 (D-053): hot only on the stress copy
     const opened: FakeWorker[] = [];
     const openPredictor = () => {
       if (opened.length >= workers) throw new Error('no more workers');
@@ -242,12 +265,13 @@ test.each(['error', 'late answer'])('worker path: a worker %s switches the loop 
   });
 }, 120_000);
 
-test('a coil switched by hand while a decision runs is not reverted when that decision ends', () => {
-  // Nominal heating with every coil on: the coils alone cannot hold D1 and D4 (~1390 deg C), so the loop seeds at once
-  // and the tiles fall to ~530 deg C. Just past the minimum on-time the seeding release probe (3,000+ steps, ~70 frames)
-  // runs; it is refused (without seeding the tiles pass the release temperature), so its outcome keeps every coil on.
-  // Applied after D1 was switched off by hand, that stale outcome would turn D1 back on.
-  const model = modelFor(saved());
+test('a coil switched by hand while a decision runs is not reverted when that decision ends (stress copy)', () => {
+  // Stress copy (3x P_heat, version 12, D-053) with every coil on: the coils alone cannot hold D1 and D4 (measured
+  // ~1730 deg C), so the loop seeds at once and the tiles fall to ~450 deg C. Just past the minimum on-time the seeding
+  // release probe (3,000+ steps, ~70 frames) runs; it is refused (without seeding the tiles pass the release
+  // temperature), so its outcome keeps every coil on. Applied after D1 was switched off by hand, that stale outcome
+  // would turn D1 back on.
+  const model = modelFor(stressed());
   const sim = new Simulation(model, spunUpState(model), 0);
   sim.setCoils(Array.from({ length: model.nDiverters }, () => 1));
   const { dt, tileLimit, fRadMax } = model.params;
@@ -268,12 +292,12 @@ test('a coil switched by hand while a decision runs is not reverted when that de
   expect(run.decisions.filter((d) => d.time >= handTime && d.coils[0] === 1)).toEqual([]);
   expect(run.decisions.some((d) => d.time >= handTime)).toBe(true);
   expect(sim.commandedCoils[0]).toBe(0);
-  expect(run.hottest).toBeGreaterThan(tileLimit); // before the seeding took hold (the start is ~1430 deg C)
+  expect(run.hottest).toBeGreaterThan(tileLimit); // before the seeding took hold (the start is ~1720 deg C)
   expect(sim.peakTileC(0)).toBeLessThan(tileLimit);
 }, 300_000);
 
-test('the loop panel shows the radiated fraction, its target and the seeding state (model, D-047), and the status names the seeding', () => {
-  const model = modelFor(saved());
+test('the loop panel shows the radiated fraction, its target and the seeding state (model, D-047), and the status names the seeding (stress copy)', () => {
+  const model = modelFor(stressed()); // version 12 (D-053): the nominal model never needs seeding
   const sim = new Simulation(model, spunUpState(model), 0);
   sim.setCoils(Array.from({ length: model.nDiverters }, () => 1));
   const view = render(<ControlLoop sim={sim} horizonS={0.25} playing play={() => {}} />);
@@ -285,7 +309,8 @@ test('the loop panel shows the radiated fraction, its target and the seeding sta
   for (let frame = 0; frame < 60 && !sim.seeded; frame++) act(() => { sim.advance(17); });
   expect(sim.seeding).toBe(model.params.fRadMax);
   expect(readout.textContent).toContain('target 0.60');
-  expect(readout.textContent).toContain('seeding N₂/Ne (≤ 0.60; at the ceiling the divertors detach)');
+  expect(readout.textContent).toContain('seeding N₂/Ne (≤ 0.60)');
+  expect(readout.textContent).not.toContain('at the ceiling the divertors detach'); // D-053: they are detached already without seeding
   expect(readout).toHaveAttribute('data-seeded', 'true');
   // The status follows a decision once it ends (a provisional escalation is applied at once but not reported).
   const status = /^Adjusting D1 · D2 · D3 · D4 \+ seeding$/;

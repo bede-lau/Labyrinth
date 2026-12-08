@@ -14,6 +14,7 @@ import {
   seedingAt,
   spunUpState,
   stepsFor,
+  totalRadiatedFraction,
   wrap,
   type Diagnostics,
 } from './model';
@@ -89,8 +90,8 @@ test('H8 every input comes from the artifact: grid, |B|, ι, θ_d, φ_k and ever
   expect(model.phiK).toEqual(ART.diverters.items.map((d) => d.phi));
   expect(model.probes).toEqual(ART.model.probes);
   for (const name of PARAMETER_NAMES) expect(P[name]).toBe(ART.model.parameters[name].value);
-  expect(paramsOf(ART).kRef).toBe(350);
-  expect(paramsOf(ART).Pheat).toBe(7.5); // the high-power operating point (D-033)
+  expect(paramsOf(ART).kRef).toBe(300); // NB31 CFC through the thickness at room temperature (version 12, D-053)
+  expect(paramsOf(ART).Pheat).toBe(7.5); // W7-X's ECRH, the only operating-point choice (D-033; D-053)
 
   // A changed parameter in the artifact changes the result: nothing is cached in the code.
   const hotter = structuredClone(ART);
@@ -139,24 +140,42 @@ test('H8 with no heating there is no plasma and no load; the step is determinist
 });
 
 test('H8 energy is conserved: the power on the wetted areas is the heating power less the radiated part', () => {
-  for (const coils of [OFF, ALL_ON]) {
-    for (const n of [0, 77, 250]) {
-      const e = model.edge(n, coils);
-      expect(e.shares.reduce((a, b) => a + b, 0)).toBeCloseTo(P.Pheat * (1 - P.fRad), 9);
-      // The two-point solution: Spitzer conduction T_u^ν − T_t^ν = ν q_∥ L/κ_0, and T_t < T_u.
-      for (let k = 0; k < 4; k++) {
-        const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
-        const nu = P.conductionExponent;
-        expect(relErr(e.Tu[k]! ** nu - e.Tt[k]! ** nu, (nu * qPar * P.connectionLength) / P.kappa0)).toBeLessThan(1e-9);
-        // Version 11 (D-052): the target power balance with the ionisation cost and pressure balance (attached here):
-        // q_∥ = n_t·c_s(T_t)·e·(γT_t + E_ion), n_t = n_u·T_u/(2·T_t), c_s = √(2·T_t·keV/(m_i·amu)).
-        expect(e.detached[k]).toBe(false);
-        const nT = (P.nSep * e.Tu[k]!) / (2 * e.Tt[k]!);
-        const cS = Math.sqrt((2 * e.Tt[k]! * P.keV) / (P.ionMass * P.amu));
-        expect(relErr(nT * cS * P.keV * (P.sheathGamma * e.Tt[k]! + P.ionisationCost), qPar)).toBeLessThan(1e-6);
-        expect(relErr(e.Gamma[k]!, nT * cS)).toBeLessThan(1e-6);
-        expect(relErr(e.nUpOut[k]!, P.nSep)).toBeLessThan(1e-6);
-        expect(e.Tt[k]).toBeLessThan(e.Tu[k]!);
+  // Version 12 (D-053, W7-X's measured wetted area): at the operating point (7.5 MW) every divertor is past the fold,
+  // detached; the attached branch is checked on a copy at 20 MW, above the build's attachedAbove (≈ 15.7 MW, every
+  // coil off, full correction).
+  const hotArt = structuredClone(ART);
+  hotArt.model.parameters.Pheat.value = 20;
+  const hot = createModel(hotArt);
+  for (const [m, attached] of [[model, false], [hot, true]] as const) {
+    const Q = m.params;
+    for (const coils of [OFF, ALL_ON]) {
+      for (const n of [0, 77, 250]) {
+        const e = m.edge(n, coils);
+        expect(e.shares.reduce((a, b) => a + b, 0)).toBeCloseTo(Q.Pheat * (1 - Q.fRad), 9);
+        // The two-point solution: Spitzer conduction T_u^ν − T_t^ν = ν q_∥ L/κ_0, and T_t < T_u.
+        for (let k = 0; k < 4; k++) {
+          const qPar = (e.qT[k]! * Q.MW) / Math.sin(Q.incidence);
+          const nu = Q.conductionExponent;
+          // The fixed-count iteration converges to ~1e-9 at 7.5 MW; at 20 MW measured 1.3e-9, so 1e-8 there.
+          expect(relErr(e.Tu[k]! ** nu - e.Tt[k]! ** nu, (nu * qPar * Q.connectionLength) / Q.kappa0)).toBeLessThan(attached ? 1e-8 : 1e-9);
+          expect(e.detached[k]).toBe(!attached);
+          if (attached) {
+            // Version 11 (D-052): the target power balance with the ionisation cost and pressure balance:
+            // q_∥ = n_t·c_s(T_t)·e·(γT_t + E_ion), n_t = n_u·T_u/(2·T_t), c_s = √(2·T_t·keV/(m_i·amu)).
+            const nT = (Q.nSep * e.Tu[k]!) / (2 * e.Tt[k]!);
+            const cS = Math.sqrt((2 * e.Tt[k]! * Q.keV) / (Q.ionMass * Q.amu));
+            expect(relErr(nT * cS * Q.keV * (Q.sheathGamma * e.Tt[k]! + Q.ionisationCost), qPar)).toBeLessThan(1e-6);
+            expect(relErr(e.Gamma[k]!, nT * cS)).toBeLessThan(1e-6);
+            expect(relErr(e.nUpOut[k]!, Q.nSep)).toBeLessThan(1e-6);
+          } else {
+            // Detached (D-052 closure, D-053 operating point): T_t held at T* = E_ion/γ, Γ_t = q_∥/(2·e·E_ion), and the
+            // upstream density the closure gives falls below n_u.
+            expect(e.Tt[k]).toBe(m.foldTemperature());
+            expect(relErr(e.Gamma[k]!, qPar / (2 * Q.keV * Q.ionisationCost))).toBeLessThan(1e-9);
+            expect(e.nUpOut[k]!).toBeLessThan(Q.nSep);
+          }
+          expect(e.Tt[k]).toBeLessThan(e.Tu[k]!);
+        }
       }
     }
   }
@@ -234,8 +253,9 @@ test('H8 diagnostics: probes, mean, tile peaks and heat-flux peaks of a state; s
   const sim = new Simulation(model, start);
   const off = sim.predict(1000, OFF);
   const on = sim.predict(1000, [1, 0, 0, 0]);
-  // The physical sweep (a few cm, D-046) lowers the swept peak by a few percent, not more.
-  expect(on.peakTileC[0]).toBeLessThan(off.peakTileC[0]! - 5);
+  // The physical sweep (a few cm, D-046) lowers the swept peak by a few percent, not more. Version 12 (D-053): the tiles
+  // are at ~200 °C, so that is a few °C (measured 206.4 → 202.7 °C, 1.8 %), no longer the > 5 °C of version 11.
+  expect(on.peakTileC[0]).toBeLessThan(off.peakTileC[0]! * 0.99);
   expect(on.peakTileC[0]).toBeGreaterThan(off.peakTileC[0]! * 0.9);
   // The AC sweep has zero mean (η 0, D-045): no power moves, so D2 is untouched.
   expect(on.peakTileC[1]).toBeCloseTo(off.peakTileC[1]!, 6);
@@ -275,9 +295,12 @@ test('H8 heat-flow vector and cross-section fields follow MODEL.md', () => {
   expect(edgeT).toBeLessThanOrEqual(Math.max(...e.Tu) * (1 + 1e-9));
 });
 test('H8 the CFC tile conducts heat into the water and conserves energy every step (MODEL.md step 11)', () => {
-  // Material fits: k falls and c rises with temperature (NB31: ~170 W/m/K and ~1600 J/kg/K at 800 °C).
+  // Material fits: k falls and c rises with temperature (~1600 J/kg/K at 800 °C). Version 12 (D-053): kRef 300 W/m/K
+  // (NB31 through the thickness at room temperature) with kScale unchanged gives k(800 °C) ≈ 142 W/m/K (version 11's
+  // kRef 350 gave ≈ 170).
   expect(model.conductivity(P.Tref)).toBe(P.kRef);
-  expect(model.conductivity(800)).toBeCloseTo(170, -1);
+  expect(model.conductivity(800)).toBeCloseTo(141.9, 1);
+  expect(model.conductivity(800)).toBeLessThan(model.conductivity(P.Tref));
   expect(model.heatCapacity(P.Tref)).toBe(P.cpRef);
   expect(Math.abs(model.heatCapacity(800) / 1600 - 1)).toBeLessThan(0.05);
 
@@ -634,7 +657,9 @@ test('H8 version 11: the closure is continuous at its fold (T_t − T* grows as 
 
 test('H8 version 11: the plate fraction is applied to the strip and tile loads; q_t stays the conducted load', () => {
   const sc = ART.model.golden.scenarios.find((s) => s.id === 'seeding-at-1s')!;
-  expect(sc.checkpoints.map((c) => c.detached)).toEqual([[false, false, false, false], [true, true, true, true], [true, true, true, true]]);
+  // Version 12 (D-053, W7-X's measured wetted area): every divertor is detached already at the intrinsic fRad, before
+  // the seeding starts (v11: attached at step 1000, detached once seeded).
+  expect(sc.checkpoints.map((c) => c.detached)).toEqual([[true, true, true, true], [true, true, true, true], [true, true, true, true]]);
   const st = model.advance(model.initialState(), OFF, 300);
   for (const f of [P.fRad, P.fRadMax]) {
     const s = { ...st, f };
@@ -649,7 +674,8 @@ test('H8 version 11: the plate fraction is applied to the strip and tile loads; 
       const qPar = (e.qT[k]! * P.MW) / Math.sin(P.incidence);
       expect(relErr(e.Tu[k]! ** P.conductionExponent - e.Tt[k]! ** P.conductionExponent, (P.conductionExponent * qPar * P.connectionLength) / P.kappa0)).toBeLessThan(1e-9);
     }
-    if (f === P.fRadMax) {
+    {
+      // Version 12 (D-053): detached at fRad as well as at fRadMax, so the plate takes the detached fraction at both.
       expect(e.detached).toEqual([true, true, true, true]);
       e.plateFraction.forEach((v) => expect(v).toBeCloseTo((P.ionisationCost + P.recombinationEnergy) / (2 * P.ionisationCost), 12));
       e.nUpOut.forEach((v) => expect(v).toBeLessThan(P.nSep));
@@ -662,4 +688,16 @@ test('H8 version 11: the plate fraction is applied to the strip and tile loads; 
   const a = model.step(st, OFF);
   const b = m2.step(st, OFF);
   expect(b.tiles[model.nTheta / 4]!).toBeGreaterThan(a.tiles[model.nTheta / 4]!);
+});
+
+test('m2 review: still detached with no radiation at all (f = 0), a total radiated fraction of about 0.27, below W7-X’s 0.5', () => {
+  // The model's f excludes the ionisation loss at the targets, which a bolometric f_rad includes; the view quotes the
+  // totals these give, not f, against W7-X's f_rad ≈ 0.5.
+  for (const correction of ['full', 'none'] as const) {
+    for (const n of [0, 250]) expect(Array.from(model.edge(n, OFF, 0, correction).detached), `${correction} n ${n}`).toEqual([true, true, true, true]);
+  }
+  expect(totalRadiatedFraction(0, P)).toBeCloseTo(0.2733, 4);
+  expect(totalRadiatedFraction(P.fRad, P)).toBeCloseTo(0.4913, 4);
+  expect(totalRadiatedFraction(0, P).toFixed(2)).toBe('0.27');
+  expect(totalRadiatedFraction(P.fRad, P).toFixed(2)).toBe('0.49');
 });

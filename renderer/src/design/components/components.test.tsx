@@ -1,7 +1,10 @@
 // D5: every primitive renders with the right roles, names and keyboard behaviour.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { declared, parseCss } from '../cssRules';
 import { CALLOUT_META, STATUS_META, VERIFICATION_STATUS, provenanceStatus } from '../status';
 import type { FixtureCheckData, Provenance } from '../types';
 import { CALLOUT_TONES, STATUS_KINDS, THEMES, themes, type StatusKind } from '../tokens';
@@ -174,7 +177,7 @@ describe('status semantics: every kind is told apart without colour (F2)', () =>
     }
   });
   test('every icon name draws a different shape (a renamed copy of another icon would not count)', () => {
-    const names = [...new Set([...STATUS_KINDS.map((k) => STATUS_META[k].icon), ...CALLOUT_TONES.map((t) => CALLOUT_META[t].icon), 'danger', 'equals', 'chevron', 'external'])] as IconName[];
+    const names = [...new Set([...STATUS_KINDS.map((k) => STATUS_META[k].icon), ...CALLOUT_TONES.map((t) => CALLOUT_META[t].icon), 'danger', 'equals', 'chevron', 'external', 'ringDash'])] as IconName[];
     const drawings = names.map((n) => {
       const { container, unmount } = render(<Icon name={n} />);
       const d = drawn(container.querySelector('svg'));
@@ -732,20 +735,130 @@ describe('FixtureCheck basis (DS-13): arithmetic re-done on PRD-reported inputs 
     render(<FixtureCheck fixture={fx({ computed: null, matches: null })} basis="arithmetic" />);
     expect(screen.getByRole('group', { name: /: Not recomputable\./ })).toHaveAttribute('data-outcome', 'unknown');
   });
-  test('the four outcome treatments differ pairwise in text and in glyph', () => {
+  test('the five outcome treatments differ pairwise in text and in glyph', () => {
     const { container } = render(
       <>
         <FixtureCheck fixture={fx({ computed: 2.68, matches: true })} />
         <FixtureCheck fixture={fx({ computed: 2.68, matches: true })} basis="arithmetic" />
         <FixtureCheck fixture={fx({})} />
         <FixtureCheck fixture={fx({ computed: null, matches: null })} />
+        <FixtureCheck fixture={fx({ computed: null, matches: null, status: 'notComputable', reason: 'no reference' })} />
       </>,
     );
     const rows = Array.from(container.querySelectorAll('.lab-fixture'));
     const texts = rows.map((r) => r.querySelector('.lab-fixture__outcome-text')?.textContent);
     const glyphs = rows.map((r) => r.querySelector('.lab-fixture__glyph svg')?.innerHTML);
-    expect(texts).toEqual(['Match', 'Arithmetic consistent', 'Mismatch', 'Not recomputable']);
-    expect(new Set(glyphs).size).toBe(4);
+    expect(texts).toEqual(['Match', 'Arithmetic consistent', 'Mismatch', 'Not recomputable', 'Not computable']);
+    expect(new Set(glyphs).size).toBe(5);
+  });
+});
+
+describe('FixtureCheck status, reason and state (D-053)', () => {
+  const REASON = 'every divertor is already detached at f_rad = 0, so there is no attached reference';
+  test.each([
+    ['value', {}],
+    ['lower bound', { claimed: 10, claimedAtLeast: true }],
+    ['range', { claimed: null, claimedRange: [3, 5] as const }],
+  ])('a not-computable %s claim reads "Not computable" with its reason, never "Match", whatever its flag says', (_kind, claim) => {
+    const f = fx({ label: 'scan', ...claim, computed: null, matches: null, status: 'notComputable', reason: REASON });
+    expect(fixtureOutcome(f)).toEqual({ outcome: 'notComputable', inconsistent: false });
+    // The status wins even over a stray matches: true and a value that would agree.
+    expect(fixtureOutcome({ ...f, computed: 2.68, matches: true })).toEqual({ outcome: 'notComputable', inconsistent: false });
+    render(<FixtureCheck fixture={f} unit="MW" />);
+    const g = screen.getByRole('group', { name: new RegExp(`^scan: Not computable\\..*computed value not available\\. Why: ${REASON}$`) });
+    expect(g).toHaveAttribute('data-outcome', 'notComputable');
+    expect(g.querySelector('.lab-fixture__outcome-text')?.textContent).toBe('Not computable');
+    expect(g).not.toHaveTextContent(/Match|Inside|At or above/);
+    expect(within(g).getByTestId('computed').textContent).toBe('—');
+    expect(g.querySelector('.lab-fixture__delta')?.textContent).toBe('—');
+    // The reason is its own line, never clamped behind "Show full note".
+    const reason = within(g).getByTestId('fixture-reason');
+    expect(reason).toHaveTextContent(`Why not computable: ${REASON}`);
+    expect(reason).not.toHaveAttribute('data-clamped');
+  });
+  test('a not-computable fixture with no reason says "reason not given", shown and spoken (never a silent row)', () => {
+    render(<FixtureCheck fixture={fx({ label: 'bare', computed: null, matches: null, status: 'notComputable' })} />);
+    const g = screen.getByRole('group', { name: /^bare: Not computable\..*\. Why: reason not given$/ });
+    expect(within(g).getByTestId('fixture-reason')).toHaveTextContent('Why not computable: reason not given');
+  });
+  test('the not-computable glyph (ringDash) is its own shape, not the Blocked status glyph or any other status icon (design M3)', () => {
+    const { container } = render(<FixtureCheck fixture={fx({ label: 'g', computed: null, matches: null, status: 'notComputable', reason: 'r' })} />);
+    const drawn = (el: Element | null) => el?.innerHTML ?? '';
+    const svg = container.querySelector('.lab-fixture svg');
+    const mine = drawn(svg);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const k of STATUS_KINDS) {
+      const { container: c, unmount } = render(<Icon name={STATUS_META[k].icon} />);
+      expect(drawn(c.querySelector('svg'))).not.toBe(mine);
+      unmount();
+    }
+  });
+  test('the spoken claim of a range or lower bound starts with a capital after the outcome ("Not computable. Published lower bound 10")', () => {
+    render(
+      <>
+        <FixtureCheck fixture={fx({ label: 'lb', claimed: 10, claimedAtLeast: true, claimSource: 'published', computed: null, matches: null, status: 'notComputable', reason: 'r' })} />
+        <FixtureCheck fixture={fx({ label: 'rg', claimed: null, claimedRange: [3, 5], claimSource: 'published', printedDecimals: 0, computed: null, matches: null, status: 'notComputable', reason: 'r' })} />
+      </>,
+    );
+    expect(screen.getByRole('group', { name: /^lb: Not computable\. Published lower bound 10/ })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^rg: Not computable\. Published range 3 to 5/ })).toBeInTheDocument();
+  });
+  test('a long unbroken reason wraps inside a narrow row: the reason and note may break anywhere and never exceed the row (design B1)', () => {
+    const token = 'x'.repeat(120);
+    const { container } = render(
+      <div style={{ width: '390px' }}>
+        <FixtureCheck fixture={fx({ label: 'narrow', computed: null, matches: null, status: 'notComputable', reason: token, note: token })} />
+      </div>,
+    );
+    const reason = within(container).getByTestId('fixture-reason');
+    expect(reason).toHaveTextContent(token);
+    // jsdom does no layout: the rules that make it wrap are checked in the stylesheet the component ships.
+    const css = readFileSync(resolve(import.meta.dirname, 'components.css'), 'utf8');
+    const rules = parseCss(css);
+    const decl = (sel: string, prop: string) => declared(rules, sel, prop);
+    expect(decl('.lab-fixture__reason', 'overflow-wrap')).toBe('anywhere');
+    expect(decl('.lab-fixture__reason', 'max-width')).toBe('100%');
+    expect(decl('.lab-fixture__reason', 'margin-bottom')).toBe('var(--lab-space-1)');
+    expect(decl('.lab-fixture__note', 'overflow-wrap')).toBe('anywhere');
+    // A state mismatch's Δ "—" is not drawn in the mismatch colour.
+    expect(css).toContain(".lab-fixture[data-outcome='mismatch']:not([data-claim='state']) .lab-fixture__delta");
+  });
+  test('a not-computable fixture with a stray computed value still prints no number', () => {
+    render(<FixtureCheck fixture={fx({ label: 'stray', computed: 2.68, matches: true, status: 'notComputable', reason: 'r' })} unit="MW" />);
+    const g = screen.getByRole('group', { name: /^stray: Not computable\./ });
+    expect(within(g).getByTestId('computed').textContent).toBe('—');
+  });
+  test('a state claim compares the two words: "attached" claimed, "detached" computed is a Mismatch with no Δ, and shows its stated cause', () => {
+    const f = fx({ label: 'anchor', claimed: null, computed: null, claimedState: 'attached', computedState: 'detached', printedDecimals: 0, matches: false, status: 'computed', reason: 'Feng et al. 2021: cross-field transport', claimSource: 'published' });
+    expect(fixtureOutcome(f)).toEqual({ outcome: 'mismatch', inconsistent: false });
+    render(<FixtureCheck fixture={f} claimedLabel="Claimed (Jakubowski et al.)" />);
+    const g = screen.getByRole('group', { name: 'anchor: Mismatch. Claimed attached, computed detached. Stated cause: Feng et al. 2021: cross-field transport' });
+    expect(g).toHaveAttribute('data-claim', 'state');
+    expect(within(g).getByTestId('claimed').textContent).toBe('attached');
+    expect(within(g).getByTestId('computed').textContent).toBe('detached');
+    expect(g.querySelector('.lab-fixture__delta')?.textContent).toBe('—');
+    expect(within(g).getByTestId('fixture-reason')).toHaveTextContent('Stated cause: Feng et al. 2021: cross-field transport');
+    expect(within(g).queryByText(/flag disagrees/)).toBeNull();
+  });
+  test('a state that agrees is a Match; a flag that disagrees with the states is called out; no computed state is unknown', () => {
+    const base = fx({ claimed: null, computed: null, claimedState: 'attached', printedDecimals: 0 });
+    expect(fixtureOutcome({ ...base, computedState: 'attached', matches: true })).toEqual({ outcome: 'match', inconsistent: false });
+    expect(fixtureOutcome({ ...base, computedState: 'detached', matches: true })).toEqual({ outcome: 'mismatch', inconsistent: true });
+    expect(fixtureOutcome({ ...base, computedState: 'attached', matches: false })).toEqual({ outcome: 'mismatch', inconsistent: true });
+    expect(fixtureOutcome({ ...base, computedState: null, matches: null })).toEqual({ outcome: 'unknown', inconsistent: false });
+    render(<FixtureCheck fixture={{ ...base, label: 'flag', computedState: 'detached', matches: true }} />);
+    expect(screen.getByRole('group', { name: /^flag: Mismatch\..*The match flag disagrees with the states\.$/ })).toBeInTheDocument();
+  });
+  test('a reason is shown on a mismatch but not on a match (it states the mismatch\'s cause)', () => {
+    const { container } = render(
+      <>
+        <FixtureCheck fixture={fx({ reason: 'cause' })} />
+        <FixtureCheck fixture={fx({ computed: 2.68, matches: true, reason: 'cause' })} />
+      </>,
+    );
+    const [mis, ok] = Array.from(container.querySelectorAll('.lab-fixture'));
+    expect(mis!.querySelector('[data-testid="fixture-reason"]')).toHaveTextContent('Stated cause: cause');
+    expect(ok!.querySelector('[data-testid="fixture-reason"]')).toBeNull();
   });
 });
 
@@ -1269,7 +1382,7 @@ describe('FixtureCheck lower bound and published claims', () => {
   test('at or above a lower bound: "≥ 10", unrounded check, Δ to bound 0, "At or above published bound"', () => {
     const f: FixtureCheckData = { id: 'a', label: 'Heat-flux drop', claimed: 10, claimedAtLeast: true, claimSource: 'published', computed: 12.60391, printedDecimals: 0, matches: true };
     render(<FixtureCheck fixture={f} />);
-    const g = screen.getByRole('group', { name: 'Heat-flux drop: At or above published bound. published lower bound 10, computed 12.60, distance to the bound 0.00' });
+    const g = screen.getByRole('group', { name: 'Heat-flux drop: At or above published bound. Published lower bound 10, computed 12.60, distance to the bound 0.00' });
     expect(g).toHaveAttribute('data-outcome', 'match');
     expect(g).toHaveAttribute('data-claim', 'atLeast');
     expect(within(g).getByTestId('claimed').textContent).toBe('≥ 10');
@@ -1295,7 +1408,7 @@ describe('FixtureCheck lower bound and published claims', () => {
   test('a published range reads "3–5" and "Inside published range"', () => {
     const f: FixtureCheckData = { id: 'r', label: 'Flux drop', claimed: 3, claimedRange: [3, 5], claimSource: 'published', computed: 4.388017, printedDecimals: 0, matches: true };
     render(<FixtureCheck fixture={f} claimedLabel="Claimed (Feng et al. 2021)" />);
-    const g = screen.getByRole('group', { name: /^Flux drop: Inside published range\. published range 3 to 5, computed 4\.39/ });
+    const g = screen.getByRole('group', { name: /^Flux drop: Inside published range\. Published range 3 to 5, computed 4\.39/ });
     expect(within(g).getByTestId('claimed').textContent).toBe('3–5');
     expect(g.textContent).toContain('Claimed (Feng et al. 2021)');
   });
