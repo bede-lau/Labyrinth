@@ -1,5 +1,11 @@
 # Handoff — W7-X heat model (2026-12-08)
 
+> **Superseded at the top by version 14 (D-056, 2026-12-08 night):** the owner's goal is now to show a divertor
+> overheating and a magnetic field change preventing it, at W7-X scale. v14 models W7-X's predicted toroidal-current
+> drift of the strike line onto the 2 MW/m² edge tile and the control coils moving it back. See the top entry of
+> `status.md`, decision.md D-056 and MODEL.md "Version 14". A reactor-scale attempt (v13) is parked, unreviewed and
+> unpushed, on the local branch `v13-reactor-scale`. The v12 notes below are kept as history.
+
 Branch: `control-loop-hysteresis` (pushed, head `9572562`). Not merged into `main`.
 Read `status.md`, `decision.md` (D-053) and `tasks/10-heat-field/MODEL.md` (Version 12) for full detail.
 

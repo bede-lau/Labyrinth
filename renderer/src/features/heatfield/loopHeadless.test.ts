@@ -2,7 +2,7 @@
 // The control loop run headless on the five-target heated scenario of the plasma explorer, 60 s of model time.
 // Version 12 (D-053, W7-X's measured wetted area): at the view's scenario (1.1x, not retuned) no tile nears the limit,
 // so the loop must stay idle: no coil, no seeding. Its escalation (coils, then seeding) and its hold below the limit
-// are exercised on an explicitly illustrative STRESS copy at STRESS_FACTOR times the artifact's P_heat, where the tiles
+// are exercised on an explicitly illustrative STRESS copy at STRESS_FACTOR times version 12's P_heat (22.5 MW), where the tiles
 // pass the limit even with every coil on.
 //
 // No release-and-re-escalation test (review M5, measured 2026-12-08 at the default loop config): under constant
@@ -40,7 +40,9 @@ const STRESS_FACTOR = 3;
 const STRESS_HOT_SWITCH = 2, STRESS_HOT_SEED = 2, STRESS_LIVE_SEED_255 = 2, STRESS_LIVE_SEED_272 = 2, STRESS_LIVE_SWITCH_255 = 2, STRESS_LIVE_SWITCH_272 = 2;
 function stressScenario() {
   const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8'));
-  saved.model.parameters.Pheat.value *= STRESS_FACTOR;
+  // Held at its absolute power, STRESS_FACTOR × version 12's 7.5 MW = 22.5 MW, since version 14 lowered the nominal
+  // P_heat to 7 MW (D-056): a labelled test-only copy.
+  saved.model.parameters.Pheat.value = STRESS_FACTOR * 7.5;
   return startupSimulation(fiveTargetScenario(saved));
 }
 
@@ -160,7 +162,7 @@ test('stress copy (3x P_heat), loop on from the cold start: seeding engages and 
   expect(Math.max(...run.samples.slice(20))).toBeLessThan(sim.model.params.tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
 }, 300_000);
 
-test('version 12 (D-053): loop on from the cold start of the W7-X view scenario (1.1x): idle for 60 s, no coil and no seeding, the hottest tile ≈ 202 °C', () => {
+test('version 12 (D-053): loop on from the cold start of the W7-X view scenario (1.1x): idle for 60 s, no coil and no seeding, the hottest tile ≈ 190 °C (version 14)', () => {
   const sim = scenario();
   const run = runLoop(sim, 60);
   if (process.env.LOOP_REPORT) writeFileSync(process.env.LOOP_REPORT + '.nominal', JSON.stringify({ ...run, samples: undefined }, null, 1));
@@ -175,8 +177,9 @@ test('version 12 (D-053): loop on from the cold start of the W7-X view scenario 
   expect(run.finalF).toBeCloseTo(sim.model.params.fRad, 12);
   expect(run.over).toBe(0);
   expect(run.maxC).toBeLessThan(sim.model.params.tileLimit - DEFAULT_LOOP_CONFIG.releaseMarginC);
-  expect(run.maxC).toBeGreaterThan(200);
-  expect(run.maxC).toBeLessThan(205);
+  // Version 14 (7 MW, D-056), measured: max 190.1 °C (version 12 at 7.5 MW: 202.1 °C).
+  expect(run.maxC).toBeGreaterThan(188);
+  expect(run.maxC).toBeLessThan(193);
 }, 300_000);
 
 test.each([255, 272])('at a live decision cadence (every %i steps: 1x and 4x frames of 17 steps) the view scenario stays idle and the stress copy never passes the limit', (every) => {

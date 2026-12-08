@@ -14,7 +14,7 @@ from ...common import io, paths
 from ...common.provenance import STELLA_COMMIT, provenance, source
 from ..geometry.artifact import WOUT_URL
 from ..geometry.vmec import VmecEquilibrium
-from . import grids, model
+from . import event, grids, model
 
 ARTIFACT_ID = "heatfield"
 SCHEMA = "heatfield.schema.json"
@@ -22,12 +22,13 @@ SCHEMA = "heatfield.schema.json"
 RUNTIME = "not recorded (artifact is byte-deterministic; no wall-clock values are stored)"
 MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
-MODEL_VERSION = 12
+MODEL_VERSION = 14
 MODEL_NAME = ("Two-point scrape-off layer with an ionisation-cost target closure and conducting CFC tiles, energy "
-              f"conserved (MODEL.md version {MODEL_VERSION})")
+              "conserved, and W7-X's predicted toroidal-current overload of the edge tiles with the control coils as "
+              f"the fix (MODEL.md version {MODEL_VERSION})")
 SUMMARY = (
     "Edge heat model on the last closed flux surface (LCFS) of the real W7-X VMEC equilibrium. A fixed heating power "
-    "(7.5 MW, 30 % radiated with no seeding) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
+    "(7 MW, 30 % radiated with no seeding) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
     "toroidal sector, compressed by |B| at its strike line, onto its wetted target area, so the power conducted to the "
     "targets is exactly the heating power less the radiated part. The two-point model (Spitzer parallel conduction along "
     "the field lines, pressure balance) closed at the target by a power balance that includes the cost of ionising the "
@@ -46,11 +47,18 @@ SUMMARY = (
     "Each tile is 6 mm of CFC armour that conducts the heat through its "
     "thickness, with temperature-dependent conductivity and heat capacity, into a water-cooled copper heat sink. The "
     "heating, transport, sheath and tile-material inputs are W7-X orders of magnitude; the strip width is illustrative; the "
-    "coil sweep follows W7-X's AC sweep experiment (a few cm at 600 A, 5 Hz) and its field is an estimate. The wetted area is the one W7-X "
-    "measured (version 12: machine-wide 1.5 m²), so at the 7.5 MW operating point every divertor is detached in this "
+    "illustrative AC coil sweep (±1.5 cm at 5 Hz) is NOT the amplitude of W7-X's AC sweep experiment (14 cm peak to "
+    "peak at ±600 A on the vertical target, D-056) and is not the protection; its field is an estimate. The wetted area is the one W7-X "
+    "measured (version 12: machine-wide 1.5 m²), so at the 7 MW operating point every divertor is detached in this "
     "reduced closure (where W7-X stays attached: a stated mismatch) and no tile nears the 1200 °C limit; the tiles reach "
-    "it only near W7-X's full heating power. Not fitted, not a simulation of W7-X, and every number it gives is labelled "
-    "model."
+    "it only near W7-X's full heating power. Version 14 (D-056) adds W7-X's own field-driven overload, a PREDICTED "
+    "scenario never measured as an event: the net toroidal (bootstrap) current grows to 43 kA on a 40 s L/R time "
+    "(Geiger et al. 2010, 7 MW) and moves the strike line towards the pumping gap, onto the edge tile rated 2 MW/m² "
+    "(Boscary et al.); along the target element the footprint is a 10 cm-wide Gaussian carrying the divertor's plate "
+    "power, and a forecasting loop drives a negative DC control-coil current (at most 2.5 kA) that moves the strike line "
+    "away from the gap (on the vertical target (Śleczka 2018); assumed for the horizontal target), just enough to keep every zone within 0.9 of its rating, with seeding as the backup. Pass/fail "
+    "there is heat flux against rating, not temperature. Not fitted, not a simulation of W7-X, and every number it "
+    "gives is labelled model."
 )
 EQUATIONS = [
     {"id": "power",
@@ -134,6 +142,32 @@ EQUATIONS = [
                 "radiated-power feedback. Less power reaches the targets, the edge cools and the footprint widens; past "
                 "the fold of the target closure the divertor detaches (version 11). The stored-energy cost of seeding "
                 "is not modelled."},
+    {"id": "toroidal-current",
+     "text": "I_tor(t) = I_∞·(1 − exp(−t/τ)),  t_0 = −τ·ln(1 − I_0/I_∞)",
+     "meaning": "Version 14 (D-056), a predicted scenario: the net toroidal (bootstrap) current of W7-X's standard "
+                "configuration at 7 MW grows to I_∞ = 43 kA on the L/R time τ = 40 s (Geiger et al., IAEA FEC 2010). "
+                "The event window starts at I_0 = 22 kA (t_0 ≈ 28.7 s); below it the configuration is limited and not "
+                "modelled."},
+    {"id": "strike-position",
+     "text": "s_k(t) = s_43 − k_I·(I_∞ − I_tor(t)) − k_cc·I_cc,k(t)",
+     "meaning": "Strike-line centre of divertor k as the distance s from the pumping gap along the target element "
+                "(linear, an estimate): 5 cm at 43 kA, 0.27 cm closer to the gap per kA below it (Lore et al. 2019), and "
+                "11.7 cm away from the gap per kA of negative DC control-coil current (on the vertical target (Śleczka 2018); assumed for the horizontal target)."},
+    {"id": "target-footprint",
+     "text": "q_k(s) = q_plate,k·exp(−(s − s_k)²/(2σ_s²)),  σ_s = λ_int/√(2π),  q_zone = q_plate,k·exp(−d²/(2σ_s²)),  "
+             "f_gap = Φ(−s_k/σ_s)",
+     "meaning": "The footprint along the target is a Gaussian of integral width λ_int = 10 cm (Gao et al. 2023) whose "
+                "peak is the version-12 plate load; over the toroidal wetted length L_wet,k = A_wet·w_k/(b_k·λ_int) it "
+                "carries exactly the divertor's plate power. Each zone (edge tile, top-end tile, main area; 2, 5 and 10 "
+                "MW/m², Boscary et al.) takes the Gaussian at its nearest point (d the distance from s_k to the zone); "
+                "the fraction at s < 0 enters the pumping gap."},
+    {"id": "control-loop",
+     "text": "I_cc,k ← I_cc,k + clip(I*_k − I_cc,k, ±İ_cc·Δt_ev),  I*_k = max{I ∈ [−I_cc,max, 0]: q_zone(s_k(t'; I)) ≤ "
+             "m·q_r,zone for every zone and every t' ∈ [t, t + H]}",
+     "meaning": "The control loop (version 14): it forecasts the zone loads along I_tor(t) over the horizon H and "
+                "commands the least negative coil current that keeps every zone within the margin m of its rating, "
+                "ramped at İ_cc and capped at 2.5 kA; it releases when the forecast clears. If no current does so at "
+                "every forecast time it keeps the present time safe; if even the cap cannot, seeding is the backup."},
 ]
 
 
@@ -254,6 +288,18 @@ JAK21 = ("M. Jakubowski et al., Nucl. Fusion 61 (2021) 106003, doi:10.1088/1741-
          "wetted area, standard "
          "configuration, \"up to 1.5 m²\" (Niemann et al. 2020: 0.6 m² at P_SOL = 1 MW growing to 1.5 m² at 4 MW)")
 DETACHMENT_SOURCES = {"feng": FENG21, "schmitz": SCHMITZ21, "jakubowski": JAK20}
+# version 14 (D-056)
+LORE19_URL = "https://doi.org/10.1088/1741-4326/ab18d1"
+GAO23_URL = "https://doi.org/10.1088/1741-4326/acaf0e"
+NAUJOKS26_URL = "https://doi.org/10.1002/ctpp.70122"
+
+
+def event_record(rep: dict) -> dict:
+    """model.event: the version-14 event report with each fixture's source written out (sourceKey -> source)."""
+    out = dict(rep)
+    out["fixtures"] = [{**{k: v for k, v in f.items() if k != "sourceKey"}, "source": event.EVENT_SOURCES[f["sourceKey"]]}
+                       for f in rep["fixtures"]]
+    return out
 
 
 def detachment_fixtures(fixtures: list[dict]) -> list[dict]:
@@ -476,9 +522,11 @@ def overload_text(reg: dict, params: dict) -> str:
         f"{model.POWER_BISECTIONS} halvings of {model.POWER_RANGE[0]:g}–{model.POWER_RANGE[1]:g} MW, every other "
         f"parameter as written). W7-X's heating capability: {model.HEATING_CAPABILITY}. So in this model the tiles reach "
         f"the limit only near W7-X's full heating power (about {cap:g} MW), and with full correction only above it; "
-        "this is a statement at that rounding, not a pass/fail (the uncorrected value lies between 16 and 16.3 MW, and "
+        "this is a statement at that rounding, not a pass/fail (the uncorrected value is "
+        f"{_mw(pal['none']).removeprefix('≈ ')} against a capability of about {cap:g}–16.3 MW, and "
         f"NBI's hydrogen pulses last about 5 s against the {step_s:g} s evaluated here). Real W7-X overloads come from local "
-        "hot spots, leading edges and strike-line shifts by the toroidal current, which are not modelled. ")
+        "hot spots and leading edges, which are not modelled, and from strike-line shifts by the toroidal current, "
+        "which version 14 models in the target coordinate (model.event). ")
 
 
 def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list[dict] | None = None,
@@ -530,9 +578,11 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "transport across the surface and no poloidal variation (the edge is quasi-steady; only the tiles evolve). The "
         "core temperature uses the ISS04 empirical scaling (renormalisation 1) with a flat density and a fixed profile "
         "shape; it is steady (W = τ_E·P_heat, no core energy dynamics in the heat view), the scaling scatters by ~15 % rms, "
-        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated by a field-line calculation: the sweep (±1.5 cm, 5 Hz) follows "
-        "W7-X's AC sweep experiment (Śleczka et al., EPS 2018 P2.1020: 600 A at 5 Hz moved the strike line a few cm), "
-        "taken as ~3 cm peak to peak and mapped one to one from target to LCFS; ε (7.2·10⁻⁴) is an order-of-magnitude "
+        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated by a field-line calculation: the illustrative AC θ-strip sweep "
+        "(±1.5 cm, 5 Hz, mapped one to one from target to LCFS) is NOT the measurement: W7-X's AC sweep experiment "
+        "(Śleczka et al., EPS 2018 P2.1020, full paper) moved the vertical-target strike line 14 cm peak to peak and the "
+        "horizontal one up to 20 cm at ±600 A, 5 Hz (version 12's \"~3 cm peak to peak\" reading was wrong, corrected by "
+        "D-056); the sweep is not the protection (version 14 uses the DC coil current, model.event); ε (7.2·10⁻⁴) is an order-of-magnitude "
         "estimate at 600 A with 8 turns (Füllenbach et al., SOFE 2017: 8 turns, ±2.5 kA); η is 0 (a zero-mean sweep moves no "
         "power between divertors; a DC island shift that would is not modelled); the coil envelope widths are "
         "estimates from the coil size (the PRD keeps a validated coil response, state transfer across "
@@ -543,7 +593,8 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "(a few °C below the Kirchhoff form at 16 MW/m²). The prediction is this model run ahead from the current state, not the GENE-X "
         "spatial-parallel run (D-027 §6). "
         "Operating point (version 12, D-053, the owner's decision \"Use W7-X's real area\"; nothing is tuned): "
-        f"P_heat {params['Pheat']:g} MW (W7-X's ECRH, ~8.5 MW in the torus; the only operating-point choice) and the "
+        f"P_heat {params['Pheat']:g} MW (version 14: the toroidal-current scenario of Geiger et al. 2010; the only "
+        "operating-point choice) and the "
         f"wetted area W7-X measured, A_wet = {params['wettedArea']:.7g} m² per modelled divertor, so that the "
         f"machine-wide A_wet = P_div/q_peak is "
         f"{'1.5' if machine is None else f'{machine:.4f}'} m² ({JAK21}). This sets the peak load by construction, so "
@@ -552,7 +603,8 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         f"{_tiles(reg['off'])}: {off_state} the {limit:g} °C tile limit (the CFC surface limit, Puig Sitjes et al. "
         f"2021). With every coil on from 0 s they are {_tiles(reg['on'])} at the same time, each lower"
         f"{'' if all(o < f for o, f in zip(reg['on'], reg['off'], strict=True)) else ' (NOT each lower)'}. At the "
-        "operating point no tile nears the limit: the control loop is a safety net that stays idle. Every coil off, "
+        "operating point no tile nears the limit: the tile-temperature control loop is a safety net that stays idle "
+        "(the version-14 toroidal-current event, model.event, is where the control coils act). Every coil off, "
         f"{', '.join(detached_off) or 'no divertor'} {'is' if len(detached_off) == 1 else 'are'} detached (target "
         f"temperature held at T* = {1000 * params['ionisationCost'] / params['sheathGamma']:.2f} eV); {validity}"
         + overload_text(reg, params) +
@@ -603,6 +655,8 @@ def build() -> dict:
     fixtures = share_fixtures(inputs.params)
     scan = model.detachment_scan(m)
     dfix = detachment_fixtures(model.detachment_fixtures(m, scan))
+    ev = event_record(event.event_report(m))
+    event.check_required(ev)  # version 14 (D-056): the build stops if the midpoint event is not produced
     if not reg["ok"]:
         raise ValueError(f"MODEL.md regime requirements not met: coils off {reg['off']}, all on {reg['on']}, "
                          f"all on with seeding at fRadMax {reg['seeded']}, limit {reg['limit']}")
@@ -628,6 +682,7 @@ def build() -> dict:
             "shareFixtures": fixtures,
             "detachmentFixtures": dfix,
             "limitations": limitations(reg, inputs.params, unc, fixtures, scan, dfix),
+            "event": ev,
         },
         "geometryProvenance": provenance(
             "derived",
@@ -665,12 +720,19 @@ def build() -> dict:
                       f"edge at P_heat {model.ATTACH_RANGE[0]:g}–{model.ATTACH_RANGE[1]:g} MW at {model.REGIME_STEP * dt:g} "
                       f"s; the anchor state, steady, at P_div {model.ANCHOR_PDIV:g} MW (P_heat "
                       f"{model.ANCHOR_PDIV / (1 - inputs.params['fRad']):.2f} MW); the build's fold guard, the hottest "
-                      "divertor's edge across its fold in load"),
+                      "divertor's edge across its fold in load; version 14 (D-056), reported in model.event, outside "
+                      "the golden time range: the predicted toroidal-current event from t_0 = "
+                      f"{ev['scenario']['t0']:.2f} s (I_tor 22 kA) to {ev['scenario']['tEnd']:g} s in steps of "
+                      f"{ev['scenario']['step']:g} s on the target coordinate s (0 to "
+                      f"{inputs.params['elementLength']:g} m), coils off and with the control loop, at the midpoint of "
+                      f"the sourced band and at its {len(ev['corners'])} corners"),
             t_start=0.0,
             t_end=t_end,
             sources=[wout_src, source(f"Model specification {MODEL_SPEC} (version {MODEL_VERSION}, D-027)", MODEL_SPEC),
                      source("Śleczka et al., Modulation of the strike line position using control coils in Wendelstein "
-                            "7-X, EPS 2018 P2.1020 (coil sweep: 600 A at 5 Hz moved the strike line a few cm; D-046)",
+                            "7-X, EPS 2018 P2.1020 (full paper: ±600 A at 5 Hz moved the vertical-target strike line 14 cm peak to "
+                            "peak, 7 cm towards the gap at +600 A, the horizontal one up to 20 cm; DC up to 2500 A; "
+                            "k_cc and the cap of version 14, D-056)",
                             "https://indico.ipp.cas.cz/event/13/contributions/110/"),
                      source("Effenberg et al., Nucl. Fusion 59 (2019): high radiative power losses (≥ 80 %) reduce the "
                             "divertor heat loads globally by 2/3, for a loss of ≥ 15 % in the stored energy (D-047)",
@@ -703,7 +765,27 @@ def build() -> dict:
                             "MW, n_sep 4–6·10¹⁹ m⁻³) was attached (the anchor-attached fixture, D-053)", JAK20_URL),
                      source("Stangeby, Basic physical processes and reduced models for plasma detachment, Plasma Phys. "
                             "Control. Fusion 60 (2018) 044022 (abstract): pressure-momentum loss begins below ~10 eV, very "
-                            "strong by 1 eV (the tTargetMin label, D-052)", "https://doi.org/10.1088/1361-6587/aaacf6")],
+                            "strong by 1 eV (the tTargetMin label, D-052)", "https://doi.org/10.1088/1361-6587/aaacf6"),
+                     source("Geiger et al., IAEA FEC 2010 THC/P2-02: freely evolving bootstrap current, standard "
+                            "configuration, 2.5 T, n_e0 = 1.5e20 m^-3, 7 MW ECRH, 43 kA on an L/R time of about 40 s; "
+                            "current drive insufficient at O2 densities (version 14, D-056)",
+                            "n/a (IAEA FEC 2010 paper THC/P2-02; no URL recorded)"),
+                     source("Lore et al., Nucl. Fusion 59 (2019): mimic configurations of the toroidal-current overload, "
+                            "22-32 kA target-edge overload, 43 kA stripe 3-7 cm from the pumping gap, 1-2 cm per ~5 kA "
+                            "(version 14, D-056)", LORE19_URL),
+                     source("Boscary et al., EUROfusion WPS1-CP(16)16491: target elements rated 10 MW/m² on the main "
+                            "area, 5 MW/m² at the top end and 2 MW/m² at the edge tile; Table 1 (594 mm, 23 top tiles) "
+                            "(version 14, D-056)", "n/a (EUROfusion preprint WPS1-CP(16)16491; no URL recorded)"),
+                     source("Hölbe et al., EUROfusion WPS1-PR(16)16074: the 22 kA transitional phase overloads the "
+                            "divertor edge; element ends qualified for up to 3 MW/m² (version 14, D-056)",
+                            "n/a (EUROfusion preprint WPS1-PR(16)16074; no URL recorded)"),
+                     source("Gao et al., Nucl. Fusion 63 (2023) 026031: integral strike-line width ≈ 10 cm; I_cc +1 → "
+                            "−1 kA raised the simulated baffle load 0.6 → 1.5 MW/m² (version 14, D-056)", GAO23_URL),
+                     source("Naujoks et al., Contrib. Plasma Phys. 2026: W7-X's measured OP2 overloads were not fixed by "
+                            "the control coils, trim coils or ECCD; only heavy seeding reduced them (version 14, D-056)",
+                            NAUJOKS26_URL),
+                     source("Puig Sitjes et al., JINST 2019 (arXiv:1910.04270): pumping-gap panels limited to 0.2 MW/m² "
+                            "and 200 °C (version 14, D-056)", "https://arxiv.org/abs/1910.04270")],
             outcome="not-applicable",
             details=("Reduced model, not a W7-X simulation: physics inputs are W7-X orders of magnitude; strip width "
                      "illustrative; coil sweep from Śleczka et al. (EPS 2018 P2.1020), coil field estimated; seeding "
@@ -718,7 +800,11 @@ def build() -> dict:
                      f"({sum(f['matches'] is True for f in dfix)} of "
                      f"{sum(f['status'] == 'computed' for f in dfix)} computable match, "
                      f"{sum(f['matches'] is False for f in dfix)} not; "
-                     f"{sum(f['status'] == 'notComputable' for f in dfix)} not computable). Its only other check is "
+                     f"{sum(f['status'] == 'notComputable' for f in dfix)} not computable); the version-14 "
+                     "toroidal-current event (a predicted scenario) with Hölbe et al. 2016, Lore et al. 2019 and "
+                     f"Śleczka et al. 2018 in model.event.fixtures ({sum(bool(f['matches']) for f in ev['fixtures'])} "
+                     f"of {len(ev['fixtures'])} match, three of them consistency checks of sourced inputs). Its only "
+                     "other check is "
                      "internal: the renderer's TypeScript port is checked against the golden "
                      f"checkpoints of this Python reference to relativeTolerance {model.RELATIVE_TOLERANCE:g}."),
             runtime=RUNTIME,

@@ -20,11 +20,14 @@ const art = fiveTargetScenario(saved);
  * Version 12 (D-053): at the view's power every divertor is detached, so the attached and "near detachment" markers are
  * exercised on an explicitly illustrative copy at 2x P_heat (16.5 MW in the view's scenario, beyond the W7-X ECRH
  * operating point): measured, every coil off, after 2 s: attached at T_t 10.4–12.8 eV with fRad 0.3; with the
- * seeding target 0.35, D1, D3 and D5 attached below 8 eV (5.8, 7.2, 6.4 eV: "near") and D2, D4 attached (8.6, 8.3 eV).
+ * seeding target 0.35, D1, D3 and D5 attached below 8 eV (5.8, 7.2, 6.4 eV: "near") and D2, D4 attached (8.6, 8.3 eV)
+ * (version 12; at version 14, with T_λ re-derived at 7 MW and the copy held at 15 MW, D3 is attached above 8 eV).
  */
 const hot2x = (() => {
   const a: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
-  a.model.parameters.Pheat.value *= 2;
+  // Version 14 (D-056) lowered the nominal P_heat to 7 MW; the copy keeps its absolute power, 15 MW (2× version 12's
+  // 7.5 MW), so it still has attached divertors to judge. A test-only stress copy, not the view.
+  a.model.parameters.Pheat.value = 15;
   return fiveTargetScenario(a);
 })();
 
@@ -60,7 +63,7 @@ test('D-051 the correction control: a labelled model radiogroup, default Full wi
   expect(screen.getByTestId('error-field-correction')).toHaveTextContent(/not part of the control loop/);
 });
 
-test('D-051 before Start reactor the panel shows the steady mean-power split; Full is the symmetric split, so nothing moves', () => {
+test('D-051 before Start the plasma the panel shows the steady mean-power split; Full is the symmetric split, so nothing moves', () => {
   const sim = startupSimulation(art);
   const idle = meanPowerModel(art);
   render(<PowerFlow sim={sim} art={art} idle={idle} idleHeating={scenarioHeating(art).mean} />);
@@ -245,7 +248,8 @@ test('D-052 D-053 a divertor near detachment (attached, below 8 eV) is marked "o
   render(<><PowerFlow sim={sim} art={hot2x} /><StrikeMonitor sim={sim} /><ParticleReadout sim={sim} tracks={tracks} followed={null} onFollow={() => {}} /></>);
   const { regimes, coldest } = sweepRegimes(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, 0.005);
   const near = regimes.flatMap((g, k) => (g === 'near' ? [k] : []));
-  expect(regimes).toEqual(['near', 'attached', 'near', 'attached', 'near']);
+  // Re-measured at version 14 (the re-derived T_λ at 7 MW shifts D3 to just above 8 eV): D1 and D5 near, the rest attached.
+  expect(regimes).toEqual(['near', 'attached', 'attached', 'attached', 'near']);
   // An attached divertor at or above 8 eV carries no marker; nothing here is detached.
   for (const k of [1, 3]) {
     expect(screen.queryByTestId('flow-near-' + k)).toBeNull();

@@ -4,6 +4,7 @@
 import { controlRamp, type AppliedControls, type RampSpec } from './controlRamp';
 import { checkCorrection, cloneState, type Diagnostics, type EdgeSolution, type HeatModel, type ModelState } from './model';
 import { DEFAULT_CORRECTION, type Correction } from './types';
+import { EventStepper, eventEnd, midpointBand, windowStart, type Band, type EventInputs, type EventSample } from './event';
 
 export class Simulation {
   readonly model: HeatModel;
@@ -37,6 +38,18 @@ export class Simulation {
   private fieldCache: { n: number; key: string; B: Float64Array } | null = null;
   /** Bumped on every change, so derived values can be cached by it. */
   version = 0;
+  /**
+   * Version 14 (D-056): the predicted edge-tile event, if attached. It runs on its own coordinate and clock (pulse time =
+   * t_0 + this simulation's time) and is advanced with every step of this simulation and reset with it.
+   */
+  event: EventSim | null = null;
+
+  /** Attach the event (it starts at t_0 with the coils off) and keep it in step with this simulation. */
+  attachEvent(event: EventSim): EventSim {
+    this.event = event;
+    event.advanceTo(this.time);
+    return event;
+  }
 
   constructor(model: HeatModel, start: ModelState, private readonly responseSeconds = 0) {
     this.model = model;
@@ -103,6 +116,7 @@ export class Simulation {
       this.applied = this.ramp(this.st.n);
       if (this.st.n >= this.endStep) this.ramp = this.rampSpec = undefined;
     }
+    this.event?.advanceTo(this.time);
     this.changed();
   }
 
@@ -149,6 +163,7 @@ export class Simulation {
     this.corr = DEFAULT_CORRECTION;
     this.ramp = this.rampSpec = undefined;
     this.controlTime = 0;
+    this.event?.reset();
     this.changed();
   }
 
@@ -211,6 +226,112 @@ export class Simulation {
 
   private changed(): void {
     this.version++;
+    for (const fn of this.listeners) fn();
+  }
+}
+
+/**
+ * Version 14 (D-056): the predicted toroidal-current event as the view runs it, on the event's own clock. Pulse time is
+ * t_0 + the view's model time (t_0 ≈ 28.7 s, I_tor = 22 kA: below it the configuration is limited and not modelled),
+ * advanced in whole event steps Δt_ev with the reference stepper (event.ts), so the view's numbers are the headless
+ * run's. The loop is the control-loop switch. On when the plasma starts, the view calls `preRamp`: the policy runs from
+ * the pulse start and pre-sets I_cc before t_0, as the build's loop does. Switched on during the pulse it starts from the
+ * coil current in force (0 at first), ramp-limited, with no pre-ramp. Switched off,
+ * the coils ramp back to 0 at the ramp rate. Past t_end the event holds its last state (the modelled window ends).
+ */
+export class EventSim {
+  readonly inputs: EventInputs;
+  readonly band: Band;
+  private stepper: EventStepper;
+  private now: EventSample;
+  private listeners = new Set<() => void>();
+
+  constructor(inputs: EventInputs, band: Band = midpointBand(inputs.p)) {
+    this.inputs = inputs;
+    this.band = band;
+    this.stepper = new EventStepper(inputs, band, { loop: false });
+    this.now = this.stepper.sample();
+  }
+
+  get p() {
+    return this.inputs.p;
+  }
+
+  /** The window start t_0 and end t_end (s, time in the pulse). */
+  get window(): { t0: number; tEnd: number } {
+    return { t0: windowStart(this.p), tEnd: eventEnd(this.p) };
+  }
+
+  /** The state in force now (I_tor, per divertor I_cc, s, zone loads and load/rating, gap fraction, f). */
+  get sample(): EventSample {
+    return this.now;
+  }
+
+  get loop(): boolean {
+    return this.stepper.loop;
+  }
+
+  /** Whether the pulse clock has passed the end of the modelled window. */
+  get ended(): boolean {
+    return this.stepper.n >= this.stepper.grid.nEnd;
+  }
+
+  private preRampedAtStart = false;
+
+  /** Whether the loop was on when the pulse started, so it pre-set I_cc before t_0 (`preRamp`). */
+  get preRamped(): boolean {
+    return this.preRampedAtStart;
+  }
+
+  /**
+   * The loop on at the start of the run: run the reference policy from the pulse start (t ≥ 0) to t_0 with the same
+   * stepper the build uses (forecasting window times only), so each I_cc,k starts at its pre-ramped value. This is the
+   * limited phase below 22 kA, which the model does not cover (D-056). Only at t_0, before the event has advanced, and
+   * only with the loop on; returns whether it pre-ramped.
+   */
+  preRamp(): boolean {
+    if (!this.stepper.loop || this.stepper.n !== 0 || this.preRampedAtStart) return false;
+    const st = new EventStepper(this.inputs, this.band, { loop: true, fromStep: -this.stepper.grid.nPre });
+    while (st.n < 0) st.step();
+    this.stepper = st;
+    this.preRampedAtStart = true;
+    this.now = st.sample();
+    this.changed();
+    return true;
+  }
+
+  /** The loop on or off from the step in force (switched on mid-run there is no pre-ramp: it was not forecasting before). */
+  setLoop(on: boolean): void {
+    if (this.stepper.loop === on) return;
+    this.stepper.loop = on;
+    this.now = this.stepper.sample();
+    this.changed();
+  }
+
+  /** Advance to `seconds` after t_0 (whole event steps; never backwards; held at t_end). */
+  advanceTo(seconds: number): void {
+    const g = this.stepper.grid;
+    const target = Math.min(g.nEnd, Math.floor(seconds / g.dt + 1e-9));
+    if (target <= this.stepper.n) return;
+    while (this.stepper.n < target) this.stepper.step();
+    this.now = this.stepper.sample();
+    this.changed();
+  }
+
+  /** Back to t_0, every I_cc 0, f = fRad; the loop stays as switched (the switch is not part of the state). */
+  reset(): void {
+    this.stepper = new EventStepper(this.inputs, this.band, { loop: this.stepper.loop });
+    this.preRampedAtStart = false;
+    this.now = this.stepper.sample();
+    this.changed();
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private changed(): void {
     for (const fn of this.listeners) fn();
   }
 }

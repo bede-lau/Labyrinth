@@ -40,7 +40,7 @@ test('version 12 (D-053): at the scenario power (1.1x, not retuned) no coils-off
   expect(SCENARIO_POWER).toBe(1.1);
   const off = peaks(false);
   const none = peaks(false, false, 'none');
-  // Measured (D-053): full correction 190.5 / 202.1 / 195.7 / 200.6 / 192.4 °C (the coolest prints as 190: 190.49…); none
+  // Measured at version 14 (7 MW): 179–190 °C full, 284 °C hottest uncorrected (SCENARIO_PEAKS_C). Version 12 (D-053): full correction 190.5 / 202.1 / 195.7 / 200.6 / 192.4 °C (the coolest prints as 190: 190.49…); none
   // 224.5 / 302.9 / 212.8 / 256.8 / 54.3 °C.
   // The view's sentence prints these at whole degrees: claimed (SCENARIO_PEAKS_C) vs computed here.
   expect([whole(Math.min(...off.out)), whole(Math.max(...off.out))]).toEqual([...SCENARIO_PEAKS_C.full]);
@@ -69,7 +69,7 @@ test('the physical sweep lowers every peak by a few percent (D-046), and every c
 });
 
 test("what the view says about overload (D-053): at a mean heating of the envelope's uncorrected power the view's hottest uncorrected target passes the limit, and with full correction every target stays below", { timeout: 300_000 }, () => {
-  // A copy whose scenario heats with a mean of OVERLOAD_PHEAT_MW.none (16.2 MW): an illustrative overload, not the view.
+  // A copy whose scenario heats with a mean of OVERLOAD_PHEAT_MW.none (15.8 MW at version 14): an illustrative overload, not the view.
   const hot: HeatfieldArtifact = JSON.parse(JSON.stringify(saved));
   hot.model.parameters.Pheat.value *= OVERLOAD_PHEAT_MW.none / scenarioHeating(fiveTargetScenario(saved)).mean;
   expect(scenarioHeating(fiveTargetScenario(hot)).mean).toBeCloseTo(OVERLOAD_PHEAT_MW.none, 9);

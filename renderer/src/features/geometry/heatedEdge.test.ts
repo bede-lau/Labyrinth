@@ -163,7 +163,7 @@ test('cold startup heats the core before the edge (0-D energy balance); no tile 
   const late = [8, 9, 10].map((t) => energy.lossPower(t) / energy.heating(t));
   late.forEach((r) => expect(Math.abs(r - 1)).toBeLessThan(0.05));
   // Version 12 (D-053, W7-X's measured wetted area): at the scenario power no tile nears the limit in the 12 s the
-  // view shows (it reached it within 12 s up to version 11). Measured: the hottest tile ≈ 202 °C (SCENARIO_PEAKS_C).
+  // view shows (it reached it within 12 s up to version 11). Measured: the hottest tile ≈ 190 °C at version 14 (≈ 202 °C at version 12; SCENARIO_PEAKS_C).
   sim.advance(Math.round((12 - sim.time) / dt));
   const peaks = sim.coils.map((_, k) => sim.peakTileC(k));
   expect(Math.max(...peaks)).toBeLessThan(tileLimit / 2);

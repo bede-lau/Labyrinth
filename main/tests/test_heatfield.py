@@ -13,7 +13,7 @@ from referencing import Registry, Resource
 
 from labyrinth_main import build_artifacts
 from labyrinth_main.common import io, paths
-from labyrinth_main.features.heatfield import artifact, grids, model
+from labyrinth_main.features.heatfield import artifact, event, grids, model
 
 N_THETA, N_PHI = 48, 72
 TAU = 2 * math.pi
@@ -261,13 +261,13 @@ def test_H3_four_schematic_diverters_at_quarter_turns():
 
 
 # ---- H4: the reference model ----------------------------------------------------------------------------------------
-MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 11 (Pheat and wettedArea set the operating point)
-    "Tcore0": (3.538761, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
+MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 14 (D-056: Pheat 7 MW, re-derived T_λ, Tcore0)
+    "Tcore0": (3.44288, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.1374099, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
-    "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.5, "MW"), "fRad": (0.3, "–"),
-    "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.4865109, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.1347278, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.0, "MW"), "fRad": (0.3, "–"),
+    "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.4865108, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
     "ionisationCost": (0.03, "keV"), "recombinationEnergy": (0.0136, "keV"),  # version 11 (D-052)
     "nSep": (4.0e19, "m⁻³"), "ionMass": (1.0, "u"), "incidence": (0.03490659, "rad"), "keV": (1.602177e-16, "J"),
@@ -280,6 +280,15 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 11 (Phe
     "shareKappa2": (0.70, "per 1e-4"), "errorFieldPhase1": (2.042035, "rad"), "errorFieldPhase2": (1.466077, "rad"),
     "unitPhaseOffset": (0.2617994, "rad"), "trimCurrent": (109.0, "A"), "controlCurrent": (480.0, "A"),
     "tTargetMin": (0.008, "keV"),
+    # version 14 (D-056): the toroidal-current event on the target coordinate s
+    "currentInf": (43.0, "kA"), "currentTau": (40.0, "s"), "currentWindowStart": (22.0, "kA"),
+    "strikeAt43": (0.05, "m"), "strikeAt43Low": (0.03, "m"), "strikeAt43High": (0.07, "m"),
+    "strikeShift": (0.0027, "m/kA"), "strikeShiftLow": (0.0014, "m/kA"), "strikeShiftHigh": (0.004, "m/kA"),
+    "coilShift": (0.117, "m/kA"), "coilShiftHigh": (0.17, "m/kA"), "footprintWidth": (0.1, "m"),
+    "elementLength": (0.594, "m"), "edgeTileLength": (0.02582609, "m"), "targetCells": (299.0, "–"),
+    "ratingEdge": (2.0, "MW/m²"), "qualificationEdge": (3.0, "MW/m²"), "ratingTopEnd": (5.0, "MW/m²"),
+    "ratingMain": (10.0, "MW/m²"), "coilCurrentMax": (2.5, "kA"), "coilRampRate": (1.0, "kA/s"),
+    "loopMargin": (0.9, "–"), "loopHorizon": (10.0, "s"), "eventStep": (0.1, "s"), "eventEndTau": (5.0, "–"),
 }
 
 
@@ -469,9 +478,10 @@ def test_H4_the_core_temperature_follows_from_iss04_energy_confinement():
     c = m.confinement()
     # rho 2/3 iota from the written surfaces (0.625 and 0.75): W7-X ~0.9
     assert 0.88 < inp.iota23 < 0.91
-    # ISS04 at W7-X size and 7.5 MW: ~0.15 s, ~1.1 MJ in ~30 m^3, <T> ~1.3 keV, T_0 ~3.4 keV (W7-X: 3-4 keV)
-    assert c["tauE"] == pytest.approx(0.149, rel=0.01) and c["volume"] == pytest.approx(30.5, rel=0.01)
-    assert c["energy"] == pytest.approx(1.12e6, rel=0.01) and c["meanT"] == pytest.approx(1.27, rel=0.01)
+    # ISS04 at W7-X size and 7 MW (version 14; 7.5 MW until version 12: 0.149 s, 1.12 MJ, 1.27 keV): ~0.16 s, ~1.1 MJ
+    # in ~30 m^3, <T> ~1.24 keV, T_0 ~3.4 keV (W7-X: 3-4 keV)
+    assert c["tauE"] == pytest.approx(0.1555, rel=0.01) and c["volume"] == pytest.approx(30.5, rel=0.01)
+    assert c["energy"] == pytest.approx(1.088e6, rel=0.01) and c["meanT"] == pytest.approx(1.237, rel=0.01)
     assert c["axisT"] == pytest.approx(p["Tcore0"], rel=1e-6)
     # stored energy is the profile integral: 3 n keV V (T_e + (T_0 - T_e)/3)
     assert 3 * p["coreDensity"] * p["keV"] * c["volume"] * (c["edgeT"] + (c["axisT"] - c["edgeT"]) / 3) == pytest.approx(c["energy"], rel=1e-12)
@@ -582,7 +592,8 @@ def test_H4_the_two_point_solution_satisfies_conduction_sheath_and_pressure_bala
     # version 12 (D-053): at the operating point (W7-X's wetted area) every divertor is past the fold: upstream
     # ~0.13-0.15 keV, the target held at T* by the detached closure (below tTargetMin), the conduction still holds
     sol = m.solve(0, (0, 0, 0, 0))
-    assert np.all((0.13 < sol["Tu"]) & (sol["Tu"] < 0.15)) and np.all(sol["Tt"] == m.fold_temperature())
+    # version 14 at 7 MW: 0.129-0.140 keV (version 12 at 7.5 MW: 0.13-0.15)
+    assert np.all((0.125 < sol["Tu"]) & (sol["Tu"] < 0.15)) and np.all(sol["Tt"] == m.fold_temperature())
     assert sol["detached"] == [True] * 4 and np.all(sol["Tt"] < p["tTargetMin"])
     for k in range(4):
         q_par = sol["q_t"][k] * p["MW"] / math.sin(p["incidence"])
@@ -762,7 +773,8 @@ def test_H5_regime_requirements_hold():
     lim = built()["model"]["limitations"]
     for phrase in ("Energy is conserved by construction", "the owner's decision \"Use W7-X's real area\"",
                    "nothing is tuned", "all below the 1200 °C tile limit", "each lower",
-                   "q_peak is an input, not a validation", "the control loop is a safety net that stays idle"):
+                   "q_peak is an input, not a validation",
+                   "the tile-temperature control loop is a safety net that stays idle"):
         assert phrase in lim, phrase
     for gone in ("high-power case", "both kept at MODEL.md's starting values", "NOT all below the limit", "NOT each lower"):
         assert gone not in lim, gone
@@ -781,11 +793,12 @@ def test_H5_regime_requirements_hold():
 
 def test_H5_model_text_states_what_the_model_is():
     m = built()["model"]
-    assert m["version"] == 12 and "version 12" in m["name"] and m["summary"]
+    assert m["version"] == 14 and "version 14" in m["name"] and m["summary"]
     ids = [e["id"] for e in m["equations"]]
     assert ids == ["power", "error-field", "target-load", "two-point", "detachment", "lcfs-map", "field", "strike-line",
-                   "core", "tiles", "radiation"]
-    assert m["equations"][-1]["text"].startswith("f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))")
+                   "core", "tiles", "radiation", "toroidal-current", "strike-position", "target-footprint",
+                   "control-loop"]
+    assert m["equations"][10]["text"].startswith("f_(n+1) = f_n + (r_n − f_n)·(1 − exp(−Δt/τ_rad))")
     assert all(e["text"] and e["meaning"] for e in m["equations"])
     assert m["equations"][0]["text"].startswith("P_k = P_heat·(1 − f_rad)")
     for phrase in ("wrap(x) = x − 2π·floor(x/(2π) + 0.5)", "quasi-steady", "largest fromStep ≤ n",
@@ -811,6 +824,9 @@ def test_H5_model_text_states_what_the_model_is():
         assert phrase in lim, phrase
     assert "two-point model" in m["summary"] and "not a simulation of W7-X" in m["summary"]
     assert "the strip width is illustrative" in m["summary"] and "AC sweep experiment" in m["summary"]
+    # version 14 (D-056): the sweep amplitude is not the measurement, and the event is a predicted scenario
+    assert "is NOT the amplitude of W7-X's AC sweep experiment" in m["summary"] and "PREDICTED" in m["summary"]
+    assert "a few cm at 600 A" not in m["summary"] and "~3 cm peak to peak and mapped" not in lim
     assert "high-power case" not in m["summary"] and "The wetted area is the one W7-X measured" in m["summary"]
     assert "every divertor is detached" in m["summary"] and "no tile nears the 1200 °C limit" in m["summary"]
 
@@ -874,7 +890,22 @@ def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
                 lambda x: x["model"]["detachmentFixtures"][4].update(claimed=1.0),
                 lambda x: x["model"]["detachmentFixtures"][4].update(comparison="equal"),
                 lambda x: x["model"]["detachmentFixtures"][1].update(claimed="ten"),
-                lambda x: x["model"]["golden"]["scenarios"][0]["checkpoints"][0].update(detached=[True])):
+                lambda x: x["model"]["golden"]["scenarios"][0]["checkpoints"][0].update(detached=[True]),
+                # version 14 (D-056): the event, its parameters, fixtures and limitations list
+                lambda x: x["model"].pop("event"), lambda x: x["model"]["parameters"].pop("coilShift"),
+                lambda x: x["model"]["parameters"].pop("ratingEdge"),
+                lambda x: x["model"]["event"]["required"].update(loopWithinRating=False),
+                lambda x: x["model"]["event"]["zones"].pop(),
+                lambda x: x["model"]["event"]["corners"].pop(),
+                lambda x: x["model"]["event"]["corners"][0].pop("failureReason"),
+                lambda x: x["model"]["event"]["fixtures"][0].pop("matches"),
+                lambda x: x["model"]["event"]["fixtures"][0].update(claimed=1.0),
+                lambda x: x["model"]["event"]["priorFixtures"][0].update(status="maybe"),
+                lambda x: x["model"]["event"]["limitations"][0].pop("text"),
+                lambda x: x["model"]["event"]["midpoint"]["series"]["icc"].pop(),
+                lambda x: x["model"]["event"]["midpoint"]["coilsOff"]["overRating"][0].update(edge=1.0),
+                lambda x: x["model"]["event"]["midpoint"]["loop"].pop("timeAtCap"),
+                lambda x: x["model"]["event"].update(extra=1)):
         doc = copy.deepcopy(a)
         bad(doc)
         assert not v.is_valid(doc)
@@ -1577,7 +1608,7 @@ def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
                    "ion-flux-ratio-085: claimed 0.3, not computable", "ion-flux-drop-peak-to-09: claimed 3–5, not computable",
                    "anchor-attached: claimed attached, computed detached (does not match)", "nothing is tuned to them",
                    "No ratio between two detached states is formed", "no momentum-loss factor was added",
-                   "every divertor is attached only above P_heat ≈ 15.7 MW (no correction: ≈ 29.6 MW)",
+                   "every divertor is attached only above P_heat ≈ 15.3 MW (no correction: ≈ 28.8 MW)",
                    "assumes a fixed density", "λ_q ∝ √n", "the total radiated fraction f + (1 − f)(1 − p̄)",
                    "rollover D1 none, D2 none, D3 none, D4 none"):
         assert phrase in lim, phrase
@@ -1623,21 +1654,24 @@ def test_H5_detachment_scan_and_fixtures_claimed_against_computed():
 # ---- version 12 (D-053): W7-X's measured wetted area ----------------------------------------------------------------
 def test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown():
     """H20 (D-053, MODEL.md version 12): the wetted area is W7-X's measured one (machine-wide A_wet = P_div/q_peak =
-    1.5 m², Jakubowski et al. 2021), derived by its definition with T_lambda re-derived, not tuned; at 7.5 MW no tile
-    nears the limit and every divertor is detached (T_t held at T*); the power envelope (powerAtLimit,
-    attachedAbove, heating capability) is reported; the spec's measured numbers reproduce."""
+    1.5 m², Jakubowski et al. 2021), derived by its definition with T_lambda re-derived, not tuned; at the operating
+    point no tile nears the limit and every divertor is detached (T_t held at T*); the power envelope (powerAtLimit,
+    attachedAbove, heating capability) is reported; the spec's measured numbers reproduce. Amended by version 14 (D-056):
+    P_heat 7 MW, so T_lambda and Tcore0 are re-derived (wettedArea's last digit moves) and every measured number below
+    is the version-14 one (the version-12 values at 7.5 MW, superseded, are kept in the comments)."""
     a = built()
     inp = written_inputs()
     p = inp.params
     m = model.Model(inp)
     # the parameters: sourced and re-derived by their definitions (7 significant figures), nothing tuned
-    assert (p["wettedArea"], p["widthRefTu"], p["Tcore0"], p["kRef"], p["Pheat"]) == (0.4865109, 0.1374099, 3.538761,
-                                                                                        300.0, 7.5)
+    # version 12 (superseded): (0.4865109, 0.1374099, 3.538761, 300.0, 7.5)
+    assert (p["wettedArea"], p["widthRefTu"], p["Tcore0"], p["kRef"], p["Pheat"]) == (0.4865108, 0.1347278, 3.44288,
+                                                                                        300.0, 7.0)
     area, t_lambda = model.derive_wetted_area(inp)
     assert float(f"{area:.7g}") == p["wettedArea"] and float(f"{t_lambda:.7g}") == p["widthRefTu"]
     assert float(f"{m.confinement()['axisT']:.7g}") == p["Tcore0"]
     assert m.machine_wetted_area() == pytest.approx(model.MACHINE_WETTED_AREA, rel=model.MACHINE_WETTED_AREA_TOLERANCE)
-    assert m.power_shares().sum() == pytest.approx(5.25, rel=1e-12)  # P_div, so the saturated 1.5 m² applies
+    assert m.power_shares().sum() == pytest.approx(4.9, rel=1e-12)  # P_div >= 4 MW, so the saturated 1.5 m² applies
     # the build refuses a wetted area that does not give the machine-wide 1.5 m²
     class OtherArea(model.Model):
         def machine_wetted_area(self):
@@ -1648,11 +1682,13 @@ def test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown()
     assert m.check_stability() == pytest.approx(0.4448, abs=5e-5) and "here 0.4448" in a["model"]["discretization"]
     # the spec's measured numbers: coils off, every coil on, seeded (step 3000, full correction), uncorrected from 0
     reg = model.regime(m, a["model"]["golden"]["scenarios"])
-    assert [round(v, 1) for v in reg["off"]] == [205.6, 161.1, 158.6, 204.0]
-    assert [round(v, 1) for v in reg["on"]] == [201.2, 159.2, 156.7, 199.7]
-    assert [round(v, 1) for v in reg["seeded"]] == [100.3, 83.2, 82.2, 99.7]
+    # version 12 at 7.5 MW (superseded): off 205.6/161.1/158.6/204.0, on 201.2/159.2/156.7/199.7, seeded
+    # 100.3/83.2/82.2/99.7, uncorrected 245.1/193.8/222.6/77.0
+    assert [round(v, 1) for v in reg["off"]] == [193.3, 152.0, 149.7, 191.8]
+    assert [round(v, 1) for v in reg["on"]] == [189.2, 150.3, 148.0, 187.8]
+    assert [round(v, 1) for v in reg["seeded"]] == [95.5, 79.6, 78.6, 94.9]
     unc = model.uncorrected(m, a["model"]["golden"]["scenarios"])
-    assert [round(v, 1) for v in unc["offFromZero"]] == [245.1, 193.8, 222.6, 77.0]
+    assert [round(v, 1) for v in unc["offFromZero"]] == [229.9, 182.3, 209.1, 73.8]
     assert reg["ok"] is True and reg["machineWettedArea"] == m.machine_wetted_area()
     # every divertor detached, T_t held at T* (below tTargetMin) by the detached closure, at f 0-0.3, full and none
     for f in (0.0, 0.1, 0.2, 0.3):
@@ -1661,33 +1697,288 @@ def test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown()
             assert sol["detached"] == [True] * 4 and np.all(sol["Tt"] == m.fold_temperature())
     assert m.fold_temperature() < p["tTargetMin"]
     assert [model.rollover(m, k) for k in range(4)] == [None] * 4
-    # the build's fold guard still crosses a real fold (in load): about 1.7 times the hottest coils-off load
+    # the build's fold guard still crosses a real fold (in load): about 1.8 times the hottest coils-off load (version 12
+    # at 7.5 MW: about 1.7)
     load = float(m.power_shares()[0] * m.solve(0, (0, 0, 0, 0))["b"][0])
-    assert 1.6 < m.fold_load(0) / load < 1.8
+    assert 1.7 < m.fold_load(0) / load < 1.9
     # the power envelope (reported, not required; the build only): the hottest coils-off tile reaches the limit at
-    # ≈ 18.3 MW (full) and ≈ 16.2 MW (none) after 10 s; every divertor is attached above ≈ 15.7 / 29.6 MW
+    # ≈ 17.9 MW (full) and ≈ 15.8 MW (none) after 10 s; every divertor is attached above ≈ 15.3 / 28.8 MW (version 12:
+    # 18.3 / 16.2 and 15.7 / 29.6 MW; the envelope moves because T_lambda is re-derived at 7 MW)
     lim = a["model"]["limitations"]
-    for phrase in ("207 °C at 7.5 MW and 1011 °C at 17 MW with full correction",
-                   "247 °C at 7.5 MW and 1339 °C at 17 MW with none",
-                   "P_heat ≈ 18.3 MW with full correction and ≈ 16.2 MW with none",
+    for phrase in ("214 °C at 7.5 MW and 1070 °C at 17 MW with full correction",
+                   "256 °C at 7.5 MW and 1417 °C at 17 MW with none",
+                   "P_heat ≈ 17.9 MW with full correction and ≈ 15.8 MW with none",
+                   "the uncorrected value is 15.8 MW against a capability of about 16–16.3 MW",
                    "12 halvings of 5–40 MW", "8.5 + 7 + 0.8 ≈ 16.3, given as about 16 MW",
                    "sum of system figures, not a published total", "not a pass/fail", "hot spots",
                    "every divertor is on the reduced detached closure, which holds T_t at T* = 4.29 eV by design",
                    "\"outside the attached model\" marks only an attached divertor below tTargetMin; there is none",
-                   "attached only above P_heat ≈ 15.7 MW (no correction: ≈ 29.6 MW)", "A_wet = 0.4865109 m²",
+                   "attached only above P_heat ≈ 15.3 MW (no correction: ≈ 28.8 MW)", "A_wet = 0.4865108 m²",
                    "machine-wide A_wet = P_div/q_peak is 1.5000 m²", "0.6 has no physical basis"):
         assert phrase in lim, phrase
     # the bisected powers really bracket the limit at step 10000 (one batched run), and the batched tile run equals the
     # full model run bit for bit
-    t = model.hottest_tiles(m, [(18.3258 - 0.01, "full"), (18.3258 + 0.01, "full"), (16.2067 - 0.01, "none"),
-                                (16.2067 + 0.01, "none")])
+    t = model.hottest_tiles(m, [(17.8815 - 0.01, "full"), (17.8815 + 0.01, "full"), (15.8136 - 0.01, "none"),
+                                (15.8136 + 0.01, "none")])
     assert t[0] < p["tileLimit"] <= t[1] and t[2] < p["tileLimit"] <= t[3]
     cases = [(11.0, "none"), (7.5, "full"), (19.0, "full"), (14.0, "none")]  # stacked, both corrections
     assert model.hottest_tiles(m, cases, 400) == [
         max(model.run(model.Model(inp.with_params(Pheat=ph)), model.correction_schedule(c), [400])[0][0]["peakTileC"])
         for ph, c in cases]
-    assert model.attached_above(m, "full") == pytest.approx(15.73, abs=0.005)
+    assert model.attached_above(m, "full") == pytest.approx(15.35, abs=0.005)  # version 12: 15.73
     urls = [src["url"] for src in a["provenance"]["sources"]]
     assert "https://doi.org/10.1088/1741-4326/ac1b68" in urls and "https://arxiv.org/abs/2001.02067" in urls
     assert (model.POWER_RANGE, model.POWER_BISECTIONS, model.LIMIT_STEP) == ((5.0, 40.0), 12, 10000)
     assert (model.HEATING_CAPABILITY_MW, model.ATTACH_RANGE, model.ATTACH_BISECTIONS) == (16.0, (1.0, 60.0), 30)
+
+
+# ---- version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles, the control coils as the fix --
+@lru_cache(maxsize=1)
+def event_record() -> dict:
+    return built()["model"]["event"]
+
+
+def _p() -> dict:
+    return written_inputs().params
+
+
+def test_H21_version_14_parameters_are_sourced_or_labelled_estimates():
+    """H21: every version-14 parameter carries its source (D-056's sources and DOIs) or is labelled an estimate with its
+    basis; P_heat is the scenario's 7 MW; the sweepAmplitude record is corrected and the sweep is not the protection."""
+    params = built()["model"]["parameters"]
+    d = {k: v["description"] for k, v in params.items()}
+    assert params["Pheat"]["value"] == 7.0 and "Geiger et al., IAEA FEC 2010 THC/P2-02" in d["Pheat"]
+    for key in ("currentInf", "currentTau"):
+        assert "Geiger et al., IAEA FEC 2010 THC/P2-02" in d[key], key
+    for key in ("strikeAt43", "strikeShift", "currentWindowStart"):
+        assert "doi:10.1088/1741-4326/ab18d1" in d[key], key
+    assert "Hölbe et al., WPS1-PR(16)16074" in d["currentWindowStart"]
+    assert "Śleczka et al., EPS 2018 P2.1020" in d["coilShift"] and "7 cm" in d["coilShift"]
+    assert "20 cm" in d["coilShiftHigh"]
+    assert "doi:10.1088/1741-4326/acaf0e" in d["footprintWidth"] and "10 cm" in d["footprintWidth"]
+    for key in ("ratingEdge", "ratingTopEnd", "ratingMain", "elementLength", "edgeTileLength"):
+        assert "Boscary et al., WPS1-CP(16)16491" in d[key], key
+    assert "Hölbe et al., WPS1-PR(16)16074" in d["qualificationEdge"] and "Not used for pass/fail" in d["qualificationEdge"]
+    assert "2500 A" in d["coilCurrentMax"] and "Füllenbach" in d["coilCurrentMax"]
+    # estimates are labelled, with their basis
+    assert "ESTIMATE" in d["edgeTileLength"] and "594 mm / 23" in d["edgeTileLength"]
+    assert "ESTIMATE" in d["coilRampRate"] and "625 A" in d["coilRampRate"] and "79 kA/s" in d["coilRampRate"]
+    assert "an estimate" in d["strikeShift"] and "an estimate" in d["coilShift"]
+    assert "not tuned" in d["loopMargin"] and "fixed before the event was run" in d["loopHorizon"]
+    # values as D-056 states them
+    p = _p()
+    assert (p["currentInf"], p["currentTau"], p["currentWindowStart"]) == (43.0, 40.0, 22.0)
+    assert (p["strikeAt43"], p["strikeShift"], p["coilShift"], p["footprintWidth"]) == (0.05, 0.0027, 0.117, 0.1)
+    assert (p["strikeAt43Low"], p["strikeAt43High"], p["strikeShiftLow"], p["strikeShiftHigh"], p["coilShiftHigh"]) == (
+        0.03, 0.07, 0.0014, 0.004, 0.17)
+    assert p["edgeTileLength"] == pytest.approx(0.594 / 23, rel=1e-6)
+    assert (p["ratingEdge"], p["ratingTopEnd"], p["ratingMain"], p["qualificationEdge"], p["coilCurrentMax"]) == (
+        2.0, 5.0, 10.0, 3.0, 2.5)
+    # the sweep: corrected record, not the protection
+    assert "NOT the measurement" in d["sweepAmplitude"] and "14 cm peak to peak" in d["sweepAmplitude"]
+    assert "NOT the protection" in d["sweepAmplitude"] and "up to 20 cm" in d["sweepAmplitude"]
+
+
+def test_H22_the_target_footprint_conserves_power_and_gives_zone_peaks_and_the_gap_fraction():
+    """H22: on the target coordinate s the footprint is a Gaussian of integral width λ_int whose peak is the v12 plate
+    load; over L_wet,k = A_wet w_k/(b_k λ_int) it carries exactly the divertor's plate power, split exactly between the
+    gap (s < 0), the element and beyond it; each zone takes the Gaussian at its nearest point (the grid agrees)."""
+    p, m, ev = _p(), model.Model(written_inputs()), event_record()
+    sig = event.sigma_s(p)
+    assert sig == pytest.approx(0.1 / math.sqrt(2 * math.pi), rel=1e-12) and ev["footprint"]["sigma"] == pytest.approx(sig)
+    sol = m.solve(0, (0, 0, 0, 0), p["fRad"])
+    plate_power = m.power_shares((0, 0, 0, 0), p["fRad"]) * sol["plateFraction"]
+    for k in range(4):
+        q = float(sol["q_plate"][k])
+        assert ev["footprint"]["platePeak"][k] == pytest.approx(q, rel=2e-6)
+        lw = event.wetted_length(p, float(sol["b"][k]), float(sol["w"][k]))
+        assert q * p["footprintWidth"] * lw == pytest.approx(plate_power[k], rel=1e-12)  # power conserved
+        for s_k in (-0.06, -0.0067, 0.0, 0.013, 0.05, 0.3, 0.58):
+            fr = event.fractions(p, s_k)
+            assert float(fr["gap"] + fr["target"] + fr["beyond"]) == pytest.approx(1.0, abs=1e-15)
+            # numerical integral of the footprint over the element equals the target fraction of the power
+            fine = np.linspace(0.0, p["elementLength"], 200001)
+            on = np.trapezoid(event.footprint(p, q, s_k, fine), fine) * lw
+            assert on == pytest.approx(float(fr["target"]) * plate_power[k], rel=1e-6, abs=1e-12)
+    assert ev["footprint"]["wettedLengthRef"] == pytest.approx(p["wettedArea"] / p["footprintWidth"], rel=1e-6)
+    # the zones and the grid (13 cells per tile, the zone edges are nodes)
+    grid = event.target_grid(p)
+    assert len(grid) == 300 and grid[0] == 0 and grid[-1] == pytest.approx(0.594)
+    assert grid[13] == pytest.approx(p["edgeTileLength"], rel=1e-6) and grid[26] == pytest.approx(2 * p["edgeTileLength"], rel=1e-6)
+    assert [z["id"] for z in ev["zones"]] == ["edge", "topEnd", "main"] and [z["rating"] for z in ev["zones"]] == [2, 5, 10]
+    for s_k in (-0.02, 0.01, 0.04, 0.2):
+        peaks = event.zone_peaks(p, 2.0, s_k)
+        prof = event.footprint(p, 2.0, s_k, grid)
+        for z, (a, b) in enumerate(event.zone_bounds(p)):
+            inside = (grid >= a - 1e-8) & (grid <= b + 1e-8)  # edges are nodes to the 7 written figures
+            assert prof[inside].max() <= peaks[z] * (1 + 1e-6) and prof[inside].max() == pytest.approx(peaks[z], rel=2e-3)
+    # the gap fraction: half the power when the strike line sits on the gap edge
+    assert float(event.fractions(p, 0.0)["gap"]) == pytest.approx(0.5, abs=1e-15)
+
+
+def test_H23_the_toroidal_current_moves_the_strike_line_towards_the_gap():
+    """H23: I_tor(t) = I_∞(1 − exp(−t/τ)), the window starts at 22 kA (t_0 ≈ 28.7 s), the run ends at 5τ; s_k = s_43 −
+    k_I(I_∞ − I_tor) − k_cc I_cc: below 43 kA the strike line is closer to the gap, positive I_cc moves it towards the
+    gap and negative I_cc away from it (Śleczka 2018, Gao 2023)."""
+    p, ev = _p(), event_record()
+    t0 = event.window_start(p)
+    assert float(event.current(p, t0)) == pytest.approx(22.0, rel=1e-12) and t0 == pytest.approx(28.667, abs=1e-3)
+    assert ev["scenario"]["t0"] == pytest.approx(t0) and ev["scenario"]["tEnd"] == 200.0
+    assert ev["scenario"]["itorEnd"] == pytest.approx(43 * (1 - math.exp(-5)), rel=1e-6)
+    band = event.midpoint_band(p)
+    assert float(event.strike_position(p, band, 43.0)) == pytest.approx(0.05)
+    assert float(event.strike_position(p, band, 22.0)) == pytest.approx(0.05 - 0.0027 * 21)  # -6.7 mm: in the gap
+    assert float(event.strike_position(p, band, 43.0, -1.0)) == pytest.approx(0.05 + 0.117)
+    assert float(event.strike_position(p, band, 43.0, 0.6)) < 0.05
+    times, i0 = event.time_grid(p)
+    assert times[i0] == pytest.approx(t0) and times[0] >= 0 and times[-1] <= 200.0 + 1e-9
+
+
+def test_H24_coils_off_the_edge_tile_is_over_its_rating():
+    """H24 (required, midpoint): with every coil off, from the window start, some zone exceeds its rating: the edge tile
+    of D1 and D4 (2 MW/m²); D2 and D3 stay below. Reported: when each zone first exceeds its rating and at which I_tor,
+    whether the 43 kA end state is over rating (it is not, at the midpoint: 0.988 of the rating), and the gap fraction."""
+    ev = event_record()
+    off = ev["midpoint"]["coilsOff"]
+    assert ev["required"]["coilsOffOverRating"] is True and off["anyOverRating"] is True
+    over = off["overRating"]
+    for k in (0, 3):
+        assert over[k]["edge"]["firstItor"] == pytest.approx(22.0) and over[k]["edge"]["firstT"] == pytest.approx(28.667, abs=1e-3)
+        assert over[k]["topEnd"] is None and over[k]["main"] is None
+    assert all(over[k][z] is None for k in (1, 2) for z in ("edge", "topEnd", "main"))
+    assert off["maxLoadRatio"][0]["edge"] == pytest.approx(1.187, abs=5e-4)
+    assert off["end43"]["overRating"] is False and off["end43"]["loadRatio"][0]["edge"] == pytest.approx(0.988, abs=5e-4)
+    assert off["runEnd"]["loadRatio"][0]["edge"] == pytest.approx(0.9994, abs=5e-5)
+    assert off["gapFraction"]["atStart"] == pytest.approx(0.567, abs=5e-4)
+    assert [r["itor"] for r in off["summary"]] == [22, 27, 32, 37, 42]
+    # the coils-off run is just the closed form at each I_tor
+    p = _p()
+    q = np.array(ev["footprint"]["platePeak"])
+    st = event.steady(p, event.midpoint_band(p), q, 27.0)
+    assert off["summary"][1]["loadRatio"][0]["edge"] == pytest.approx(float(st["ratio"][0, 0]), rel=2e-6)
+
+
+def test_H25_the_loop_keeps_every_zone_within_rating_with_the_coils():
+    """H25 (required, midpoint): the loop forecasts the zone loads along I_tor(t), commands negative I_cc (rate limited,
+    capped at 2.5 kA) just enough to keep every zone within the margin, and every zone stays within its rating; seeding
+    is not needed. It releases when the forecast clears (a corner where it does), and seeding takes over only when the
+    coils at the cap cannot hold (a labelled stress test)."""
+    p, ev = _p(), event_record()
+    lp = ev["midpoint"]["loop"]
+    assert ev["required"]["loopWithinRating"] is True and lp["withinRating"] is True and ev["required"]["pass"] is True
+    assert lp["maxLoadRatio"] == pytest.approx(p["loopMargin"], abs=1e-9)  # held at the margin, not below it
+    assert lp["iccMin"] == pytest.approx(-0.532, abs=5e-4) and -p["coilCurrentMax"] <= lp["iccMin"] < 0
+    assert lp["timeAtCap"] == 0 and lp["seedingUsed"] is False
+    assert [d["iccMin"] for d in lp["perDivertor"]][1:3] == [0.0, 0.0]  # D2, D3 never need the coils
+    # rate limit and cap on a fresh run
+    q_of_f = event.plate_peaks(model.Model(written_inputs()))
+    run = event.run_event(p, event.midpoint_band(p), q_of_f, loop=True)
+    assert np.all(np.abs(np.diff(run["icc"], axis=1)) <= p["coilRampRate"] * p["eventStep"] + 1e-12)
+    assert np.all(run["icc"] <= 0) and np.all(run["icc"] >= -p["coilCurrentMax"])
+    assert np.all(run["loads"] / run["ratings"] <= p["loopMargin"] + 1e-9)
+    # just enough: at the window start the edge-zone load of D1 sits exactly at the margin
+    assert run["loads"][0, 0, 0] / 2.0 == pytest.approx(p["loopMargin"], abs=1e-9)
+    # release when the forecast clears (s_43 7 cm, k_I 0.14 cm/kA: the 43 kA end is well within the margin)
+    c = event.case(p, {"s43": 0.07, "kI": 0.0014, "kcc": 0.117}, q_of_f)
+    d1 = c["loop"]["perDivertor"][0]
+    assert d1["iccMin"] < 0 and d1["releasedAt"] is not None and d1["iccAtEnd"] == 0.0
+    # the reference command never puts the strike line into a forbidden zone now when the cap could avoid it
+    bad = event.forbidden_intervals(p, 2.37)
+    s0w = np.linspace(-0.04, -0.02, 50)
+    target, short = event.command(p, 2.37, s0w, 0.117)
+    s_now = s0w[0] - 0.117 * target
+    assert not short and not any(lo + 1e-12 < s_now < hi - 1e-12 for lo, hi in bad)
+    # stress test (labelled; not the scenario): an unseeded peak of 12 MW/m² that the main area (10 MW/m²) cannot take
+    # at any coil current -> the seeding backup is requested throughout (decided on the unseeded load, so it does not
+    # chatter), f follows it to fRadMax, and coils plus seeding hold every zone within the margin
+    stress = lambda f: np.full(4, 12.0 * (1 - f) / (1 - p["fRad"]))  # noqa: E731
+    sr = event.run_event(p, event.midpoint_band(p), stress, loop=True)
+    assert sr["seeding"].all() and sr["f"][0] == pytest.approx(p["fRadMax"], abs=1e-9)
+    assert np.all(sr["loads"] / sr["ratings"] <= p["loopMargin"] + 1e-9)
+    assert event.command(p, 12.0, np.array([0.0]), 0.117) == (-p["coilCurrentMax"], True)
+    # with the base-case load the backup is never requested
+    assert not event.run_event(p, event.midpoint_band(p), q_of_f, loop=True)["seeding"].any()
+
+
+def test_H26_the_build_stops_if_the_required_event_fails():
+    """H26: the build checks the required event (midpoint: coils off some zone over rating, with the loop every zone
+    within rating) and raises if either fails; the contract pins both to true."""
+    ev = event_record()
+    event.check_required(ev)
+    for broken in ({"coilsOffOverRating": False, "loopWithinRating": True, "pass": False},
+                   {"coilsOffOverRating": True, "loopWithinRating": False, "pass": False}):
+        with pytest.raises(ValueError, match="version-14 event not produced"):
+            event.check_required({**ev, "required": broken})
+    # a model whose plate peak stays under the edge rating (lower power) produces no overload: the build would stop
+    weak = model.Model(written_inputs().with_params(Pheat=4.0))
+    rep = event.event_report(weak)
+    assert rep["required"]["coilsOffOverRating"] is False
+    with pytest.raises(ValueError, match="nothing is tuned"):
+        event.check_required(rep)
+
+
+def test_H27_the_band_corners_are_reported_with_failures_kept():
+    """H27: (a) and (b) at the 8 corners of the sourced band (s_43 3/7 cm, k_I 0.14/0.40 cm/kA, k_cc 11.7/17 cm/kA),
+    reported, not required. Coils off every corner overloads the edge tile; with the loop 6 pass and the two corners
+    with s_43 3 cm and k_I 0.40 cm/kA fail (the strike line starts 5.4 cm into the gap and must cross the edge tile in
+    the window): kept, with the reason."""
+    corners = event_record()["corners"]
+    assert len(corners) == 8
+    assert {(c["band"]["s43"], c["band"]["kI"], c["band"]["kcc"]) for c in corners} == {
+        (s, k, c) for s in (0.03, 0.07) for k in (0.0014, 0.004) for c in (0.117, 0.17)}
+    assert all(c["coilsOffOverRating"] for c in corners)
+    failing = [c for c in corners if not c["pass"]]
+    assert {(c["band"]["s43"], c["band"]["kI"]) for c in failing} == {(0.03, 0.004)} and len(failing) == 2
+    for c in failing:
+        assert c["loopWithinRating"] is False and c["startS"] == pytest.approx(-0.054)
+        assert "starts in the pumping gap" in c["failureReason"] and c["loopTimeOverRating"] > 0
+    for c in corners:
+        assert (c["failureReason"] is None) == c["pass"]
+        assert c["end43OverRating"] == (c["band"]["s43"] == 0.03)  # the 3 cm corners stay overloaded at 43 kA
+
+
+def test_H28_event_fixtures_claimed_against_computed():
+    """H28: Hölbe/Lore (overloaded at 22–32 kA, acceptable at 43 kA: computed, matches at the midpoint, against D-056's
+    expected mismatch), Lore's two shift statements (1–2 cm per 5 kA matches; 2–3 cm per 13–14 kA does not) and
+    Śleczka's 14 cm peak to peak (matches); the three shift fixtures are labelled consistency checks."""
+    fx = {f["id"]: f for f in event_record()["fixtures"]}
+    assert list(fx) == ["holbe-lore-edge-overload", "lore-shift-5kA", "lore-shift-transform", "sleczka-peak-to-peak"]
+    h = fx["holbe-lore-edge-overload"]
+    assert h["claimed"] == "overloaded at 22–32 kA, acceptable at 43 kA" and h["comparison"] == "state"
+    assert h["computed"] == h["claimed"] and h["matches"] is True and "D-056 expected a mismatch" in h["description"]
+    assert fx["lore-shift-5kA"]["computed"] == pytest.approx(1.35) and fx["lore-shift-5kA"]["matches"] is True
+    t = fx["lore-shift-transform"]
+    assert t["computed"] == pytest.approx(3.645) and t["matches"] is False and (t["claimed"], t["claimedMax"]) == (2, 3)
+    sl = fx["sleczka-peak-to-peak"]
+    assert sl["computed"] == pytest.approx(14.04) and sl["matches"] is True and sl["printedDecimals"] == 0
+    for fid in ("lore-shift-5kA", "lore-shift-transform", "sleczka-peak-to-peak"):
+        assert "CONSISTENCY CHECK" in fx[fid]["description"], fid
+    for f in fx.values():
+        assert f["status"] == "computed" and f["source"]
+    # the state is computed, not written: at the 3 cm corner the 43 kA end is overloaded
+    p = _p()
+    q = np.array(event_record()["footprint"]["platePeak"])
+    assert event.overload_state(p, {"s43": 0.03, "kI": 0.0027, "kcc": 0.117}, q).endswith("overloaded at 43 kA")
+
+
+def test_H29_event_limitations_and_prior_fixtures_are_stated():
+    """H29: the artifact lists what the view must state (predicted scenario; Naujoks 2026; the baffle side effect of
+    Gao 2023 with no baffles in the model; the coarse Gaussian; the linear shift; heat flux not temperature; no ECCD; the
+    scraper element), and marks every version-12 fixture group still valid or not applicable with a reason."""
+    ev = event_record()
+    lim = {x["id"]: x["text"] for x in ev["limitations"]}
+    for key, phrase in (("predicted", "never measured as an event"), ("naujoks-2026", "doi:10.1002/ctpp.70122"),
+                        ("baffles", "0.6 to 1.5 MW/m²"), ("baffles", "The model has no baffles"),
+                        ("geometry", "few cm"), ("linear-shift", "an estimate"),
+                        ("heat-flux-not-temperature", "not a temperature"), ("eccd", "insufficient"),
+                        ("scraper", "designed answer"), ("plate-load", "3.5 MW/m²"), ("preramp", "not modelled"),
+                        ("gap", "0.2 MW/m²"), ("gap", "no gap constraint"), ("sweep", "not the protection"),
+                        ("horizontal-sign", "OPPOSITE direction")):
+        assert phrase in lim[key], (key, phrase)
+    prior = {x["id"]: x for x in ev["priorFixtures"]}
+    assert prior["shareFixtures"]["status"] == "stillValid"
+    assert prior["detachmentFixtures: anchor-attached"]["status"] == "stillValid"
+    assert any(x["status"] == "notApplicable" for x in prior.values())
+    assert all(x["reason"] for x in prior.values())
+    # the free-text limitations no longer say the toroidal-current shift is unmodelled
+    assert "which version 14 models in the target coordinate" in built()["model"]["limitations"]

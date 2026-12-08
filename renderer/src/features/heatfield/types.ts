@@ -70,6 +70,32 @@ export const PARAMETER_NAMES = [
   'trimCurrent',
   'controlCurrent',
   'tTargetMin',
+  // Version 14 (D-056): the predicted toroidal-current overload of the edge tiles and the DC control coils as the fix.
+  'currentInf',
+  'currentTau',
+  'currentWindowStart',
+  'strikeAt43',
+  'strikeAt43Low',
+  'strikeAt43High',
+  'strikeShift',
+  'strikeShiftLow',
+  'strikeShiftHigh',
+  'coilShift',
+  'coilShiftHigh',
+  'footprintWidth',
+  'elementLength',
+  'edgeTileLength',
+  'targetCells',
+  'ratingEdge',
+  'qualificationEdge',
+  'ratingTopEnd',
+  'ratingMain',
+  'coilCurrentMax',
+  'coilRampRate',
+  'loopMargin',
+  'loopHorizon',
+  'eventStep',
+  'eventEndTau',
 ] as const;
 export type ParameterName = (typeof PARAMETER_NAMES)[number];
 
@@ -205,6 +231,113 @@ export interface ModelEquation {
   meaning: string;
 }
 
+/** Version 14 (D-056): the zone values of one divertor (edge tile, top-end tile, main area). */
+export interface EventZoneValues {
+  edge: number;
+  topEnd: number;
+  main: number;
+}
+
+export interface EventOverSpan {
+  firstT: number;
+  firstItor: number;
+  lastT: number;
+  lastItor: number;
+  duration: number;
+}
+
+export interface EventBand {
+  s43: number;
+  kI: number;
+  kcc: number;
+}
+
+/** (a) every coil off. */
+export interface EventCoilsOff {
+  summary: { itor: number; t: number; s: number; gapFraction: number; loadRatio: EventZoneValues[]; load: EventZoneValues[] }[];
+  maxLoadRatio: EventZoneValues[];
+  overRating: Record<keyof EventZoneValues, EventOverSpan | null>[];
+  anyOverRating: boolean;
+  end43: { itor: number; s: number; gapFraction: number; loadRatio: EventZoneValues[]; overRating: boolean };
+  runEnd: { t: number; itor: number; loadRatio: EventZoneValues[]; gapFraction: number };
+  gapFraction: { atStart: number; max: number; atEnd: number };
+}
+
+/** (b) with the control loop. */
+export interface EventLoop {
+  perDivertor: {
+    maxLoadRatio: EventZoneValues;
+    iccMin: number;
+    iccAtStart: number;
+    iccAtEnd: number;
+    timeAtCap: number;
+    releasedAt: number | null;
+  }[];
+  maxLoadRatio: number;
+  withinRating: boolean;
+  timeOverRating: number;
+  iccMin: number;
+  timeAtCap: number;
+  seedingUsed: boolean;
+  timeSeeded: number;
+  gapFraction: { atStart: number; max: number };
+}
+
+export interface EventCorner {
+  band: EventBand;
+  startS: number;
+  coilsOffOverRating: boolean;
+  edgeFirstOverItor: number | null;
+  end43OverRating: boolean;
+  coilsOffMaxLoadRatio: number;
+  loopMaxLoadRatio: number;
+  loopWithinRating: boolean;
+  loopTimeOverRating: number;
+  failureReason: string | null;
+  iccMin: number;
+  timeAtCap: number;
+  seedingUsed: boolean;
+  pass: boolean;
+}
+
+/**
+ * Version 14 (D-056): W7-X's PREDICTED toroidal-current overload of the edge tiles (never measured as an event) and the
+ * DC control coils as the fix, computed by the build on the target coordinate s. A build result: the view shows it as
+ * "build result · not this run" and recomputes what it compares in the browser.
+ */
+export interface EventReport {
+  scenario: { t0: number; tEnd: number; itorStart: number; itorEnd: number; step: number };
+  footprint: { sigma: number; lambdaInt: number; wettedLengthRef: number; wettedLength: number[]; platePeak: number[]; platePower: number[] };
+  targetGrid: { length: number; nCells: number; ds: number };
+  zones: { id: keyof EventZoneValues; label: string; from: number; to: number; rating: number }[];
+  midpoint: {
+    band: EventBand;
+    coilsOff: EventCoilsOff;
+    loop: EventLoop;
+    entryWithoutPreramp: { description: string; maxLoadRatio: number; timeOverRating: number };
+    pass: boolean;
+    startS: number;
+    /** The midpoint run every 10th step (1 s): the reference the browser's runs are compared with, never plotted as a run. */
+    series: {
+      t: number[];
+      itor: number[];
+      edgeRatioOff: number[][];
+      edgeRatioLoop: number[][];
+      maxZoneRatioLoop: number[][];
+      icc: number[][];
+      sOff: number[];
+      sLoop: number[][];
+      gapFractionOff: number[];
+    };
+  };
+  corners: EventCorner[];
+  required: { coilsOffOverRating: true; loopWithinRating: true; pass: true };
+  /** Claimed vs computed (the shared fixture shape). */
+  fixtures: DetachmentFixture[];
+  priorFixtures: { id: string; status: 'stillValid' | 'notApplicable'; reason: string }[];
+  limitations: { id: string; text: string }[];
+}
+
 export interface HeatfieldArtifact {
   schemaVersion: 1;
   equilibrium: { name: string; configuration: string; nfp: number; source: Source };
@@ -226,6 +359,8 @@ export interface HeatfieldArtifact {
     /** Version 11 (D-052): claimed vs computed detachment numbers. */
     detachmentFixtures: DetachmentFixture[];
     limitations: string;
+    /** Version 14 (D-056): the predicted edge-tile event (required). */
+    event: EventReport;
   };
   geometryProvenance: Provenance;
   provenance: Provenance;
@@ -366,6 +501,8 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
       return `model.shareFixtures entry ${String(f?.id)} needs id, claimed, computed, matches and source`;
     }
   }
+  const eventProblem = checkEvent(m.event);
+  if (eventProblem) return eventProblem;
   if (!Array.isArray(m.probes) || m.probes.length < 1) return 'model.probes is empty';
   for (const [k, p] of m.probes.entries()) {
     const [i, j] = Array.isArray(p) ? p : [];
@@ -405,6 +542,71 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
   if (a.provenance.kind !== 'model') return `provenance.kind must be "model" (the illustrative model's output), found "${String(a.provenance.kind)}"`;
   if (a.geometryProvenance.kind !== 'derived') {
     return `geometryProvenance.kind must be "derived" (VMEC geometry and |B|), found "${String(a.geometryProvenance.kind)}"`;
+  }
+  return null;
+}
+
+const isFour = (a: unknown): boolean => Array.isArray(a) && a.length === 4 && a.every(isNum);
+
+/**
+ * Version 14 (D-056): the structure of model.event the view reads. The contract pins `required` to true (the build
+ * stops otherwise); here a missing or false flag, a zone list other than edge/topEnd/main, a corner count other than 8,
+ * per-divertor arrays not of four, series of unequal length, or a malformed fixture or limitation is refused.
+ */
+export function checkEvent(e: EventReport | undefined): string | null {
+  if (!e || typeof e !== 'object') return 'model.event is missing (version 14, D-056)';
+  const r = e.required;
+  if (!r || r.coilsOffOverRating !== true || r.loopWithinRating !== true || r.pass !== true) {
+    return 'model.event.required must be true throughout (D-056: coils off some zone over its rating, with the loop every zone within it)';
+  }
+  const sc = e.scenario;
+  if (!sc || ![sc.t0, sc.tEnd, sc.itorStart, sc.itorEnd, sc.step].every(isNum) || !(sc.step > 0) || !(sc.tEnd > sc.t0)) {
+    return 'model.event.scenario needs finite t0 < tEnd, itorStart, itorEnd and a positive step';
+  }
+  const fp = e.footprint;
+  if (!fp || !isNum(fp.sigma) || !(fp.sigma > 0) || !isFour(fp.platePeak) || !isFour(fp.wettedLength) || !isFour(fp.platePower)) {
+    return 'model.event.footprint needs a positive sigma and four platePeak, wettedLength and platePower values';
+  }
+  if (!Array.isArray(e.zones) || e.zones.map((z) => z?.id).join(',') !== 'edge,topEnd,main' || !e.zones.every((z) => isNum(z.from) && isNum(z.to) && z.rating > 0)) {
+    return 'model.event.zones must be edge, topEnd, main in order, each with from, to and a positive rating';
+  }
+  const mid = e.midpoint;
+  if (!mid?.coilsOff || !mid.loop || !mid.series || !mid.entryWithoutPreramp) return 'model.event.midpoint needs coilsOff, loop, entryWithoutPreramp and series';
+  if (!Array.isArray(mid.loop.perDivertor) || mid.loop.perDivertor.length !== 4) return 'model.event.midpoint.loop.perDivertor needs four divertors';
+  if (!Array.isArray(mid.coilsOff.overRating) || mid.coilsOff.overRating.length !== 4) return 'model.event.midpoint.coilsOff.overRating needs four divertors';
+  const se = mid.series;
+  const n = Array.isArray(se.t) ? se.t.length : -1;
+  if (n < 2 || !allFinite(se.t) || se.itor?.length !== n || se.sOff?.length !== n || se.gapFractionOff?.length !== n) {
+    return 'model.event.midpoint.series needs t, itor, sOff and gapFractionOff of one length (at least 2)';
+  }
+  for (const key of ['edgeRatioOff', 'edgeRatioLoop', 'maxZoneRatioLoop', 'icc', 'sLoop'] as const) {
+    const a = se[key];
+    if (!Array.isArray(a) || a.length !== 4 || !a.every((row) => Array.isArray(row) && row.length === n && allFinite(row))) {
+      return `model.event.midpoint.series.${key} needs four series of ${n} finite values`;
+    }
+  }
+  if (!Array.isArray(e.corners) || e.corners.length !== 8) return `model.event.corners needs the 8 corners of the sourced band, found ${Array.isArray(e.corners) ? e.corners.length : 'none'}`;
+  for (const c of e.corners) {
+    if (typeof c?.pass !== 'boolean' || typeof c.loopWithinRating !== 'boolean' || !(c.failureReason === null || typeof c.failureReason === 'string')) {
+      return 'model.event.corners: every corner needs pass, loopWithinRating and failureReason (a string or null)';
+    }
+    if (!c.loopWithinRating && typeof c.failureReason !== 'string') return 'model.event.corners: a failing corner must keep its reason';
+  }
+  if (!Array.isArray(e.fixtures) || e.fixtures.length < 1) return 'model.event.fixtures is missing or empty (D-056)';
+  for (const f of e.fixtures) {
+    if (typeof f?.id !== 'string' || typeof f.source !== 'string' || !(FIXTURE_STATUSES as readonly unknown[]).includes(f.status)
+      || !(DETACHMENT_COMPARISONS as readonly unknown[]).includes(f.comparison)) {
+      return `model.event.fixtures entry ${String(f?.id)} needs id, comparison, status and source`;
+    }
+    if (f.status === 'computed' && (f.computed === null || typeof f.matches !== 'boolean')) {
+      return `model.event.fixtures entry ${f.id}: a computed fixture needs a computed value and a boolean matches`;
+    }
+  }
+  if (!Array.isArray(e.limitations) || e.limitations.length < 1 || !e.limitations.every((l) => typeof l?.id === 'string' && typeof l.text === 'string' && l.text.length > 0)) {
+    return 'model.event.limitations needs at least one {id, text}';
+  }
+  if (!Array.isArray(e.priorFixtures) || !e.priorFixtures.every((f) => (f?.status === 'stillValid' || f?.status === 'notApplicable') && typeof f.reason === 'string')) {
+    return 'model.event.priorFixtures entries need a status (stillValid or notApplicable) and a reason';
   }
   return null;
 }

@@ -61,6 +61,23 @@ function readRadiation(sim: Simulation) {
   return { f: formatNumber(sim.f, 2), r: formatNumber(sim.seeding, 2), seeded: sim.seeded, max: formatNumber(sim.model.params.fRadMax, 2) };
 }
 
+/**
+ * Version 14 (D-056): the DC control-coil current of each divertor in the edge-tile event (Simulation.event), printed to
+ * 2 decimals in kA ("D1 −0.53 · D2 0.00 · D3 0.00 · D4 −0.53 kA"); null without an event. Re-renders only when it changes.
+ */
+function useEventCurrents(sim: Simulation): string | null {
+  const read = () => (sim.event ? sim.event.sample.icc.map((v, k) => `D${k + 1} ${formatNumber(v, 2)}`).join(' · ') + ' kA' : null);
+  const [text, setText] = useState(read);
+  useEffect(() => {
+    const ev = sim.event;
+    setText(read());
+    if (!ev) return;
+    return ev.subscribe(() => setText(read()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sim, sim.event]);
+  return text;
+}
+
 interface ControlLoopProps {
   disabled?: boolean;
   openPredictor?: () => Worker;
@@ -232,9 +249,17 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
       next.current = sim.state.n;
     };
   }, [sim, enabled, playing, horizonS, onDecision, openPredictor]);
-  const acting = [...(active.length ? ['Adjusting ' + active.map(k => 'D' + k).join(' · ')] : []), ...(seeding ? ['seeding'] : [])];
+  const icc = useEventCurrents(sim);
+  // The version-12 tile-temperature check (idle at nominal power; its AC sweep is illustrative, D-056) only reports when it acts.
+  const tileCheck = active.length || seeding
+    ? 'tile check (version 12): ' + [...(active.length ? ['illustrative AC sweep on ' + active.map(k => 'D' + k).join(' · ')] : []), ...(seeding ? ['seeding'] : [])].join(' + ')
+    : '';
+  const watching = icc !== null
+    ? `Watching the forecast edge-tile, top-end and main-area heat flux against rating · I_cc in force ${icc}`
+    : '';
+  const status = [watching, tileCheck].filter(Boolean).join(' · ');
   return <div className="auto-feedback">
-    <span>{enabled ? (playing ? (acting.length ? acting.join(' + ').replace(/^s/, 'S') : 'Monitoring heat') : 'Paused') : 'Off'}</span>
+    <span data-testid="loop-status">{enabled ? (playing ? (status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Watching the forecast tile temperature (version-12 safety net)') : 'Paused') : 'Off'}</span>
     <label className="auto-feedback__switch">
       <input type="checkbox" role="switch" disabled={disabled} checked={enabled} onChange={e => {
         const on = e.target.checked;

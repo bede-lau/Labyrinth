@@ -91,7 +91,7 @@
     },
     "model": {
       "type": "object",
-      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "shareFixtures", "detachmentFixtures", "limitations"],
+      "required": ["name", "version", "summary", "equations", "discretization", "parameters", "probes", "golden", "shareFixtures", "detachmentFixtures", "limitations", "event"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -122,7 +122,10 @@
             "tileThickness", "tileCells", "tileDensity", "kRef", "kScale", "cpRef",
             "cpHigh", "cpScale", "Tref", "sinkResistance", "Tcool", "tileLimit", "dt", "spinup",
             "errorFieldB1", "errorFieldB2", "shareKappa1", "shareKappa2", "errorFieldPhase1", "errorFieldPhase2",
-            "unitPhaseOffset", "trimCurrent", "controlCurrent", "tTargetMin"
+            "unitPhaseOffset", "trimCurrent", "controlCurrent", "tTargetMin",
+            "currentInf", "currentTau", "currentWindowStart", "strikeAt43", "strikeAt43Low", "strikeAt43High", "strikeShift", "strikeShiftLow", "strikeShiftHigh",
+            "coilShift", "coilShiftHigh", "footprintWidth", "elementLength", "edgeTileLength", "targetCells", "ratingEdge", "qualificationEdge", "ratingTopEnd",
+            "ratingMain", "coilCurrentMax", "coilRampRate", "loopMargin", "loopHorizon", "eventStep", "eventEndTau"
           ],
           "additionalProperties": false,
           "properties": {
@@ -190,7 +193,32 @@
             "unitPhaseOffset": { "$ref": "#/$defs/parameter" },
             "trimCurrent": { "$ref": "#/$defs/parameter" },
             "controlCurrent": { "$ref": "#/$defs/parameter" },
-            "tTargetMin": { "$ref": "#/$defs/parameter" }
+            "tTargetMin": { "$ref": "#/$defs/parameter" },
+            "currentInf": { "$ref": "#/$defs/parameter" },
+            "currentTau": { "$ref": "#/$defs/parameter" },
+            "currentWindowStart": { "$ref": "#/$defs/parameter" },
+            "strikeAt43": { "$ref": "#/$defs/parameter" },
+            "strikeAt43Low": { "$ref": "#/$defs/parameter" },
+            "strikeAt43High": { "$ref": "#/$defs/parameter" },
+            "strikeShift": { "$ref": "#/$defs/parameter" },
+            "strikeShiftLow": { "$ref": "#/$defs/parameter" },
+            "strikeShiftHigh": { "$ref": "#/$defs/parameter" },
+            "coilShift": { "$ref": "#/$defs/parameter" },
+            "coilShiftHigh": { "$ref": "#/$defs/parameter" },
+            "footprintWidth": { "$ref": "#/$defs/parameter" },
+            "elementLength": { "$ref": "#/$defs/parameter" },
+            "edgeTileLength": { "$ref": "#/$defs/parameter" },
+            "targetCells": { "$ref": "#/$defs/parameter" },
+            "ratingEdge": { "$ref": "#/$defs/parameter" },
+            "qualificationEdge": { "$ref": "#/$defs/parameter" },
+            "ratingTopEnd": { "$ref": "#/$defs/parameter" },
+            "ratingMain": { "$ref": "#/$defs/parameter" },
+            "coilCurrentMax": { "$ref": "#/$defs/parameter" },
+            "coilRampRate": { "$ref": "#/$defs/parameter" },
+            "loopMargin": { "$ref": "#/$defs/parameter" },
+            "loopHorizon": { "$ref": "#/$defs/parameter" },
+            "eventStep": { "$ref": "#/$defs/parameter" },
+            "eventEndTau": { "$ref": "#/$defs/parameter" }
           }
         },
         "probes": {
@@ -283,38 +311,168 @@
           "description": "Version 11 (D-052), amended by version 12 (D-053): the detachment closure compared with W7-X (Schmitz et al., Nucl. Fusion 61 (2021) 016026; Feng et al., Nucl. Fusion 61 (2021) 086012; the anchor discharge of Jakubowski et al., arXiv:2001.02067). claimed = the published claim as the paper states it (a number, with claimedMax for a range; a string for comparison state); computed = the model's value (steady coils-off scan; for state, the model's categorical state); matches follows comparison: equal = equal when both are rounded to printedDecimals decimals (the claim's printed precision), atLeast = computed >= claimed, range = claimed <= computed <= claimedMax, state = the same string (printedDecimals is 0 and unused). status computed: computed and matches are set. status notComputable (version 12: e.g. no attached reference): computed and matches are null and reason says why; it is never displayed as a match. Mismatches are displayed.",
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["id", "description", "claimed", "computed", "comparison", "printedDecimals", "matches", "status", "source"],
-            "additionalProperties": false,
-            "properties": {
-              "id": { "type": "string" },
-              "description": { "type": "string" },
-              "claimed": { "type": ["number", "string"] },
-              "computed": { "type": ["number", "string", "null"] },
-              "claimedMax": { "type": "number", "description": "upper end of the claimed range (comparison range only)" },
-              "comparison": { "enum": ["equal", "atLeast", "range", "state"] },
-              "printedDecimals": { "type": "integer", "minimum": 0 },
-              "matches": { "type": ["boolean", "null"] },
-              "status": { "enum": ["computed", "notComputable"] },
-              "reason": { "type": "string", "description": "why the fixture is not computable, or (for a computed mismatch) its stated cause" },
-              "source": { "type": "string" }
-            },
-            "allOf": [
-              {
-                "if": { "properties": { "status": { "const": "notComputable" } }, "required": ["status"] },
-                "then": { "properties": { "computed": { "type": "null" }, "matches": { "type": "null" } }, "required": ["reason"] },
-                "else": { "properties": { "computed": { "type": ["number", "string"] }, "matches": { "type": "boolean" } } }
-              },
-              {
-                "if": { "properties": { "comparison": { "const": "state" } }, "required": ["comparison"] },
-                "then": { "properties": { "claimed": { "type": "string" }, "computed": { "type": ["string", "null"] } } },
-                "else": { "properties": { "claimed": { "type": "number" }, "computed": { "type": ["number", "null"] } } }
-              }
-            ]
-          }
+          "items": { "$ref": "#/$defs/fixture" }
         },
-        "limitations": { "type": "string" }
+        "limitations": { "type": "string" },
+        "event": {
+          "description": "Version 14 (D-056): W7-X's PREDICTED toroidal-current overload of the edge tiles (never measured as an event) and the DC control coils as the fix, on the target coordinate s (m, the distance from the pumping gap along the target element; s < 0 is the gap). I_tor(t) = currentInf·(1 − exp(−t/currentTau)); s_k = strikeAt43 − strikeShift·(currentInf − I_tor) − coilShift·I_cc,k; the footprint is a Gaussian of sigma = footprintWidth/sqrt(2π) with peak footprint.platePeak[k]; zone loads are the Gaussian at the zone's nearest point; pass/fail is heat flux against rating. midpoint uses the band midpoint (required by the build: coils off some zone over its rating, with the loop every zone within it); corners are the 8 corners of the sourced band (reported, not required). Load ratios are load/rating. Times in s (time in the pulse), currents in kA, s in m, heat flux in MW/m^2.",
+          "type": "object",
+          "required": ["scenario", "footprint", "targetGrid", "zones", "midpoint", "corners", "required", "fixtures", "priorFixtures", "limitations"],
+          "additionalProperties": false,
+          "properties": {
+            "scenario": {
+              "type": "object",
+              "required": ["t0", "tEnd", "itorStart", "itorEnd", "step"],
+              "additionalProperties": false,
+              "properties": {
+                "t0": { "type": "number", "description": "s: window start, I_tor = currentWindowStart" },
+                "tEnd": { "type": "number", "description": "s: eventEndTau·currentTau" },
+                "itorStart": { "type": "number" },
+                "itorEnd": { "type": "number" },
+                "step": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            },
+            "footprint": {
+              "type": "object",
+              "required": ["sigma", "lambdaInt", "wettedLengthRef", "wettedLength", "platePeak", "platePower"],
+              "additionalProperties": false,
+              "properties": {
+                "sigma": { "type": "number", "exclusiveMinimum": 0, "description": "m, footprintWidth/sqrt(2π)" },
+                "lambdaInt": { "type": "number", "exclusiveMinimum": 0 },
+                "wettedLengthRef": { "type": "number", "description": "m, wettedArea/footprintWidth" },
+                "wettedLength": { "$ref": "#/$defs/four", "description": "m, L_wet,k = A_wet·w_k/(b_k·λ_int): platePeak·λ_int·L_wet = platePower" },
+                "platePeak": { "$ref": "#/$defs/four", "description": "MW/m^2: the version-12 plate load q_plate,k (coils off, full correction, f = fRad)" },
+                "platePower": { "$ref": "#/$defs/four", "description": "MW: P_k·p_k" }
+              }
+            },
+            "targetGrid": {
+              "type": "object",
+              "required": ["length", "nCells", "ds"],
+              "additionalProperties": false,
+              "properties": {
+                "length": { "type": "number", "exclusiveMinimum": 0 },
+                "nCells": { "type": "integer", "minimum": 1 },
+                "ds": { "type": "number", "exclusiveMinimum": 0, "description": "m; nodes s_i = i·ds, i = 0..nCells" }
+              }
+            },
+            "zones": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "required": ["id", "label", "from", "to", "rating"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "enum": ["edge", "topEnd", "main"] },
+                  "label": { "type": "string" },
+                  "from": { "type": "number", "minimum": 0 },
+                  "to": { "type": "number" },
+                  "rating": { "type": "number", "exclusiveMinimum": 0, "description": "MW/m^2" }
+                }
+              }
+            },
+            "midpoint": {
+              "type": "object",
+              "required": ["band", "coilsOff", "loop", "entryWithoutPreramp", "pass", "startS", "series"],
+              "additionalProperties": false,
+              "properties": {
+                "band": { "$ref": "#/$defs/band" },
+                "coilsOff": { "$ref": "#/$defs/eventOff" },
+                "loop": { "$ref": "#/$defs/eventLoop" },
+                "entryWithoutPreramp": {
+                  "type": "object",
+                  "required": ["description", "maxLoadRatio", "timeOverRating"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": { "type": "string" },
+                    "maxLoadRatio": { "type": "number" },
+                    "timeOverRating": { "type": "number", "minimum": 0 }
+                  }
+                },
+                "pass": { "type": "boolean" },
+                "startS": { "type": "number", "description": "m: coils-off strike line at t0" },
+                "series": {
+                  "description": "The midpoint run every 10th step (1 s), the reference for the renderer's chart. Per-divertor arrays are D1..D4.",
+                  "type": "object",
+                  "required": ["t", "itor", "edgeRatioOff", "edgeRatioLoop", "maxZoneRatioLoop", "icc", "sOff", "sLoop", "gapFractionOff"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "t": { "$ref": "#/$defs/numbers" },
+                    "itor": { "$ref": "#/$defs/numbers" },
+                    "edgeRatioOff": { "$ref": "#/$defs/fourSeries" },
+                    "edgeRatioLoop": { "$ref": "#/$defs/fourSeries" },
+                    "maxZoneRatioLoop": { "$ref": "#/$defs/fourSeries" },
+                    "icc": { "$ref": "#/$defs/fourSeries" },
+                    "sOff": { "$ref": "#/$defs/numbers" },
+                    "sLoop": { "$ref": "#/$defs/fourSeries" },
+                    "gapFractionOff": { "$ref": "#/$defs/numbers" }
+                  }
+                }
+              }
+            },
+            "corners": {
+              "type": "array",
+              "minItems": 8,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "required": ["band", "startS", "coilsOffOverRating", "edgeFirstOverItor", "end43OverRating", "coilsOffMaxLoadRatio", "loopMaxLoadRatio", "loopWithinRating", "loopTimeOverRating", "failureReason", "iccMin", "timeAtCap", "seedingUsed", "pass"],
+                "additionalProperties": false,
+                "properties": {
+                  "band": { "$ref": "#/$defs/band" },
+                  "startS": { "type": "number" },
+                  "coilsOffOverRating": { "type": "boolean" },
+                  "edgeFirstOverItor": { "type": ["number", "null"] },
+                  "end43OverRating": { "type": "boolean" },
+                  "coilsOffMaxLoadRatio": { "type": "number" },
+                  "loopMaxLoadRatio": { "type": "number" },
+                  "loopWithinRating": { "type": "boolean" },
+                  "loopTimeOverRating": { "type": "number", "minimum": 0 },
+                  "failureReason": { "type": ["string", "null"], "description": "why the loop does not keep every zone within rating at this corner (null when it does)" },
+                  "iccMin": { "type": "number", "description": "kA, the most negative I_cc used" },
+                  "timeAtCap": { "type": "number", "minimum": 0 },
+                  "seedingUsed": { "type": "boolean" },
+                  "pass": { "type": "boolean", "description": "coils off some zone over its rating AND with the loop every zone within it" }
+                }
+              }
+            },
+            "required": {
+              "type": "object",
+              "required": ["coilsOffOverRating", "loopWithinRating", "pass"],
+              "additionalProperties": false,
+              "properties": {
+                "coilsOffOverRating": { "const": true },
+                "loopWithinRating": { "const": true },
+                "pass": { "const": true }
+              }
+            },
+            "fixtures": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fixture" } },
+            "priorFixtures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "status", "reason"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string" },
+                  "status": { "enum": ["stillValid", "notApplicable"] },
+                  "reason": { "type": "string" }
+                }
+              }
+            },
+            "limitations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["id", "text"],
+                "additionalProperties": false,
+                "properties": { "id": { "type": "string" }, "text": { "type": "string" } }
+              }
+            }
+          }
+        }
       }
     },
     "geometryProvenance": {
@@ -333,6 +491,158 @@
     }
   },
   "$defs": {
+    "fixture": {
+      "type": "object",
+      "required": ["id", "description", "claimed", "computed", "comparison", "printedDecimals", "matches", "status", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "description": { "type": "string" },
+        "claimed": { "type": ["number", "string"] },
+        "computed": { "type": ["number", "string", "null"] },
+        "claimedMax": { "type": "number", "description": "upper end of the claimed range (comparison range only)" },
+        "comparison": { "enum": ["equal", "atLeast", "range", "state"] },
+        "printedDecimals": { "type": "integer", "minimum": 0 },
+        "matches": { "type": ["boolean", "null"] },
+        "status": { "enum": ["computed", "notComputable"] },
+        "reason": { "type": "string", "description": "why the fixture is not computable, or (for a computed mismatch) its stated cause" },
+        "source": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "notComputable" } }, "required": ["status"] },
+          "then": { "properties": { "computed": { "type": "null" }, "matches": { "type": "null" } }, "required": ["reason"] },
+          "else": { "properties": { "computed": { "type": ["number", "string"] }, "matches": { "type": "boolean" } } }
+        },
+        {
+          "if": { "properties": { "comparison": { "const": "state" } }, "required": ["comparison"] },
+          "then": { "properties": { "claimed": { "type": "string" }, "computed": { "type": ["string", "null"] } } },
+          "else": { "properties": { "claimed": { "type": "number" }, "computed": { "type": ["number", "null"] } } }
+        }
+      ]
+    },
+    "four": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+    "numbers": { "type": "array", "items": { "type": "number" } },
+    "fourSeries": { "type": "array", "items": { "$ref": "#/$defs/numbers" }, "minItems": 4, "maxItems": 4 },
+    "band": {
+      "type": "object",
+      "required": ["s43", "kI", "kcc"],
+      "additionalProperties": false,
+      "properties": { "s43": { "type": "number" }, "kI": { "type": "number" }, "kcc": { "type": "number" } }
+    },
+    "zoneValues": {
+      "type": "object",
+      "required": ["edge", "topEnd", "main"],
+      "additionalProperties": false,
+      "properties": { "edge": { "type": "number" }, "topEnd": { "type": "number" }, "main": { "type": "number" } }
+    },
+    "zoneValuesFour": { "type": "array", "items": { "$ref": "#/$defs/zoneValues" }, "minItems": 4, "maxItems": 4 },
+    "overSpan": {
+      "type": ["object", "null"],
+      "required": ["firstT", "firstItor", "lastT", "lastItor", "duration"],
+      "additionalProperties": false,
+      "properties": {
+        "firstT": { "type": "number" }, "firstItor": { "type": "number" }, "lastT": { "type": "number" },
+        "lastItor": { "type": "number" }, "duration": { "type": "number", "minimum": 0 }
+      }
+    },
+    "eventOff": {
+      "description": "(a) every coil off.",
+      "type": "object",
+      "required": ["summary", "maxLoadRatio", "overRating", "anyOverRating", "end43", "runEnd", "gapFraction"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["itor", "t", "s", "gapFraction", "loadRatio", "load"],
+            "additionalProperties": false,
+            "properties": {
+              "itor": { "type": "number" }, "t": { "type": "number" }, "s": { "type": "number" },
+              "gapFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+              "loadRatio": { "$ref": "#/$defs/zoneValuesFour" }, "load": { "$ref": "#/$defs/zoneValuesFour" }
+            }
+          }
+        },
+        "maxLoadRatio": { "$ref": "#/$defs/zoneValuesFour" },
+        "overRating": {
+          "description": "D1..D4: per zone, the first and last sampled time over its rating (null: never).",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["edge", "topEnd", "main"],
+            "additionalProperties": false,
+            "properties": { "edge": { "$ref": "#/$defs/overSpan" }, "topEnd": { "$ref": "#/$defs/overSpan" }, "main": { "$ref": "#/$defs/overSpan" } }
+          }
+        },
+        "anyOverRating": { "type": "boolean" },
+        "end43": {
+          "description": "The steady end state at I_tor = currentInf (never reached in the run).",
+          "type": "object",
+          "required": ["itor", "s", "gapFraction", "loadRatio", "overRating"],
+          "additionalProperties": false,
+          "properties": {
+            "itor": { "type": "number" }, "s": { "type": "number" }, "gapFraction": { "type": "number" },
+            "loadRatio": { "$ref": "#/$defs/zoneValuesFour" }, "overRating": { "type": "boolean" }
+          }
+        },
+        "runEnd": {
+          "type": "object",
+          "required": ["t", "itor", "loadRatio", "gapFraction"],
+          "additionalProperties": false,
+          "properties": {
+            "t": { "type": "number" }, "itor": { "type": "number" }, "loadRatio": { "$ref": "#/$defs/zoneValuesFour" },
+            "gapFraction": { "type": "number" }
+          }
+        },
+        "gapFraction": {
+          "type": "object",
+          "required": ["atStart", "max", "atEnd"],
+          "additionalProperties": false,
+          "properties": { "atStart": { "type": "number" }, "max": { "type": "number" }, "atEnd": { "type": "number" } }
+        }
+      }
+    },
+    "eventLoop": {
+      "description": "(b) with the control loop.",
+      "type": "object",
+      "required": ["perDivertor", "maxLoadRatio", "withinRating", "timeOverRating", "iccMin", "timeAtCap", "seedingUsed", "timeSeeded", "gapFraction"],
+      "additionalProperties": false,
+      "properties": {
+        "perDivertor": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["maxLoadRatio", "iccMin", "iccAtStart", "iccAtEnd", "timeAtCap", "releasedAt"],
+            "additionalProperties": false,
+            "properties": {
+              "maxLoadRatio": { "$ref": "#/$defs/zoneValues" },
+              "iccMin": { "type": "number" }, "iccAtStart": { "type": "number" }, "iccAtEnd": { "type": "number" },
+              "timeAtCap": { "type": "number", "minimum": 0 },
+              "releasedAt": { "type": ["number", "null"], "description": "s: when I_cc returned to 0 for good (null: not released by tEnd)" }
+            }
+          }
+        },
+        "maxLoadRatio": { "type": "number" },
+        "withinRating": { "type": "boolean" },
+        "timeOverRating": { "type": "number", "minimum": 0 },
+        "iccMin": { "type": "number" },
+        "timeAtCap": { "type": "number", "minimum": 0 },
+        "seedingUsed": { "type": "boolean" },
+        "timeSeeded": { "type": "number", "minimum": 0 },
+        "gapFraction": {
+          "type": "object",
+          "required": ["atStart", "max"],
+          "additionalProperties": false,
+          "properties": { "atStart": { "type": "number" }, "max": { "type": "number" } }
+        }
+      }
+    },
     "diverter": {
       "type": "object",
       "required": ["id", "phi", "label"],

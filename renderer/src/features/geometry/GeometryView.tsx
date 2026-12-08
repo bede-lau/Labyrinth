@@ -6,6 +6,8 @@ import { Icon, Panel, formatNumber, useResolvedTheme } from '../../design';
 import { useArtifact } from '../../lib/artifacts';
 import { ArtifactGate } from '../../shell/ArtifactGate';
 import { checkHeatfield, type HeatfieldArtifact } from '../heatfield/types';
+import { eventInputs } from '../heatfield/event';
+import { EventSim } from '../heatfield/sim';
 import { LogTicks } from '../heatfield/LogTicks';
 import { toMK } from '../heatfield/scene';
 import { diverterPlanes } from '../heatfield/slice';
@@ -48,7 +50,14 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
   const saved = heat.status === 'ready' ? heat.data : null;
   const art = useMemo(() => saved && !checkHeatfield(saved) ? fiveTargetScenario(saved) : null, [saved]);
   const [run, setRun] = useState(0);
-  const sim = useMemo(() => art ? startupSimulation(art) : null, [art, run]);
+  // Version 14 (D-056): the predicted edge-tile event rides on the simulation's clock. It is computed from the artifact as
+  // built (four divertors, P_heat), never from the five-target display copy or the view's heating scenario.
+  const sim = useMemo(() => {
+    if (!art || !saved) return null;
+    const s = startupSimulation(art);
+    s.attachEvent(new EventSim(eventInputs(saved)));
+    return s;
+  }, [art, saved, run]);
   const ranges = useMemo(() => (art && sim ? heatedRanges(art, sim) : null), [art, sim]);
   const tracks = useMemo(() => art && sim ? createParticleTracks(art, sim) : null, [art,sim]);
   const [manualPlane, setManualPlane] = useState<number | null>(null);

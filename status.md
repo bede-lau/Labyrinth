@@ -7,6 +7,31 @@
 
 ## Current state
 
+### 2026-12-08 (night): heat model v14 — W7-X's predicted toroidal-current overload of the edge tiles (D-056)
+- **Goal (owner):** show a divertor overheating and a magnetic field change preventing it, at W7-X scale with W7-X physics.
+  A reactor-scale version (v13, D-054/D-055) was built, then parked unreviewed and unpushed on the local branch
+  `v13-reactor-scale` (commit 24f34b7) at the owner's choice; D-054/D-055 exist only there.
+- **Scenario (predicted, never measured as an event):** the net toroidal current rises I∞(1 − e^(−t/τ)), 43 kA, 40 s
+  (Geiger 2010), at 7 MW; the strike line moves toward the pumping gap (Lore 2019) onto the edge tile rated 2 MW/m²
+  (Boscary). Pass/fail is heat flux against rating. The fix: DC control-coil current (±2.5 kA; 7 cm per 600 A on the
+  vertical target, Śleczka 2018; sign assumed for the horizontal target).
+- **Build event report (midpoint):** coils off, D1/D4 edge tiles over rating from 22 kA, peak 1.187 of rating, still
+  over until ≈ 42.7 kA; 43 kA asymptote 0.988. With the loop every target-element zone ≤ 0.900, I_cc ≈ −0.53 kA at
+  D1/D4, no cap, no seeding — but only because the loop pre-sets I_cc in the unmodelled limited phase before 22 kA
+  (switched on at 22 kA: 0.5 s over). Two of eight band corners fail (s43 3 cm, k_I 0.40: 0.9/0.7 s over; a 15 s
+  horizon would pass them). Fixtures: Hölbe/Lore compares equal but is labelled "not a clean match"; Lore 13–14 kA
+  slope mismatch (3.65 vs 2–3 cm); Śleczka 14 cm matches (consistency checks).
+- **View (W7-X look kept):** live edge-tile panel (heat flux vs rating per zone, gap fraction, I_cc vs cap), the loop
+  pre-ramps when switched on before "Start the plasma", schematic lit control coils, browser-computed comparison chart
+  (coils off vs loop) beside the build numbers, limitations (Naujoks 2026: W7-X's measured overloads were not fixed by
+  coils; baffle side effect; no baffles or gap load in the model). v12 AC sweep kept only as an illustrative net;
+  `sweepAmplitude` source corrected (full paper 14–20 cm p-p, not ~3 cm).
+- **Gates (native Windows; WSL has no distribution):** backend 144 passed (test_server/test_live_gx not runnable),
+  renderer 1885 passed, typecheck, build and boundaries OK. Reviewer APPROVED after one round of wording fixes.
+  Tasks 01 and 10 re-verified at the commit (see VERIFY.md).
+- **Open:** the 3 × 7 MW seeding release/re-raise cycle now occurs (recorded in H17, not retuned); the event uses 4
+  divertors while the 3-D view draws 5 (D5's coil labelled "not in the event model").
+
 ### 2026-12-08 (later): tile colours readable at normal power (display only)
 - The owner asked why the divertors do not overheat and whether the trim coils are needed. Answer (no physics change):
   at P_heat 7.5 MW, P_div 5.25 MW over W7-X's 1.5 m² wetted area gives q_t ≈ 3.5 MW/m², of which the detached plate

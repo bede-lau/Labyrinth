@@ -1,6 +1,7 @@
 import type { HeatfieldArtifact } from '../heatfield/types';
 import type { Simulation } from '../heatfield/sim';
 import { sampleRZ, toXYZ } from '../heatfield/scene';
+// Version 14 (D-056): the drawn control coils are lit by the event's DC current I_cc,k (Simulation.event).
 import { plasmaMaterials } from '../../design/tokens';
 
 // Sub-bin maximum of the parabola through the three hottest adjacent samples.
@@ -29,6 +30,45 @@ export function tileWarmth(tempC: number, coolC: number, limitC: number) {
 }
 
 type Three = typeof import('three');
+
+/**
+ * Version 14 (D-056): how brightly a schematic control coil is lit, |I_cc,k| / I_cc,max in [0, 1] (0: dim, the coil's
+ * steel colour; 1: at the 2.5 kA cap). No current (or no event current for this divertor) is 0. Display only.
+ */
+export function coilGlow(icc: number | undefined, cap: number): number {
+  if (icc === undefined || !Number.isFinite(icc) || !(cap > 0)) return 0;
+  return Math.min(1, Math.abs(icc) / cap);
+}
+
+// Offset of the drawn control coil outward from the LCFS (m): behind the target bank (drawn at 0.12 m).
+export const COIL_OFFSET = 0.3;
+
+/**
+ * The closed outline of a schematic saddle-loop control coil behind divertor `phi`'s target: a rectangle on the surface
+ * offset COIL_OFFSET outward, φ ± σ_cφ/2 toroidally (sigmaCoilPhi ≈ 0.2 rad, ~1 m at R ≈ 5.5 m) and θ_d ± σ_cθ/2
+ * poloidally (sigmaCoilTheta). Both widths are estimates from the coil size: the drawing is schematic.
+ */
+export function saddleLoop(T: Three, art: HeatfieldArtifact, phi: number) {
+  const { nTheta, nPhi } = art.grid;
+  const surface = art.surfaces[art.surfaces.length - 1]!;
+  const P = art.model.parameters;
+  const dPhi = P.sigmaCoilPhi.value / 2, dTheta = P.sigmaCoilTheta.value / 2;
+  const t0 = art.diverters.thetaCentre;
+  const at = (theta: number, ph: number) => {
+    const [r, z] = sampleRZ(surface, nTheta, nPhi, theta, ph);
+    const [ra, za] = sampleRZ(art.surfaces[0]!, nTheta, nPhi, 0, ph);
+    const len = Math.hypot(r - ra, z - za) || 1;
+    return new T.Vector3(...toXYZ(r + (COIL_OFFSET * (r - ra)) / len, z + (COIL_OFFSET * (z - za)) / len, ph));
+  };
+  const n = 8;
+  const pts: InstanceType<Three['Vector3']>[] = [];
+  const side = (a: [number, number], b: [number, number]) => {
+    for (let i = 0; i < n; i++) pts.push(at(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n));
+  };
+  const c: [number, number][] = [[t0 - dTheta, phi - dPhi], [t0 - dTheta, phi + dPhi], [t0 + dTheta, phi + dPhi], [t0 + dTheta, phi - dPhi]];
+  c.forEach((corner, i) => side(corner, c[(i + 1) % 4]!));
+  return new T.CatmullRomCurve3(pts, true, 'centripetal');
+}
 
 // Schematic armoured targets, enlarged for inspection. The glowing band
 // shows the calculated tile temperature. The marker follows the strike load.
@@ -76,8 +116,16 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
       const u = ((theta * nTheta) / (2 * Math.PI) + nTheta) % nTheta;
       return { tile, m, idx: k * nTheta + Math.floor(u), next: k * nTheta + ((Math.floor(u) + 1) % nTheta), f: u % 1 };
     });
+    // Version 14 (D-056): a schematic W7-X control coil (saddle loop) behind the target, σ_cφ wide in φ (~1 m at the
+    // drawn R, an estimate from the coil size) and σ_cθ tall in θ; lit in proportion to |I_cc,k| / 2.5 kA. The event
+    // models four divertors (D1–D4); a fifth drawn target has no event current and stays dim.
+    const coilMat = new T.MeshBasicMaterial({ color: steel.clone() });
+    const coil = new T.Mesh(new T.TubeGeometry(saddleLoop(T, art, phi), 96, 0.022, 6, true), coilMat);
+    coil.name = id + ' control coil (schematic' + (k < 4 ? ')' : ', not in the event model)');
+    coil.userData = { schematic: true, glow: 0 };
+    bank.add(coil);
     group.add(bank);
-    return { bank, frameMat, tiles, loadsAtTiles: new Float64Array(count) };
+    return { bank, frameMat, tiles, loadsAtTiles: new Float64Array(count), coil, coilMat };
   });
   const sweepMat = new T.MeshBasicMaterial({ color: plasmaMaterials.tracer });
   const beacon = new T.TorusGeometry(0.16, 0.022, 8, 28);
@@ -86,13 +134,21 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     bank.add(marker);
     return marker;
   });
+  const coilOn = new T.Color(plasmaMaterials.tracer);
   return {
     group,
+    /** The schematic control coil drawn behind each target, in the targets' order. */
+    coils: targets.map(({ coil }) => coil),
     update(sim: Simulation, visible?: readonly boolean[]) {
       const loads = sim.stripLoads();
       const {tileLimit, Tcool} = sim.model.params;
-      targets.forEach(({ bank, frameMat, tiles, loadsAtTiles }, k) => {
+      const icc = sim.event?.sample.icc;
+      const cap = sim.event?.p.coilCurrentMax ?? 0;
+      targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat }, k) => {
         bank.visible = visible?.[k] !== false;
+        const glow = coilGlow(icc?.[k], cap);
+        coil.userData.glow = glow;
+        coilMat.color.copy(steel).lerp(coilOn, glow);
         const peakTile = sim.peakTileC(k);
         // The bank rim makes a narrow hot footprint visible from across the torus.
         frameMat.color.copy(steel).lerp(hot, T.MathUtils.smoothstep(peakTile, 0.85 * tileLimit, tileLimit));

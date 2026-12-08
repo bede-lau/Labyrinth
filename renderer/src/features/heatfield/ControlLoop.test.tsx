@@ -18,7 +18,9 @@ const saved = (): HeatfieldArtifact => JSON.parse(readFileSync(resolve(__dirname
 // MODEL.md version 9) does. The coil-only release mechanics are pinned in loopPolicy.test.ts.
 const stressed = (): HeatfieldArtifact => {
   const art = saved();
-  art.model.parameters.Pheat.value *= 3; // illustrative, beyond W7-X's ~16 MW (D-053): not an operating point
+  // Illustrative, beyond W7-X's ~16 MW (D-053): not an operating point. Held at its absolute 22.5 MW (3× version 12's
+  // 7.5 MW) since version 14 lowered the nominal P_heat to 7 MW (D-056).
+  art.model.parameters.Pheat.value = 22.5;
   return art;
 };
 
@@ -313,7 +315,7 @@ test('the loop panel shows the radiated fraction, its target and the seeding sta
   expect(readout.textContent).not.toContain('at the ceiling the divertors detach'); // D-053: they are detached already without seeding
   expect(readout).toHaveAttribute('data-seeded', 'true');
   // The status follows a decision once it ends (a provisional escalation is applied at once but not reported).
-  const status = /^Adjusting D1 · D2 · D3 · D4 \+ seeding$/;
+  const status = /^Tile check \(version 12\): illustrative AC sweep on D1 · D2 · D3 · D4 \+ seeding$/;
   for (let frame = 0; frame < 100 && !view.queryByText(status); frame++) act(() => { sim.advance(17); });
   expect(view.getByText(status)).toBeInTheDocument();
   act(() => { sim.advance(Math.round(model.params.tauRad / model.params.dt)); }); // over one τ_rad f rises ~63 % of the way

@@ -80,7 +80,7 @@ test('H7 version 10 (D-051): the error-field parameters, the schedule correction
 });
 
 test('H7 version 11 (D-052): the closure parameters, the checkpoints’ detached flags and the detachment fixtures are checked', () => {
-  expect(ART.model.version).toBe(12);
+  expect(ART.model.version).toBe(14);
   for (const name of ['ionisationCost', 'recombinationEnergy'] as const) {
     expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>)[name])).toBe(`model.parameters.${name}.value is missing or not finite`);
   }
@@ -104,7 +104,7 @@ test('H7 version 11 (D-052): the closure parameters, the checkpoints’ detached
 });
 
 test('H7 version 12 (D-053): the fixture status, its reason, nullable computed and matches, and the categorical "state" comparison are checked', () => {
-  expect(ART.model.version).toBe(12);
+  expect(ART.model.version).toBe(14);
   const fx = ART.model.detachmentFixtures;
   // The four scan fixtures have no attached reference (every divertor is detached at f = 0), the anchor is a state.
   expect(fx.map((f) => [f.id, f.status, f.comparison])).toEqual([
@@ -160,4 +160,16 @@ test('H7 the gate holds the provenance kinds the contract pins: model output "mo
   expect(broken((a) => (a.geometryProvenance.kind = 'prd-reported'))).toMatch(/^geometryProvenance\.kind must be "derived".*found "prd-reported"$/);
   // A missing kind is still named as missing.
   expect(broken((a) => delete (a.provenance as Partial<typeof a.provenance>).kind)).toBe('provenance or geometryProvenance is missing');
+});
+
+test('H7 version 14 (D-056): the 25 event parameters and model.event are checked; required is pinned true', () => {
+  expect(ART.model.version).toBe(14);
+  for (const name of ['currentInf', 'strikeShift', 'coilShift', 'ratingEdge', 'qualificationEdge', 'coilCurrentMax', 'loopMargin', 'eventEndTau'] as const) {
+    expect(broken((a) => delete (a.model.parameters as Partial<typeof a.model.parameters>)[name])).toBe(`model.parameters.${name}.value is missing or not finite`);
+  }
+  expect(broken((a) => delete (a.model as Partial<typeof a.model>).event)).toBe('model.event is missing (version 14, D-056)');
+  expect(broken((a) => ((a.model.event.required as { pass: boolean }).pass = false))).toMatch(/^model\.event\.required must be true/);
+  expect(broken((a) => a.model.event.corners.pop())).toMatch(/8 corners of the sourced band, found 7/);
+  expect(broken((a) => a.model.event.midpoint.series.icc[0]!.pop())).toMatch(/series\.icc needs four series/);
+  expect(broken((a) => (a.model.event.limitations = []))).toBe('model.event.limitations needs at least one {id, text}');
 });

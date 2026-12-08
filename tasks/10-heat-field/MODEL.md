@@ -1,4 +1,4 @@
-# Edge heat model, version 12: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles (D-027, D-031–D-036, D-041, D-047, D-051, D-052, D-053; coil parameters D-044–D-046)
+# Edge heat model, version 14: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles, and W7-X's predicted toroidal-current overload of the edge tiles with the control coils as the fix (D-027, D-031–D-036, D-041, D-047, D-051, D-052, D-053, D-056; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -26,7 +26,10 @@ wetted area is the one W7-X measured (machine-wide 1.5 m²), so at the operating
 tile nears the limit (below; until version 11 the operating point was a high-power case). It is
 **not** a simulation of W7-X, its diverter positions are schematic (the owner's four; W7-X has ten divertor units, so
 each one here carries about 2.5 times the power of a real one) and its "control coils" are not a validated coil
-response (PRD: that remains a later milestone). Every number it produces is labelled `model`.
+response (PRD: that remains a later milestone). Every number it produces is labelled `model`. Version 14 (D-056,
+"Version 14" at the end) sets P_heat to 7 MW (re-deriving T_λ and Tcore0) and adds, on a 1-D target coordinate, W7-X's
+predicted toroidal-current overload of the edge tiles and a control loop of DC control-coil current that prevents it;
+nothing else in steps 1–13 changes.
 
 **Where it runs.** `main/labyrinth_main/features/heatfield/model.py` is the reference implementation; it writes
 the parameters, the grids it reads and golden checkpoints into `artifacts/heatfield.json`.
@@ -50,7 +53,7 @@ document exactly; a change here changes both implementations and the golden valu
 
 | Name | Symbol | Value | Unit | Meaning |
 |---|---|---|---|---|
-| Tcore0 | T_0 | 3.538761 | keV | core temperature on axis (cross-sections only), from energy confinement: the ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature |
+| Tcore0 | T_0 | 3.44288 | keV | core temperature on axis (cross-sections only), from energy confinement: the ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature |
 | majorRadius | R | 5.5 | m | W7-X major radius |
 | minorRadius | a | 0.53 | m | W7-X effective minor radius |
 | coreDensity | n̄ | 6e+19 | m⁻³ | line-averaged density (flat profile assumed; W7-X high-performance range) |
@@ -66,18 +69,18 @@ document exactly; a change here changes both implementations and the golden valu
 | B0 | B_0 | 2.5 | T | reference field |
 | sigmaTheta | σ_θ | 0.12 | rad | width in θ of the target strip at B_0 and T_λ (illustrative) |
 | widthExponent | e_λ | -1.25 | – | footprint width ∝ T_u^e_λ: λ_q = (χ_⊥ τ_∥)^½ with the conduction-limited parallel loss time τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), χ_⊥ and n fixed (a modelling choice: the sheath-limited estimate gives −1/4, measured widths depend mainly on the poloidal field) |
-| widthRefTu | T_λ | 0.1374099 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), a damped fixed point, re-derived for version 12 and written to 7 significant figures; the build checks it to 1e-6 (0.2160215 in version 11, 0.216125 in versions 8–10) |
-| sweepAmplitude | A_s | 0.0283019 | rad | strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046) |
+| widthRefTu | T_λ | 0.1347278 | keV | upstream temperature at which σ_θ and A_wet are given: the self-consistent mean coils-off T_u (D-041), a damped fixed point, re-derived for version 14 at 7 MW (version 12: 0.1374099 at 7.5 MW) and written to 7 significant figures; the build checks it to 1e-6 (0.2160215 in version 11, 0.216125 in versions 8–10) |
+| sweepAmplitude | A_s | 0.0283019 | rad | amplitude of the ILLUSTRATIVE AC θ-strip sweep, 1.5 cm/a: the version-12 value, kept for the θ-strip display only. It is NOT the measurement and NOT the protection (version 14, D-056). Corrected record: Śleczka et al., EPS 2018 P2.1020 (full paper) measured 7 cm towards the pumping gap at +600 A, 14 cm peak to peak on the vertical target and up to 20 cm on the horizontal at ±600 A, 5 Hz; version 12's "~3 cm peak to peak" reading (D-046) was wrong |
 | sweepFrequency | f | 5 | Hz | coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020) |
 | epsilon | ε | 0.00072 | – | relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (8 turns, ±2.5 kA: Füllenbach et al., SOFE 2017) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046) |
 | sigmaCoilPhi | σ_cφ | 0.2 | rad | coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size) |
 | sigmaCoilTheta | σ_cθ | 0.6 | rad | coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size) |
 | shareShift | η | 0 | – | a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045) |
-| Pheat | P_heat | 7.5 | MW | heating power crossing the LCFS, the only operating-point choice since version 12 (D-053): W7-X's ECRH, ~8.5 MW in the torus |
+| Pheat | P_heat | 7 | MW | heating power crossing the LCFS, the only operating-point choice: the 7 MW of the toroidal-current scenario of Geiger et al., IAEA FEC 2010 THC/P2-02 (version 14, D-056; version 12: 7.5 MW, W7-X's ECRH in the torus) |
 | fRad | f_rad,0 | 0.3 | – | intrinsic radiated fraction with no seeding: the fraction of the heating power radiated before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower bound of the seeding target |
 | fRadMax | f_rad,max | 0.6 | – | ceiling of the seeding target, kept at D-047's value (not tuned). Since version 11 (D-052) it is no longer an attached-validity limit: at 0.6 every divertor is past the fold (detached reduced closure, T_t held at E_ion/γ), and W7-X's deep detachment (f_rad ≈ 0.8–0.9, Schmitz et al. 2021) lies above it. Since version 12 (D-053) every divertor is detached already at fRad, so 0.6 has no physical basis (an open owner decision; unchanged) |
 | tauRad | τ_rad | 0.0909 | s | time constant of the radiated fraction following its seeding target (first-order lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % (piezo valves, bolometer proxy, N2 and Ne: "a rise time of less than 200 ms", IAEA Technical Meeting on Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047) |
-| wettedArea | A_wet | 0.4865109 | m² | effective wetted target area per modelled divertor at B_0 and T_λ, W7-X's measured area (version 12, D-053; sourced, not tuned): the machine-wide A_wet = P_div/q_peak = Σ_k P_k / max_k q_t,k (every coil off, full correction, f = fRad) is 1.5 m², Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1, standard configuration, "up to 1.5 m²" (Niemann et al. 2020: 0.6 m² at P_SOL = 1 MW to 1.5 m² at 4 MW; P_div = 5.25 MW here, so the saturated value applies). Bisected with T_λ re-derived at each step, 7 significant figures; the build checks it to 1e-6. This sets q_peak by construction (an input, not a validation). The anchor #20180814.024 (4.5 MW, ≈ 3.5 MW/m²) would give ≈ 1.3 m²; not used. Version 11: 0.1 (tuned) |
+| wettedArea | A_wet | 0.4865108 | m² | effective wetted target area per modelled divertor at B_0 and T_λ, W7-X's measured area (version 12, D-053; sourced, not tuned): the machine-wide A_wet = P_div/q_peak = Σ_k P_k / max_k q_t,k (every coil off, full correction, f = fRad) is 1.5 m², Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1, standard configuration, "up to 1.5 m²" (Niemann et al. 2020: 0.6 m² at P_SOL = 1 MW to 1.5 m² at 4 MW; P_div = 4.9 MW at version 14's 7 MW, 5.25 MW at version 12's 7.5 MW, so the saturated value applies; re-derived at 7 MW: 0.4865108, version 12 0.4865109). Bisected with T_λ re-derived at each step, 7 significant figures; the build checks it to 1e-6. This sets q_peak by construction (an input, not a validation). The anchor #20180814.024 (4.5 MW, ≈ 3.5 MW/m²) would give ≈ 1.3 m²; not used. Version 11: 0.1 (tuned) |
 | connectionLength | L_c | 200 | m | parallel connection length, upstream to target (island divertor): about half of the published target-to-target length, 283–350+ m |
 | kappa0 | κ_0 | 6.32456e+13 | W m⁻¹ keV⁻⁷ᐟ² | Spitzer parallel conductivity coefficient (2000 W m⁻¹ eV⁻⁷ᐟ²) |
 | conductionExponent | ν | 3.5 | – | Spitzer exponent: q_∥ L_c = (κ_0/ν)(T_u^ν − T_t^ν), ν = 7/2 |
@@ -546,3 +549,219 @@ folds in f. Two guards would otherwise go vacuous, so version 12 changes them:
   description gave.
 
 Every golden is regenerated at the version-12 set, relativeTolerance 2e-6. The renderer reproduces them.
+
+## Version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles, and the control coils as the fix
+
+**Owner decision (2026-12-08):** "do that". The view should show a divertor overheating and a change of the magnetic
+field that prevents it, while staying W7-X in look and physics. The mechanism is W7-X's own field-driven overload. The
+net toroidal (bootstrap) current grows on the L/R time and moves the strike line toward the pumping gap. There it
+transiently overloads the low-rated edge tiles of the target elements. W7-X designed scraper elements against it.
+**This is a PREDICTED scenario, never measured as an event.** Steps 1–13 above are unchanged. The only change to them is
+P_heat 7 MW, which re-derives T_λ and Tcore0. The event is computed on its own coordinate (`event.py`), in the build.
+
+### Equations
+
+- **Toroidal current:** I_tor(t) = I_∞·(1 − exp(−t/τ)). The window starts at t_0 = −τ·ln(1 − I_0/I_∞) ≈ 28.67 s
+  (I_tor = I_0 = 22 kA). Below I_0 the configuration is limited, not island-diverted, and is not modelled. The run
+  ends at t_end = 5τ = 200 s (I_tor = 42.71 kA). The 43 kA end state is evaluated separately at I_tor = I_∞.
+- **Target coordinate s** (m) is the distance from the pumping gap along a target element. s ≥ 0 is on the element and
+  s < 0 is in the gap.
+  - Display grid: nodes s_i = i·L_el/N_s, i = 0…N_s, so ds = 1.987 mm. Each tile is 13 cells, and the zone edges are
+    nodes to the 7 written figures.
+  - Zone peaks and power fractions are closed forms, not grid samples.
+- **Strike line:** s_k(t) = s_43 − k_I·(I_∞ − I_tor(t)) − k_cc·I_cc,k(t). It is linear in both currents (an estimate).
+  Positive I_cc moves the line toward the gap (larger island), negative I_cc away from it: on the vertical target
+  (Śleczka 2018); assumed for the horizontal target.
+- **Footprint:** q_k(s) = q_plate,k·exp(−(s − s_k)²/(2σ_s²)), with σ_s = λ_int/√(2π) (so ∫q ds = q_plate,k·λ_int).
+  - q_plate,k is step 10's plate load of divertor k: every coil off, full correction, t = 0, at the loop's state f
+    (f = fRad with no seeding). The peak therefore comes from the v12 edge closure.
+  - Power is conserved over the toroidal wetted length L_wet,k = A_wet·w_k/(b_k·λ_int):
+    q_plate,k·λ_int·L_wet,k = P_k·b_k·p_k/(A_wet·w_k)·λ_int·L_wet,k = P_k·p_k.
+  - At B_0 and T_λ, L_wet = A_wet/λ_int = 4.865 m per modelled divertor. At 7 MW the per-divertor values are
+    D1 3.750, D2 4.957, D3 5.048 and D4 3.783 m (the compressed D1/D4 are narrower).
+  - λ_int is the same for every divertor and every I_cc, as D-056 states it. Compression and the edge-dependent width
+    enter through L_wet,k, not through σ_s.
+- **Zones:** edge tile [0, L], top-end tile [L, 2L], main area [2L, L_el], with L = edgeTileLength.
+  - Zone load: q_z = q_plate,k·exp(−d²/(2σ_s²)), d being the distance from s_k to the zone (0 inside it).
+  - Load/rating is q_z/q_r,z. **Pass/fail is heat flux against rating.** No edge-tile temperature limit is published.
+    The θ-strip tile temperature (step 11) is still computed for the main area.
+- **Power fractions:**
+  - gap: f_gap = Φ(−s_k/σ_s);
+  - beyond the far end: Φ(−(L_el − s_k)/σ_s);
+  - on the element: the rest.
+  - The three sum to 1. The gap panels (steel, 0.2 MW/m², 200 °C, Puig Sitjes et al. 2019) are not modelled as a load.
+- **Control loop** (`event.command`, the reference policy the renderer mirrors). Time steps are Δt_ev, from t = 0 (the
+  pulse start) to t_end. At each step, for each divertor:
+  1. **Forecast:** take the coils-off strike line s0(t') at every window time t' ∈ [max(t, t_0), t + H].
+  2. **Forbidden intervals:** every zone with q_plate > m·q_r forbids the open interval (a − d_z, b + d_z), where
+     d_z = σ_s·√(2·ln(q_plate/(m·q_r))).
+  3. **Candidates:** 0, −I_cc,max, and every I_cc that puts the strike line exactly at a forbidden interval's upper end
+     at some forecast time. All are clipped to [−I_cc,max, 0].
+  4. **Target I*:** the least negative candidate that keeps the line outside every forbidden interval at *every*
+     forecast time. If none does, the least negative one that does so at the earliest forecast time. The line is never
+     commanded into a zone now, but it may have to cross one later. If none does even that, −I_cc,max.
+  5. **Ramp:** I_cc ← I_cc + clip(I* − I_cc, ±İ_cc·Δt_ev), with |I_cc| ≤ I_cc,max. The loop releases when the forecast
+     clears.
+  6. **Seeding backup (v12 rule):** the seeding target is fRadMax while the coils at the cap could not hold the
+     **unseeded** load (f = fRad), and fRad otherwise. Because the test uses the unseeded load, it does not chatter as
+     f falls back. f follows the target with step 13's lag over Δt_ev.
+  - Before t_0 only window times are forecast, so the loop pre-sets I_cc during the unmodelled limited phase.
+  - Only window samples (t ≥ t_0) are reported.
+- **Event report (build, required):** at the midpoint band, (a) coils off must put some zone over its rating, and (b) the
+  loop must keep every zone within its rating at every window sample. If either fails, `event.check_required` raises
+  and the build stops. The contract pins `event.required` to true.
+- **The band:** (a) and (b) are also run at the 8 corners, s_43 ∈ {3, 7} cm, k_I ∈ {0.14, 0.40} cm/kA,
+  k_cc ∈ {11.7, 17} cm/kA. Corners are reported, not required, and a failing corner keeps its reason.
+
+### Parameters added or changed (artifact `model.parameters`, each with its source string)
+
+| key | symbol | value | unit | source / status |
+|---|---|---|---|---|
+| Pheat | P_heat | **7** (v12: 7.5) | MW | Geiger et al., IAEA FEC 2010 THC/P2-02: standard configuration, 2.5 T, n_e0 = 1.5·10²⁰ m⁻³, 7 MW ECRH |
+| widthRefTu | T_λ | **0.1347278** (v12: 0.1374099) | keV | re-derived by its definition at 7 MW |
+| Tcore0 | T_0 | **3.44288** (v12: 3.538761) | keV | re-derived (ISS04 at 7 MW) |
+| wettedArea | A_wet | **0.4865108** (v12: 0.4865109) | m² | re-derived by its definition. P_div 4.9 MW ≥ 4 MW, so the saturated 1.5 m² applies |
+| sweepAmplitude | A_s | 0.0283019 (unchanged) | rad | **illustrative only, not the measurement, not the protection**; the source record is corrected (above) |
+| currentInf | I_∞ | 43 | kA | Geiger 2010: "increases with an L/R-time of about 40s to about 43kA" |
+| currentTau | τ | 40 | s | Geiger 2010 |
+| currentWindowStart | I_0 | 22 | kA | Lore et al., NF 59 (2019), doi:10.1088/1741-4326/ab18d1 (0 and 11 kA limited; 22 and 32 kA overload); Hölbe et al., WPS1-PR(16)16074 (22 kA transitional phase) |
+| strikeAt43 | s_43 | 0.05 (band 0.03–0.07) | m | Lore 2019: "stripe pattern 3 - 7 cm from the pumping gap" at 32 and 43 kA; midpoint |
+| strikeShift | k_I | 0.0027 (band 0.0014–0.0040) | m/kA | Lore 2019: 2–3 cm per ~13–14 kA (0.14–0.23 cm/kA) and 1–2 cm per ~5 kA (0.2–0.4 cm/kA); midpoint; **linear: an estimate** |
+| coilShift | k_cc | 0.117 (band to 0.17) | m/kA | Śleczka et al., EPS 2018 P2.1020: 7 cm at +600 A, vertical target. Sign from Śleczka (±2000 A simulation) and Gao et al., NF 63 (2023) 026031. **Linear, DC = AC and extrapolated beyond ±600 A: an estimate** |
+| coilShiftHigh | k_cc,hi | 0.17 | m/kA | Śleczka 2018: horizontal target up to 20 cm peak to peak at ±600 A (20/1.2) |
+| footprintWidth | λ_int | 0.10 | m | Gao et al., NF 63 (2023) 026031, doi:10.1088/1741-4326/acaf0e: λ_int,tar ≈ 10 cm |
+| elementLength | L_el | 0.594 | m | Boscary et al., WPS1-CP(16)16491, Table 1 (type 1S) |
+| edgeTileLength | L | 0.02582609 | m | 594 mm / 23 top tiles (Boscary Table 1): **an estimate** (the tile length is not given) |
+| targetCells | N_s | 299 | – | display grid, 13 cells per tile |
+| ratingEdge / ratingTopEnd / ratingMain | q_r | 2 / 5 / 10 | MW/m² | Boscary et al., WPS1-CP(16)16491 |
+| qualificationEdge | q_q,edge | 3 | MW/m² | Hölbe et al. 2016: element ends "qualified for up to 3 MW/m2". Shown beside the design value; not used for pass/fail |
+| coilCurrentMax | I_cc,max | 2.5 | kA | Śleczka 2018: "DC current of up to 2500 A"; Füllenbach et al., SOFE 2017 |
+| coilRampRate | İ_cc | 1 | kA/s | **estimate**: the supplies drive 625 A AC at up to 20 Hz (Śleczka 2018), a slew of ≈ 79 kA/s. A DC full-current ramp is taken nearly two orders slower. The cap is reached in 2.5 s ≪ τ |
+| loopMargin | m | 0.9 | – | the loop's stated margin (a choice fixed before the event was run; not tuned) |
+| loopHorizon | H | 10 | s | forecast horizon (a choice fixed before the run: four times the 2.5 s ramp) |
+| eventStep | Δt_ev | 0.1 | s | event and loop step (I_tor changes < 0.06 kA per step) |
+| eventEndTau | t_end/τ | 5 | – | run to 5τ |
+
+### Measured at the version-14 set (the build reproduces each one; `test_H21`–`test_H29`)
+
+**Footprint.**
+- Plate peaks: D1 2.374, D2 1.796, D3 1.763, D4 2.353 MW/m². Every divertor is detached.
+- Conducted loads: 3.27/2.47/2.43/3.24 MW/m².
+- D2 and D3 are below the 2 MW/m² rating at any position, so only D1 and D4 can overload.
+- The overload is marginal. D-056's probe used the *conducted* 3.5 MW/m² of version 12. The tiles receive the plate
+  load, so the probe's margins do not carry over.
+
+**(a) Coils off, midpoint band.**
+- The strike line is at −0.67 cm at 22 kA: in the gap, which takes 0.567 of the power.
+
+| I_tor (kA) | t (s) | s_k (cm) | gap fraction | edge load/rating D1 / D2 / D3 / D4 |
+|---|---|---|---|---|
+| 22 | 28.67 | −0.67 | 0.567 | 1.170 / 0.885 / 0.869 / 1.160 |
+| 27 | 39.54 | 0.68 | 0.432 | 1.187 / 0.898 / 0.882 / 1.177 |
+| 32 | 54.53 | 2.03 | 0.305 | 1.187 / 0.898 / 0.882 / 1.177 |
+| 37 | 78.78 | 3.38 | 0.198 | 1.163 / 0.880 / 0.864 / 1.153 |
+| 42 | 150.45 | 4.73 | 0.118 | 1.027 / 0.777 / 0.763 / 1.018 |
+| 43 (steady) | — | 5.00 | 0.105 | 0.988 / 0.747 / 0.734 / 0.979 |
+
+- **D1:** the edge tile is over its rating from t_0 (22 kA). The last sample over is 198.07 s (42.70 kA).
+- **D4:** over from t_0; last over at 176.17 s (42.47 kA).
+- D2 and D3 are never over. The top-end and main zones are never over.
+- **43 kA end state:** within rating, at 0.988 of it. That is marginal. The run end (42.71 kA) is at 0.9994.
+- Against the 3 MW/m² qualification, or against Lore's 5 MW/m² wording, nothing is ever over.
+
+**(b) With the loop, midpoint band. Every zone stays within rating.**
+- The maximum load/rating is 0.900, the margin.
+- **D1:** I_cc −0.532 kA, set during the limited phase before t_0. It is −0.054 kA at t_end; it is not released, because
+  the 43 kA end is not within the 0.9 margin.
+- **D4:** −0.528 kA.
+- D2 and D3 are never energised.
+- Time at the cap: 0. Seeding: not used.
+- Switched on only at t_0 with I_cc = 0 (no forecast before the window), the edge tile is over its rating for 0.5 s,
+  peaking at 1.187. That is reported, not required.
+
+**Band corners** (reported; c = k_cc). In every corner, coils off, the edge tile is over its rating.
+
+| s_43 (cm) | k_I (cm/kA) | s at 22 kA (cm) | first over at (kA) | 43 kA over? | loop max load/rating | I_cc min (kA), c 11.7 / 17 | pass |
+|---|---|---|---|---|---|---|---|
+| 3 | 0.14 | 0.06 | 22 | yes | 0.900 | −0.469 / −0.323 | yes |
+| 3 | 0.40 | −5.4 | 29.68 | yes | **1.187** | −0.860 / −0.595 | **no** (0.9 s / 0.7 s over) |
+| 7 | 0.14 | 4.06 | 22 | no | 0.900 | −0.127 / −0.088 | yes |
+| 7 | 0.40 | −1.4 | 22 | no | 0.900 | −0.594 / −0.409 | yes |
+
+Why the two corners fail:
+- The coils-off strike line starts 5.4 cm into the gap and in this run crosses the edge tile inside the window (with a 15 s horizon it pre-crosses in the limited phase, see below).
+- I_cc ≤ 0 can only move it away from the gap. While it crosses at the ramp rate, the peak sits on the edge tile.
+- The cap could hold the zone at every instant, so seeding is not triggered.
+- They fail because the 10 s forecast horizon, fixed before the run, does not reach the crossing from before t₀. With a
+  15 s horizon both pass (max 0.900) by pre-crossing in the unmodelled limited phase.
+- The time over depends on the estimated 1 kA/s ramp: at 5 kA/s it is 0.2 s at both k_cc, against 0.9 s / 0.7 s.
+- These sensitivities are computed by the build (`corner_summary`) and written into each corner's `failureReason`. The
+  horizon and the ramp are not changed.
+
+**Corners under the first, pre-revision loop policy** (kept so that "result unchanged" can be audited).
+- That policy commanded the most negative requirement over the horizon, and decided seeding on the current load. It
+  could command the strike line *into* the edge zone, because the forbidden set in s is not convex. It was replaced
+  after the first event run by the policy above (D-056 work, 2026-12-08).
+- Same margin, horizon, ramp and step. Re-run with `event.required_current`.
+
+| s₄₃ (cm) | k_I (cm/kA) | k_cc (cm/kA) | max load/rating | time over (s) | I_cc min (kA) | pass |
+|---|---|---|---|---|---|---|
+| 3 | 0.14 | 11.7 / 17 | 0.900 / 0.900 | 0 / 0 | −0.469 / −0.323 | yes / yes |
+| 3 | 0.40 | 11.7 / 17 | 1.187 / 1.187 | **6.0 / 6.0** | −0.728 / −0.501 | no / no |
+| 7 | 0.14 | 11.7 / 17 | 0.900 / 0.900 | 0 / 0 | −0.127 / −0.088 | yes / yes |
+| 7 | 0.40 | 11.7 / 17 | 0.900 / 0.900 | 0 / 0 | −0.594 / −0.409 | yes / yes |
+| midpoint 5 | 0.27 | 11.7 | 0.900 | 0 | −0.532 | yes |
+
+- Unchanged by the revision: pass/fail at every corner and the whole midpoint result.
+- Changed: the two failing corners. They were over for 6.0 s, against 0.9 / 0.7 s now, and their I_cc min moved from
+  −0.728 / −0.501 to −0.860 / −0.595 kA.
+
+### Fixtures (`model.event.fixtures`; claimed as stated, computed, mismatches kept)
+
+| id | claimed | computed | outcome |
+|---|---|---|---|
+| holbe-lore-edge-overload | overloaded at 22–32 kA, acceptable at 43 kA (state) | overloaded at 22–32 kA, acceptable at 43 kA | equal by the comparison rule, but **not a clean match**. Coils off, the model stays over rating until about 42.7 kA: D1's last sample over is at 198.07 s, in a 171 s window from 28.67 to 200 s. "Acceptable at 43 kA" holds only at the steady asymptote, with a 1.2 % margin. Lore's recovery by about 32 kA is not reproduced. The outcome depends on the 2 MW/m² design rating. This contradicts D-056's expected mismatch. |
+| lore-shift-5kA | 1–2 cm per ~5 kA | 1.35 cm | matches (consistency check: k_I is built from it) |
+| lore-shift-transform | 2–3 cm per ~13–14 kA | 3.65 cm (13.5 kA) | **no match** (consistency check: k_I's midpoint is above this statement's 0.14–0.23 cm/kA) |
+| sleczka-peak-to-peak | 14 cm at ±600 A (0 decimals) | 14.04 cm | matches (consistency check: k_cc comes from the same 7 cm) |
+
+**Version-12 fixtures (`model.event.priorFixtures`).**
+- The Rstd share fixtures are still valid. They do not depend on P_heat, and their values are unchanged.
+- The anchor-attached fixture is still valid: it is recomputed at its own P_div of 4.5 MW, and it is still a mismatch.
+- The four detachment-scan fixtures are not applicable. They are still not computable at 7 MW.
+- The five goldens are still valid. They are regenerated at 7 MW, and every value changes.
+
+**Limitations (`model.event.limitations`, shown by the view).**
+- A predicted scenario, never measured.
+- Naujoks et al. 2026: the coils did not fix W7-X's measured OP2 overloads.
+- Baffles: Gao 2023 reports 0.6 → 1.5 MW/m² for I_cc +1 → −1 kA. The model has no baffles.
+- The coarse Gaussian against a geometry of a few cm.
+- The linear shifts and the extrapolated k_cc (estimates).
+- Heat flux, not temperature.
+- No ECCD at this density.
+- The scraper element was W7-X's designed answer.
+- The plate-versus-conducted peak.
+- The pre-ramp in the limited phase.
+- The gap fraction is not modelled as a load, and the loop has no gap constraint. At t_0 with the loop, D1…D4 send
+  0.08 / 0.57 / 0.57 / 0.08 of their power into the gap; D2 and D3 are never energised.
+- The targets are mixed (`horizontal-sign`). The overload, the 3–7 cm stripe and k_I are on the horizontal target (Lore
+  2019). k_cc and its sign are from the vertical target. Śleczka measured the horizontal line moving the opposite way
+  at ±600 A. The model assumes D-056's sign.
+- The sweep is illustrative.
+
+**Contract.**
+- `model.event` (required): scenario, footprint, targetGrid, zones, midpoint (coilsOff, loop, entryWithoutPreramp,
+  series), corners, required, fixtures, priorFixtures and limitations.
+- 25 new required parameters.
+- A shared `$defs/fixture`, used by `detachmentFixtures` and `event.fixtures`.
+
+Every golden is regenerated at P_heat 7 MW. relativeTolerance stays 2e-6.
+
+**Version-12 numbers superseded at 7 MW.**
+- Tiles, every coil off at 3 s: 193.3/152.0/149.7/191.8 °C. Every coil on: 189.2/150.3/148.0/187.8. Seeded:
+  95.5/79.6/78.6/94.9.
+- Uncorrected from 0 s: 229.9/182.3/209.1/73.8 °C.
+- T_u: 140.4/129.6/128.9/140.0 eV.
+- powerAtLimit ≈ 17.9 MW (full) and ≈ 15.8 MW (none).
+- attachedAbove ≈ 15.3 / 28.8 MW. The fold is at ≈ 1.8 times the operating load.
+- ISS04: τ_E 0.155 s, W 1.09 MJ, ⟨T⟩ 1.24 keV.

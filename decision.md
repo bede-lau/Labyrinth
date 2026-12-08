@@ -1174,3 +1174,69 @@ stated mismatch).
   toroidal current), which are not modelled.
 - **No measured target temperature is quoted:** none was found in the sources.
 - **fRadMax = 0.6:** still has no physical basis (open owner decision).
+
+## D-056 · Heat model v14: W7-X's predicted toroidal-current overload of the edge tiles, and the control coils as the fix (maintainer, on the owner's decision, 2026-12-08)
+
+**Context.** The owner wants the view to show a divertor overheating and a magnetic field change preventing it. At v12
+(W7-X, 7.5 MW, measured wetted area) nothing overheats. A reactor-scale version (v13, D-054/D-055) was built, then
+parked unreviewed on the local branch `v13-reactor-scale` at the owner's choice ("yes separate branch"): the main line
+stays W7-X in look and in physics. Research (sources below) found W7-X's own field-driven overload mechanism: the net
+toroidal (bootstrap) current evolves on the L/R time, moves the island chain and the strike line toward the pumping
+gap, and transiently overloads the low-rated edge tiles of the target elements; scraper elements were designed against
+it. A probe at sourced values (scratchpad, `w7x_drift_probe2.py`) gave: at q_peak 3.5 MW/m² (v12) the edge tile
+(2 MW/m²) is over its rating in the 22–32 kA window for every sourced combination, and 0.2–0.7 kA of control-coil
+current moves the load off it. The owner: "do that".
+
+**Decision (model version 14).**
+- **Scenario (predicted, not a measured event).** Standard configuration, 2.5 T. Net toroidal current
+  I_tor(t) = I∞(1 − e^(−t/τ)), I∞ = 43 kA, τ = L/R = 40 s, at 7 MW ECRH and n_e0 = 1.5·10²⁰ m⁻³ (Geiger et al.,
+  IAEA FEC 2010 THC/P2-02). Pheat becomes 7 MW (the scenario's power; v12's 7.5 MW was a different source). The
+  view's run starts at I_tor = 22 kA (t ≈ 29 s into the pulse; below ~22 kA the configuration is limited, not
+  diverted, and is not modelled — Lore et al. 2019) and runs to 43 kA and beyond; time is shown as time in the pulse.
+- **Target coordinate s** (m), the distance from the pumping gap along the target element, s ≥ 0 on the target;
+  load beyond the edge (s < 0) enters the pumping gap and is reported as a fraction of the divertor's power (the gap
+  panels, steel, 0.2 MW/m² and 200 °C, Puig Sitjes et al. 2019, are not modelled as a load). Footprint: a Gaussian in
+  s with integral width λ_int = 10 cm (Gao et al., NF 63 (2023) 026031), σ = λ_int/√(2π), peak from the v12 edge
+  closure (power conserved).
+- **Strike-line position** s_k = s43 − k_I·(I∞ − I_tor) − k_cc·I_cc,k, linear (estimate) over 22–43 kA:
+  s43 = 5 cm (midpoint of the sourced 3–7 cm at 43 kA), k_I = 0.27 cm/kA (midpoint of 0.14–0.40 cm/kA), both Lore et
+  al., NF 59 (2019), doi:10.1088/1741-4326/ab18d1; k_cc = 11.7 cm/kA (7 cm at 600 A on the vertical target, Śleczka
+  et al., EPS 2018 P2.1020, full paper; sign: more I_cc, larger island, closer to the gap, Gao 2023). Midpoints are
+  used, never values picked to produce an overload; the view and the build show the result over the whole sourced
+  range (s43 ∈ {3, 7} cm, k_I ∈ {0.14, 0.40} cm/kA, k_cc ∈ {11.7, 17} cm/kA) as a band.
+- **Zones and ratings** (Boscary et al., WPS1-CP(16)16491): edge tile 2 MW/m² (one tile, length 0.594 m / 23 tiles
+  ≈ 2.6 cm: an estimate from Table 1); top end 5 MW/m² (the next tile, same estimate); main area 10 MW/m². The 3 MW/m²
+  qualification of element ends (Hölbe et al., WPS1-PR(16)16074) is shown beside the 2 MW/m² design value, not
+  resolved. **Pass/fail is heat flux against rating** (no published temperature limit for the edge tile); the v12 tile
+  temperature stays computed and shown for the main area.
+- **Actuator.** Each divertor's control coil carries a DC current I_cc,k, |I_cc| ≤ 2.5 kA (Śleczka 2018), ramped at
+  an estimated rate (labelled; no DC step time is published). The loop: forecast the edge-zone loads along I_tor(t);
+  when a zone would exceed its rating, command negative I_cc (shrinks the island, moves the strike line away from the
+  gap) just enough to restore a stated margin; release when the forecast clears. Seeding stays the backup (v12 rule)
+  but is not needed for the edge in the base case. ECCD is not offered: at 1.5·10²⁰ m⁻³ X2 ECCD cannot cancel the
+  current (Geiger 2010). The v12 AC sweep is retired as the protection; its `sweepAmplitude` source error is corrected
+  in the record (the full Śleczka paper gives 14 cm peak to peak on the vertical target and up to 20 cm on the
+  horizontal at 600 A, not ~3 cm).
+- **Event report (build, required).** From the start of the window, coils off: some edge zone must exceed its rating;
+  with the loop: every zone must stay within rating. Computed, not tuned; if either fails, the build stops and the
+  owner is told.
+- **Fixtures (claimed vs computed, mismatches displayed).** (1) Hölbe 2016 / Lore 2019: edge overloaded at 22–32 kA,
+  acceptable at 43 kA. The probe predicts the model stays overloaded at 43 kA for most of the sourced range (its 4 cm
+  Gaussian is coarse against a few-cm geometry): expected mismatch, shown. (2) Lore 2019: the shift slope. (3) Śleczka
+  2018: 14 cm peak to peak at 600 A.
+- **Stated in the view.** A predicted W7-X scenario, never measured as an event. W7-X's measured OP2 overloads at
+  4–5 MW (middle divertor, first finger of TM7h, baffles) were not fixed by control coils, trim coils or ECCD; only
+  heavy seeding reduced them (Naujoks et al., Contrib. Plasma Phys. 2026, doi:10.1002/ctpp.70122). Moving the strike
+  line with negative I_cc raised the simulated baffle load (0.6 → 1.5 MW/m² for +1 → −1 kA, both above the 0.5 rating,
+  high-mirror; Gao 2023); the model has no baffles. The scraper element was W7-X's designed answer.
+- **Renderer.** Carry over from `v13-reactor-scale` the schematic control coils (lit by |I_cc|) and the
+  browser-computed comparison chart, now: edge-tile heat flux / rating over pulse time, coils off vs the loop, with the
+  rating lines and the I_tor curve. The look stays W7-X.
+
+**D-056 amendment (backend result, 2026-12-08).**
+- **What the tiles receive.** The tiles get the deposited plate load, about 2.37 MW/m² at D1/D4, not the conducted 3.5 MW/m² the probe used. So the coils-off overload is marginal: peak load/rating is 1.187.
+- **Hölbe/Lore fixture.** The model gives "over at 22–32 kA, acceptable at 43 kA" (0.988 at 43 kA). That **matches** the fixture, contrary to the mismatch expected above. It holds only against the 2 MW/m² design value; against 3 or 5 MW/m² nothing is ever over.
+- **Loop policy.** Its first form could drive the strike line into the edge zone, so it was corrected to use the least negative safe I_cc. This was a correctness fix, not a fit: the midpoint result is unchanged.
+- **Pre-ramp.** The loop passes only by pre-setting I_cc before the window, in the limited phase the model does not cover. Started from 0 at 22 kA, the edge is over rating for 0.5 s. Stated in the view.
+- **Band corners.** Two corners of the sourced band (s43 = 3 cm with k_I = 0.40 cm/kA, at either k_cc) fail with the loop. Shown, not hidden.
+- **Sign assumption.** The sign of the coil shift comes from the vertical target, applied to the horizontal one. This is a stated limitation.

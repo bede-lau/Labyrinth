@@ -58,7 +58,7 @@ N_DIVERTERS = 4
 # choice. The four schematic diverters carry the power W7-X's ten units share. Spitzer's exponent and the fixed
 # iteration count of the two-point solve are data, so that neither implementation holds a numeric constant of the model.
 PARAMETERS: dict[str, tuple[float, str, str, str]] = {
-    "Tcore0": (3.538761, "keV", "T_0", "core temperature on axis (cross-sections only), from energy confinement: the "
+    "Tcore0": (3.44288, "keV", "T_0", "core temperature on axis (cross-sections only), from energy confinement: the "
                "ISS04 stellarator scaling at P_heat gives the stored energy, hence the mean and axis temperature"),
     "majorRadius": (5.5, "m", "R", "W7-X major radius"),
     "minorRadius": (0.53, "m", "a", "W7-X effective minor radius"),
@@ -79,17 +79,19 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                       "τ_∥ ∝ L_c² n/(κ_0 T_u^(5/2)), so with χ_⊥ and n fixed e_λ = −5/4 (a hotter edge drains faster "
                       "along the field, so the heat spreads less across it; the sheath-limited estimate would give −1/4, "
                       "and measured widths depend mainly on the poloidal field: a modelling choice, not a fit)"),
-    "widthRefTu": (0.1374099, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
-                   "nominal T_u (a damped fixed point, re-derived by this definition in version 12, not tuned), so the "
-                   "nominal operating point is unchanged"),
-    "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude, half of peak to peak) of a sweeping coil, as θ on the LCFS: 1.5 cm/a. On W7-X a 600 A AC current at 5 Hz swept the strike line and caused its movement by a few centimetres (Śleczka et al., EPS 2018 P2.1020); taken as ~3 cm peak to peak, mapped one to one from target to LCFS (D-046)"),
+    "widthRefTu": (0.1347278, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
+                   "nominal T_u (a damped fixed point, re-derived by this definition at the version-14 P_heat of 7 MW, "
+                   "not tuned; version 12: 0.1374099 at 7.5 MW), so the nominal operating point is unchanged"),
+    "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude) of the illustrative AC coil sweep, as θ on the LCFS: 1.5 cm/a, the version-12 value KEPT FOR THE ILLUSTRATIVE θ-STRIP SWEEP ONLY; it is NOT the measurement and is NOT the protection in version 14 (D-056: the DC control-coil current in the target coordinate is). Corrected source record: Śleczka et al., EPS 2018 P2.1020 (full paper), 600 A AC at 5 Hz moved the vertical-target strike line 7 cm towards the pumping gap at +600 A, 14 cm peak to peak, and the horizontal one in the opposite direction by up to 20 cm; version 12 read this as ~3 cm peak to peak, which was wrong"),
     "sweepFrequency": (5.0, "Hz", "f", "coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020)"),
     "epsilon": (7.2e-4, "–", "ε", "relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (8 turns, ±2.5 kA: Füllenbach et al., SOFE 2017) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046)"),
     "sigmaCoilPhi": (0.20, "rad", "σ_cφ", "coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size)"),
     "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size)"),
     "shareShift": (0.0, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045)"),
-    "Pheat": (7.5, "MW", "P_heat", "heating power crossing the LCFS, the only operating-point choice since version 12 "
-              "(D-053): W7-X's ECRH, ~8.5 MW in the torus"),
+    "Pheat": (7.0, "MW", "P_heat", "heating power crossing the LCFS, the only operating-point choice: 7 MW of ECRH, "
+              "the power of the freely evolving toroidal-current scenario of Geiger et al., IAEA FEC 2010 THC/P2-02 "
+              "(standard configuration, 2.5 T, n_e0 = 1.5·10²⁰ m⁻³; version 14, D-056; version 12: 7.5 MW, W7-X's ECRH "
+              "in the torus, a different source)"),
     "fRad": (0.3, "–", "f_rad,0", "intrinsic radiated fraction with no seeding: the fraction of the heating power radiated "
              "before it reaches the targets when no impurity is seeded; the initial value of the state f and the lower "
              "bound of the seeding target"),
@@ -102,11 +104,12 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                "lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % "
                "(piezo valves, bolometer proxy, N2 and Ne: \"a rise time of less than 200 ms\", IAEA Technical Meeting on "
                "Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047)"),
-    "wettedArea": (0.4865109, "m²", "A_wet", "effective wetted target area per modelled divertor at B_0 and T_λ, "
+    "wettedArea": (0.4865108, "m²", "A_wet", "effective wetted target area per modelled divertor at B_0 and T_λ, "
                    "W7-X's measured area (version 12, D-053; sourced, not tuned): chosen so that the machine-wide "
                    "A_wet = P_div/q_peak is 1.5 m², Jakubowski et al., Nucl. Fusion 61 (2021) 106003, §2.3 and Table 1, "
                    "standard configuration: \"up to 1.5 m²\" (Niemann et al. 2020: A_wet grows from 0.6 m² at P_SOL = "
-                   "1 MW to 1.5 m² at 4 MW; the model's P_div is 5.25 MW, so the saturated value applies). The model's "
+                   "1 MW to 1.5 m² at 4 MW; the model's P_div is 4.9 MW at 7 MW (version 14; 5.25 MW at version 12's "
+                   "7.5 MW), so the saturated value applies; re-derived at 7 MW: 0.4865108, version 12 0.4865109). The model's "
                    "machine A_wet is Σ_k P_k / max_k q_t,k with every coil off, full correction and f = fRad, bisected with "
                    "T_λ re-derived at each step, written to 7 significant figures. This sets the peak load by "
                    "construction, so q_peak is an input, not a validation. The anchor discharge #20180814.024 (4.5 MW, "
@@ -201,6 +204,87 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                    "version-12 operating point every divertor is detached: on the reduced detached closure, which holds "
                    "T_t at T* = 4.29 eV by design, below this threshold (\"outside the attached model\" marks only an "
                    "attached divertor below it; there is none there, D-053)"),
+    # version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles and the DC control coils as the fix.
+    # The event lives in the target coordinate s (event.py); every value is sourced or labelled an estimate.
+    "currentInf": (43.0, "kA", "I_∞", "steady-state net toroidal (bootstrap) current of the predicted scenario, "
+                   "I_tor(t) = I_∞(1 − e^(−t/τ)): \"The final bootstrap current increases with an L/R-time of about 40s "
+                   "to about 43kA\" (Geiger et al., IAEA FEC 2010 THC/P2-02: standard configuration, 2.5 T, n_e0 = "
+                   "1.5·10²⁰ m⁻³, 7 MW ECRH). A predicted scenario, never measured as an event (version 14, D-056)"),
+    "currentTau": (40.0, "s", "τ", "L/R time on which the net toroidal current grows: \"about 40s\" (Geiger et al., IAEA FEC "
+                   "2010 THC/P2-02)"),
+    "currentWindowStart": (22.0, "kA", "I_0", "start of the modelled window: below ~22 kA the configuration is limited, "
+                           "not island-diverted, and is not modelled (Lore et al., Nucl. Fusion 59 (2019), "
+                           "doi:10.1088/1741-4326/ab18d1: the 0 and 11 kA mimic configurations are limited at the "
+                           "analysed toroidal angle, 22 and 32 kA are \"predicted to result in overload of the target "
+                           "edges\"; Hölbe et al., WPS1-PR(16)16074: the transitional phase \"where approximately half "
+                           "(22 kA) of the steady-state Itor (43 kA) is reached\"); t_0 = −τ·ln(1 − I_0/I_∞) ≈ 28.7 s"),
+    "strikeAt43": (0.05, "m", "s_43", "strike-line centre at I_tor = I_∞, as the distance s from the pumping gap along the "
+                   "target element: midpoint of \"the stripe pattern 3 - 7 cm from the pumping gap\" of the 32 and 43 kA "
+                   "configurations (Lore et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab18d1); the band "
+                   "uses 3 and 7 cm"),
+    "strikeAt43Low": (0.03, "m", "s_43,lo", "low end of the sourced s_43 band (Lore et al. 2019: 3 cm)"),
+    "strikeAt43High": (0.07, "m", "s_43,hi", "high end of the sourced s_43 band (Lore et al. 2019: 7 cm)"),
+    "strikeShift": (0.0027, "m/kA", "k_I", "strike-line shift per kA of net toroidal current (towards the pumping gap as "
+                    "I_tor falls below I_∞), taken as LINEAR over 22–43 kA (an estimate): the midpoint of 0.14–0.40 "
+                    "cm/kA from Lore et al., Nucl. Fusion 59 (2019), doi:10.1088/1741-4326/ab18d1, whose two "
+                    "statements give \"~2-3cm towards the pumping gap\" for a 2 % "
+                    "transform reduction equivalent to \"~13-14kA\" of current (0.14–0.23 cm/kA) and \"~ 5kA, resulting "
+                    "in a 1-2 cm shift of the heat flux profile away from the pumping gap\" (0.2–0.4 cm/kA); the band "
+                    "uses 0.14 and 0.40 cm/kA"),
+    "strikeShiftLow": (0.0014, "m/kA", "k_I,lo", "low end of the k_I band (Lore et al. 2019: 2 cm per 14 kA)"),
+    "strikeShiftHigh": (0.0040, "m/kA", "k_I,hi", "high end of the k_I band (Lore et al. 2019: 2 cm per 5 kA)"),
+    "coilShift": (0.117, "m/kA", "k_cc", "strike-line shift per kA of DC control-coil current, positive I_cc towards the "
+                  "pumping gap: 7 cm at +600 A on the vertical target (Śleczka et al., EPS 2018 P2.1020, full paper: the "
+                  "vertical strike line \"moves towards the pumping gap with increasing current (by 7 cm)\", \"The "
+                  "maximum amplitude of the movement is 14 cm\"); sign: more current, larger island, strike line "
+                  "towards the gap on the vertical target (Śleczka 2018); assumed for the horizontal target (Śleczka 2018, ±2000 A simulation; Gao et al., Nucl. Fusion 63 (2023) "
+                  "026031, doi:10.1088/1741-4326/acaf0e; Śleczka's measured horizontal line moved the opposite way). Linear, and extrapolated beyond the measured ±600 A (an estimate); the "
+                  "DC response is taken equal to the 5 Hz AC one (an estimate). Lower end of the band"),
+    "coilShiftHigh": (0.17, "m/kA", "k_cc,hi", "high end of the k_cc band: the horizontal strike line moved \"up to 20 "
+                      "cm\" peak to peak at ±600 A (Śleczka et al., EPS 2018 P2.1020), 20 cm / 1.2 kA ≈ 17 cm/kA "
+                      "(that target moves the opposite way; only the magnitude is used)"),
+    "footprintWidth": (0.10, "m", "λ_int", "integral strike-line width at the target, λ_int = ∫q ds / q_max: \"λ_int,tar ≈ "
+                       "10 cm\" on the vertical target (Gao et al., Nucl. Fusion 63 (2023) 026031, "
+                       "doi:10.1088/1741-4326/acaf0e, high-mirror, 1.8 MW). The footprint is a Gaussian in s with "
+                       "σ_s = λ_int/√(2π) ≈ 4 cm, the same for every divertor; its toroidal wetted length L_wet,k = "
+                       "A_wet·w_k/(b_k·λ_int) (A_wet/λ_int ≈ 4.87 m at B_0 and T_λ) carries the compression and the "
+                       "edge-dependent width, so the footprint carries exactly the divertor's plate power"),
+    "elementLength": (0.594, "m", "L_el", "length of a target element along s: type 1S, 594 mm (Boscary et al., "
+                      "WPS1-CP(16)16491, Table 1); load beyond it (s > L_el) is reported, not modelled"),
+    "edgeTileLength": (0.02582609, "m", "L_tile", "length along s of the edge tile and of the next (top-end) tile: "
+                       "594 mm / 23 top tiles ≈ 2.6 cm (Boscary et al., WPS1-CP(16)16491, Table 1, type 1S; an "
+                       "ESTIMATE: the tile length is not given, only the element length and the tile count)"),
+    "targetCells": (299.0, "–", "N_s", "cells of the 1-D target grid from the gap (s = 0) to L_el: ds = L_el/N_s ≈ 1.99 "
+                    "mm, 13 cells per tile, so the zone edges are grid nodes (display grid; the zone peaks and the "
+                    "power fractions are closed forms)"),
+    "ratingEdge": (2.0, "MW/m²", "q_r,edge", "design heat-flux rating of the edge tile facing the pumping gap: \"2 "
+                   "MW/m² at the edge tile facing the pumping gap\" (Boscary et al., WPS1-CP(16)16491). Pass/fail is "
+                   "this heat flux, not a temperature (no published edge-tile temperature limit)"),
+    "qualificationEdge": (3.0, "MW/m²", "q_q,edge", "qualification of the element ends, shown beside the 2 MW/m² design "
+                          "value and not resolved: \"The target element ends have been successfully qualified for up to "
+                          "3 MW/m2\" (Hölbe et al., WPS1-PR(16)16074). Not used for pass/fail"),
+    "ratingTopEnd": (5.0, "MW/m²", "q_r,top", "rating of the top end adjacent to the pumping gap (the tile after the "
+                     "edge tile; its length is the same estimate): \"5 MW/m² at the top end adjacent to the pumping "
+                     "gap\" (Boscary et al., WPS1-CP(16)16491)"),
+    "ratingMain": (10.0, "MW/m²", "q_r,main", "rating of the main area: \"a stationary heat flux of 10 MW/m² on its main "
+                   "area\" (Boscary et al., WPS1-CP(16)16491)"),
+    "coilCurrentMax": (2.5, "kA", "I_cc,max", "largest DC control-coil current: \"DC current of up to 2500 A\" (Śleczka et "
+                       "al., EPS 2018 P2.1020; ±2.5 kA, Füllenbach et al., SOFE 2017)"),
+    "coilRampRate": (1.0, "kA/s", "İ_cc", "ESTIMATE of the DC ramp rate of a control coil: no DC step time is published. "
+                     "The supplies drive \"AC current of up to 625 A and with frequency of up to 20 Hz\" (Śleczka et "
+                     "al., EPS 2018 P2.1020), a slew of 2π·20 Hz·0.625 kA ≈ 79 kA/s; a DC ramp is taken nearly two "
+                     "orders slower (inductive, full current), 1 kA/s, so the cap is reached in 2.5 s, far faster than "
+                     "τ = 40 s"),
+    "loopMargin": (0.9, "–", "m", "the loop's stated margin: it commands just enough negative I_cc to keep every zone at "
+                   "or below m times its rating (a choice fixed before the event was run, not tuned)"),
+    "loopHorizon": (10.0, "s", "H", "forecast horizon of the loop: at time t it forecasts the zone loads along I_tor(t') "
+                    "for t' in [t, t + H] (a choice, fixed before the event was run: H is four times the 2.5 s ramp to "
+                    "the cap). The loop runs from the start of the pulse; before t_0 (limited phase) it forecasts only "
+                    "window times, so it pre-sets I_cc before the window starts"),
+    "eventStep": (0.1, "s", "Δt_ev", "time step of the event run and of the loop (quasi-steady heat flux: the edge is "
+                  "steady on this scale, and I_tor changes by < 0.06 kA per step)"),
+    "eventEndTau": (5.0, "–", "t_end/τ", "the event runs from t_0 to t_end = 5τ = 200 s, I_tor ≈ 0.993·I_∞ (well past the "
+                    "approach to 43 kA); the 43 kA end state is evaluated separately at I_tor = I_∞"),
 }
 # version 10 (D-051): error-field correction settings -> (x_1, x_2), the corrected fraction of each mode
 CORRECTIONS: dict[str, tuple[int, int]] = {"full": (1, 1), "trim": (1, 0), "none": (0, 0)}

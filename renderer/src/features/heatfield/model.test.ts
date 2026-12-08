@@ -91,7 +91,7 @@ test('H8 every input comes from the artifact: grid, |B|, ι, θ_d, φ_k and ever
   expect(model.probes).toEqual(ART.model.probes);
   for (const name of PARAMETER_NAMES) expect(P[name]).toBe(ART.model.parameters[name].value);
   expect(paramsOf(ART).kRef).toBe(300); // NB31 CFC through the thickness at room temperature (version 12, D-053)
-  expect(paramsOf(ART).Pheat).toBe(7.5); // W7-X's ECRH, the only operating-point choice (D-033; D-053)
+  expect(paramsOf(ART).Pheat).toBe(7); // the scenario's 7 MW of ECRH (Geiger et al. 2010; D-056), the only operating-point choice (version 12: 7.5 MW)
 
   // A changed parameter in the artifact changes the result: nothing is cached in the code.
   const hotter = structuredClone(ART);
@@ -140,7 +140,7 @@ test('H8 with no heating there is no plasma and no load; the step is determinist
 });
 
 test('H8 energy is conserved: the power on the wetted areas is the heating power less the radiated part', () => {
-  // Version 12 (D-053, W7-X's measured wetted area): at the operating point (7.5 MW) every divertor is past the fold,
+  // Version 12 (D-053, W7-X's measured wetted area): at the operating point (7 MW since version 14, D-056) every divertor is past the fold,
   // detached; the attached branch is checked on a copy at 20 MW, above the build's attachedAbove (≈ 15.7 MW, every
   // coil off, full correction).
   const hotArt = structuredClone(ART);
@@ -351,9 +351,10 @@ test('H8 each strip deposits exactly its divertor plate power P_k·p_k: it narro
   }
 });
 
-test('the TS confinement time and plasma volume are the reference ISS04 values (MODEL.md, version 7)', () => {
-  // The reference: τ_E 0.149 s at 7.5 MW, V 30.5 m³ (main/tests/test_heatfield.py).
-  expect(model.confinementTime(P.Pheat)).toBeCloseTo(0.1491, 3);
+test('the TS confinement time and plasma volume are the reference ISS04 values (MODEL.md, version 7; at the version-14 7 MW, D-056)', () => {
+  // The reference: τ_E 0.155 s at 7 MW (version 12: 0.149 s at 7.5 MW), V 30.5 m³ (main/tests/test_heatfield.py).
+  expect(P.Pheat).toBe(7);
+  expect(model.confinementTime(P.Pheat)).toBeCloseTo(0.155, 3);
   expect(model.plasmaVolume).toBeCloseTo(30.496, 2);
   // Stored energy at P_heat reproduces the written axis temperature: T_0 = T_e + 3(<T> − T_e).
   const mean = (model.confinementTime(P.Pheat) * P.Pheat * P.MW) / (3 * P.coreDensity * model.plasmaVolume * P.keV);

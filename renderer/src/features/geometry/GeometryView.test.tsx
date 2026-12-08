@@ -298,7 +298,7 @@ test('each power cycle leaves exactly one fresh field graph and calculation log'
   const user = userEvent.setup();
   for (let cycle = 0; cycle < 2; cycle++) {
     const graph = await screen.findByRole('region', { name: 'Magnetic field change' });
-    await user.click(await screen.findByRole('button', { name: 'Start reactor' }));
+    await user.click(await screen.findByRole('button', { name: 'Start the plasma' }));
     await user.click(screen.getByRole('button', { name: 'Power off' }));
     expect(graph).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Magnetic field change' })).toHaveTextContent('0.00 s');
@@ -316,14 +316,16 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   expect(h.factor).toBe(1.1);
   const text = line.textContent!.replace(/\s+/g, ' ');
   // The peaks are SCENARIO_PEAKS_C, which scenarioRegime.test.ts recomputes from the simulation (claimed vs computed).
-  expect(SCENARIO_PEAKS_C).toEqual({ full: [190, 202], noneHottest: 303 });
-  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7.5 MW, over 5 schematic divertors. With the coils off, between 4 and 12 s each divertor's hottest tile peaks at 190–202 °C with the error field fully corrected (at most 303 °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no tile nears the 1200 °C limit at this power, so the control loop is a safety net that stays idle.`);
+  expect(SCENARIO_PEAKS_C).toEqual({ full: [179, 190], noneHottest: 284 });
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7 MW, over 5 schematic divertors. With the coils off, between 4 and 12 s each divertor's hottest tile peaks at 179–190 °C with the error field fully corrected (at most 284 °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no tile nears the 1200 °C limit at this power, so the control loop is a safety net that stays idle.`);
   // Overload: the artifact's power envelope (limitations), rounded in the view; W7-X's capability is a sum, not a total.
   expect(text).toContain("In the model's power envelope (its four divertors, every coil off, the hottest tile after 10 s) overload needs a heating power of about 16 MW with the error field uncorrected, about W7-X's full heating capability (~16 MW, a sum of system figures, not a published total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power; with full correction the five share it more evenly and stay below.");
   const lim = saved.model.limitations;
   expect(lim).toContain(`≈ ${OVERLOAD_PHEAT_MW.full.toFixed(1)} MW with full correction and ≈ ${OVERLOAD_PHEAT_MW.none.toFixed(1)} MW with none`);
   expect(lim).toContain(`about ${HEATING_CAPABILITY_MW} MW`);
-  expect(text).toContain("lowers the peaks by only a few percent; impurity seeding (D-047) lowers them further: the model's radiated fraction f (without the ionisation loss at the targets) follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s.");
+  // Version 14 (D-056): the AC sweep is illustrative, not the measurement and not the protection.
+  expect(text).toContain("The coils' AC sweep of the θ-strip model (±1.5 cm, D-046) is illustrative only: it is not the measurement (Śleczka et al. 2018: 14 cm peak to peak on the vertical target at 600 A) and not the protection");
+  expect(text).toContain("lowers the peaks by only a few percent. Impurity seeding (D-047) lowers them further: the model's radiated fraction f (without the ionisation loss at the targets) follows its target from 0.3 up to 0.6 with a lag τrad = 0.0909 s.");
   // D-053: detached already at the intrinsic fraction and still at f = 0; compared with W7-X as a total radiated fraction
   // (m2 review: the model's f leaves out the ionisation loss a bolometer counts), with the anchor from the artifact.
   expect(text).toContain("Every divertor is already detached at the intrinsic fraction (a reduced closure holds the target at Eion/γ and lets the upstream density fall), and still detached at f = 0, i.e. at a total radiated fraction of about 0.27 (the model's f leaves out the ionisation loss at the targets, which a bolometer counts), below W7-X's 0.5, up to which W7-X stays attached: a stated mismatch (the anchor discharge 20180814.024, attached on W7-X, is detached in the model).");
@@ -339,9 +341,14 @@ test('the heat story says the loop stays idle at this power, and that the catche
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Start reactor' }));
+  await user.click(await screen.findByRole('button', { name: 'Start the plasma' }));
   const story = screen.getByRole('list', { name: 'How the heat moves' });
-  expect(story).toHaveTextContent(/At this heating power no catcher comes near its limit \(the model uses the wetted area W7-X measured\), so the loop has nothing to do: it is a safety net that stays idle\./);
+  // Version 14 (D-056): the protection is the DC control-coil current against the edge-tile overload; the AC swing is
+  // illustrative and the tile-temperature check stays idle.
+  expect(story).toHaveTextContent(/a predicted W7-X scenario, never measured as an event/);
+  expect(story).toHaveTextContent(/The control loop answers with a steady \(DC\) current in that catcher's magnet: negative current pulls the stripe back from the gap, off the weak tile/);
+  expect(story).toHaveTextContent(/kept only as an illustration: it is not what W7-X measured \(14 cm peak to peak at 600 A\) and it is not the protection\. The tile-temperature check behind it stays idle at this power\./);
+  expect(story).not.toHaveTextContent(/as on W7-X\. The same heat lands/);
   expect(story).not.toHaveTextContent(/stay too hot/);
   const item = screen.getByTestId('seeding-story');
   // The text stays inside the grid item's one <span> (the icon is the other cell).
@@ -361,12 +368,12 @@ test('the heat story says the loop stays idle at this power, and that the catche
   await user.click(screen.getByRole('button', { name: 'Power off' }));
 });
 
-test('D-051 the error-field correction and the power panel are reachable before Start reactor, default Full; the heat story names the error field', async () => {
+test('D-051 the error-field correction and the power panel are reachable before Start the plasma, default Full; the heat story names the error field', async () => {
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const user = userEvent.setup();
   const group = await screen.findByRole('radiogroup', { name: 'Error-field correction (model)' });
-  expect(screen.getByRole('button', { name: 'Start reactor' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Start the plasma' })).toBeInTheDocument();
   expect(group.closest('details')).toBeNull(); // not inside a collapsed section
   expect(screen.getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('figure', { name: /Power between divertors/ })).toBeInTheDocument();
@@ -374,8 +381,28 @@ test('D-051 the error-field correction and the power panel are reachable before 
   await user.click(screen.getByRole('radio', { name: 'None' }));
   expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('img', { name: /Top view of the torus/ })).toHaveAccessibleName(/Arrows round the plasma edge: D\d to D\d/);
-  await user.click(screen.getByRole('button', { name: 'Start reactor' }));
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
   // Start keeps the chosen correction (only Power off, which builds a new simulation, returns to Full).
   expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByTestId('error-field-story')).toHaveTextContent(/never from one plate to another/);
+});
+
+test('D-056 the Control loop switch can be set before Start the plasma (default off); on at the start, the coils are pre-set and the view says so', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  const loop = await screen.findByRole('switch', { name: 'Control loop' });
+  expect(loop).toBeEnabled();
+  expect(loop).not.toBeChecked();
+  await user.click(loop);
+  expect(loop).toBeChecked();
+  // Not started by the switch: the clock is still at t_0 and nothing pre-set yet.
+  expect(screen.getByTestId('event-clock')).toHaveTextContent('t = 28.7 s in the pulse');
+  expect(screen.getByTestId('event-row-0')).toHaveTextContent('0.000 / ±2.5');
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(await screen.findByTestId('event-preramped')).toHaveTextContent(
+    'The loop has pre-set the coils during the limited phase before 22 kA, which the model does not cover (D-056).');
+  expect(screen.getByTestId('event-row-0')).toHaveTextContent('−0.532 / ±2.5');
+  expect(screen.getByTestId('event-row-0')).toHaveAttribute('data-over', 'false');
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
 });
