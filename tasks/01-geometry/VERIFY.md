@@ -1143,3 +1143,41 @@ $ git diff --stat -- renderer/src/features/geometry
 - Not checked: `verify.sh all`, full renderer suite (cited from task 08 Run 8), WebGL in a real browser, mutation probes.
 
 Verdict: PASS
+
+## Run 11 — whole task
+Verifier run: 2026-12-08, commit 198c7a3
+
+Tree state: `git status --short` was empty at the start (HEAD 198c7a3, branch control-loop-hysteresis). No WSL: `verify.sh all` and the full renderer suite were not rerun (full suite cited from task 08 Run 8). No mutation probes.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | `git diff --stat 881d2e1 HEAD` on geometry backend, test, contract, artifact, validation: empty; backend file re-run: 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same diff empty; 18 passed | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same diff empty; 18 passed | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same diff empty; 18 passed | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same diff empty; 18 passed | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same diff empty; 18 passed | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx, GeometryView.test.tsx G7 | geometry plus validation vitest: 17 files, 65 tests passed (includes the 4 new divertorTargets tests); the display change touches only tile colour in divertorTargets.ts, not the G7 scene objects | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 | same vitest run passed; tsc exits 0 | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx, PlotlyChart.test.tsx G9 | same vitest run passed | PASS |
+| G10 | Validation panel: stella result and acceptance-129 | `ValidationView.test.tsx` G10 (3 tests) | validation dir untouched; same vitest run passed | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  17 passed (17)
+      Tests  65 passed (65)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (263 files scanned)
+$ cd main && python -m pytest -q tests/test_geometry.py   (scratchpad deps on PYTHONPATH)
+18 passed in 4.81s
+```
+
+### Findings
+- No defects. Same checks as Run 10, now at the committed tree.
+- Not checked: `verify.sh all`, full renderer suite, WebGL in a real browser, mutation probes.
+
+Verdict: PASS
