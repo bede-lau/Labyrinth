@@ -903,3 +903,59 @@ Artifact read-back: model.version 12, wettedArea 0.4865109, kRef 300.0, model.MA
 - The full renderer suite outside heatfield, geometry, design and shell was not run.
 
 Verdict: PASS
+
+## Run 12 — whole task (heat model version 14, D-056, native Windows checks)
+Verifier run: 2026-12-08, commit 86518e6d3695da42577ea5df1352216506aa7db3
+Environment: native Windows, WSL has no distribution, so `verify.sh` was NOT run. The backend files `main/tests/test_server.py` and `main/tests/test_live_gx.py` cannot run on Windows and were ignored. Branch control-loop-hysteresis, working tree clean before the run.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_H1_... in test_heatfield.py (144 backend passed) | none beyond test | PASS |
+| H2 | Eight field lines on the LCFS | test_H2_... | none beyond test | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_H3_... | none beyond test | PASS |
+| H4 | Reference model, energy, two-point, ISS04, tile, coils | the named test_H4_... tests | artifact model.version 14, equations include toroidal-current, strike-position, target-footprint, control-loop | PASS |
+| H5 | Golden checkpoints, regime checks, v14 limitations text | test_H5_... | artifact golden group listed stillValid in event.priorFixtures | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild (in the 13 selected passes) | none beyond test | PASS |
+| H7 | View loads artifact through validator | renderer H7 tests (1885 passed) | tsc exit 0 | PASS |
+| H8 | TS model reproduces goldens | renderer H8 tests in model.test.ts | none beyond test | PASS |
+| H9 | 3D scene | renderer H9 tests | none beyond test | PASS |
+| H10 | Hover and keyboard read-out | renderer H10 tests | none beyond test | PASS |
+| H11 | Cross-section slider | renderer H11 tests | none beyond test | PASS |
+| H12 | Diverter panel | renderer H12 tests | none beyond test | PASS |
+| H13 | Playback | renderer H13 tests | none beyond test | PASS |
+| H14 | B-magnitude graph | renderer H14 tests | none beyond test | PASS |
+| H15 | Control loop | renderer H15 tests, ControlLoop.test.tsx, loopHeadless.test.ts | none beyond test | PASS |
+| H16 | Equation, parameter table, statements | renderer H16 tests | none beyond test | PASS |
+| H17 | Radiative actuator, v14 stress pins | backend test_H4/H5 seeding tests; renderer loopPolicy, scenarioRegime, ControlLoop, loopHeadless | none beyond test | PASS |
+| H18 | Error field and correction | backend H18 tests; renderer H8 version 10 and D-051 tests | share fixtures stillValid in artifact | PASS |
+| H19 | Detachment closure | the eight backend tests; renderer H7 v11, H8, D-052 | none beyond test | PASS |
+| H20 | Measured wetted area, v14 re-derivation | test_H20_... (selected run passed) | artifact parameters: Pheat 7.0, wettedArea 0.4865108, widthRefTu 0.1347278, Tcore0 3.44288 match TASK.md | PASS |
+| H21 | v14 parameters sourced or labelled | test_H21_version_14_parameters_are_sourced_or_labelled_estimates | Pheat description cites Geiger 2010 and states v12 was 7.5 MW | PASS |
+| H22 | Target footprint conserves power, zone peaks | test_H22_... | artifact targetGrid 299 cells ds 0.001986622 length 0.594; footprint platePower 0.89017 MW each, lambdaInt 0.1, wettedLengthRef 4.865108; zones edge/topEnd/main rated 2/5/10 | PASS |
+| H23 | I_tor(t), strike-line shift | test_H23_... | artifact scenario t0 28.66711 s, itorStart 22, tEnd 200 (5 tau) | PASS |
+| H24 | Coils off: edge tile over rating at D1 and D4 | test_H24_... asserts firstItor 22, peak 1.187, end43 0.988 not over, gap 0.567, and recomputes a closed form | artifact midpoint.coilsOff maxLoadRatio edge 1.186889/0.8979/0.8816, end43 edge 0.9878, gapFraction atStart 0.5667, required.coilsOffOverRating true | PASS |
+| H25 | Loop keeps every zone within rating | test_H25_... asserts rate limit, cap, margin 0.9, just-enough, release, seeding stress | artifact loop maxLoadRatio 0.9, iccMin -0.5317 (D1) and -0.5277 (D4), timeAtCap 0, seedingUsed false | PASS |
+| H26 | Build stops if event not produced | test_H26_... raises on broken required and on Pheat 4 MW model | artifact required.pass true | PASS |
+| H27 | Eight corners, failures kept | test_H27_... | artifact: 8 corners, all coilsOffOverRating true, 6 pass, two fail at s43 0.03 and kI 0.004 with failureReason text | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28_... | artifact fixtures: Holbe/Lore state matches, Lore 5 kA 1.35 matches, transform 3.645 mismatch, Sleczka 14.04 matches | PASS |
+| H29 | Limitations and prior fixtures | test_H29_... | artifact limitations ids include predicted, naujoks-2026, baffles, linear-shift, eccd, scraper, preramp, gap, sweep; priorFixtures four groups each with status | PASS |
+### Real output
+```
+$ PYTHONUTF8=1 python -m pytest -q main/tests --ignore=main/tests/test_server.py --ignore=main/tests/test_live_gx.py
+144 passed in 196.85s (0:03:16)
+$ python -m pytest -q main/tests/test_heatfield.py -k "H21 or ... or H29 or H20 or H6" -v
+13 passed, 44 deselected in 111.83s (0:01:51)
+$ python scripts/check_boundaries.py
+boundary: OK (271 files scanned)
+$ npm --prefix renderer run -s typecheck
+tsc exit 0
+$ npm --prefix renderer run -s test
+ Test Files  64 passed (64)
+      Tests  1885 passed (1885)
+   Duration  697.63s
+```
+### Findings
+- No defect found. Numbers in TASK.md for H20 to H29 reproduce from artifacts/heatfield.json.
+- Not run: verify.sh, test_server.py, test_live_gx.py (Windows). No byte-identical rebuild gate was run separately beyond test_H6 inside pytest. No mutation probe was run; H7 to H16 rest on passing named tests without visual probe. The canvas getContext notices in vitest output are jsdom WebGL-fallback notices.
+
+Verdict: PASS

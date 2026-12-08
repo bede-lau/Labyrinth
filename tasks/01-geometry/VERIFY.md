@@ -1181,3 +1181,48 @@ $ cd main && python -m pytest -q tests/test_geometry.py   (scratchpad deps on PY
 - Not checked: `verify.sh all`, full renderer suite, WebGL in a real browser, mutation probes.
 
 Verdict: PASS
+
+## Run 12 — whole task
+Verifier run: 2026-12-08, commit 86518e6
+
+Tree state: full commit 86518e6d3695da42577ea5df1352216506aa7db3 (branch control-loop-hysteresis). `git status --short` at the start was empty for task 01's owned files (the only later change was another verifier's tasks/10-heat-field/VERIFY.md). No WSL: `verify.sh all` was not run; its parts were run directly. No mutation probes.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | `git diff --stat 198c7a3 HEAD` on geometry backend, test, contract, artifact: empty; pytest test_geometry.py 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same empty diff; 18 passed | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | artifacts/geometry.json read directly: stellaReference allWithinPrintedPrecision true, 25 samples, maxAbsError 0.000487 | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | artifact read: bean and triangular have 129 samples, thetaStar -pi at first, 0.0 at index 64, +pi at last; fields R Z x y z bmag present | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | artifact read: bean centre R 6.1325 m (in 6.05 to 6.25), Z 0.0 | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | artifact read: outcome passed, max error 0.000486 in B over B_ref | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx and GeometryView.test.tsx G7 tests | vitest geometry+validation: 18 files, 76 tests passed; full suite 64 files, 1885 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same runs; diff of GeometryView.test.tsx read: only label and text updates for v14, no G assertions removed; no skip/only/todo in geometry or validation | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx and PlotlyChart.test.tsx G9 tests | same runs | PASS |
+| G10 | Validation panel: stella result and acceptance-129 | ValidationView.test.tsx G10 tests (3) | validation dir unchanged since 198c7a3; same runs | PASS |
+
+### Real output
+```
+$ python scripts/check_boundaries.py
+boundary: OK (271 files scanned)
+$ python -m pytest -q main/tests/test_geometry.py
+..................                                                       [100%]
+18 passed in 6.39s
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  18 passed (18)
+      Tests  76 passed (76)
+$ npm --prefix renderer run -s test
+ Test Files  64 passed (64)
+      Tests  1885 passed (1885)
+   Duration  680.45s
+exit=0
+```
+
+### Findings
+- No defects. The v14 (D-056) changes in EdgeTileEvent.tsx, GeometryView.tsx, PlasmaExplorer.tsx, divertorTargets.ts, geometry.css and heatedEdge.ts are heat-story UI; the geometry backend, contract and artifact are unchanged since the previous verified commit.
+- Test edits (GeometryView.test.tsx, ErrorFieldPanel.test.tsx, scenarioRegime.test.ts, heatedEdge.test.ts) update labels, P_heat 7 MW expectations and one re-measured regime list; none weakens a G7 to G10 assertion. ErrorFieldPanel.test.tsx:248 expectation changed to the re-measured v14 value, with a comment.
+- Not checked: `verify.sh all`, WebGL in a real browser, mutation probes.
+
+Verdict: PASS
