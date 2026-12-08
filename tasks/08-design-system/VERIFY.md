@@ -916,3 +916,40 @@ boundary: OK (262 files scanned)
 - Mutating FixtureCheck.tsx in a probe copy was not possible without WSL.
 
 Verdict: PASS
+
+## Run 7 — whole task
+Verifier run: 2026-12-08, commit 881d2e1
+Tree state: `git status --short` empty before the run. Native Windows run, no WSL distribution: `verify.sh` was not run; the native checks stand in for it. Task 08 has no artifact.
+Changed since the last verified commit f52a2e8 (`git diff --stat f52a2e8 881d2e1 -- renderer/src/design`): DESIGN.md (FixtureCheck row, "five outcomes"), Gallery.tsx (+15, three specimens), components/FixtureCheck.tsx (+58, notComputable outcome, state claim, reason line), Icon.tsx (+4, `ringDash`), components.css (+13), components.test.tsx (+125), types.ts (+13: `status`, `reason`, `claimedState`, `computedState`). Tokens, themes, palette, ramps, plotTheme and sceneTheme are not in the diff.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `renderer/src/design/designDoc.test.ts` | Read the DESIGN.md diff: the FixtureCheck row gains the Not computable, Reason and State paragraphs (D-053) and the colour-signal line says "five fixture outcomes"; both match the code | PASS |
+| D2 | Light and dark themes, WCAG AA contrast from token values | `renderer/src/design/contrast.test.ts` | Token files absent from the diff; the new CSS uses only existing `--lab-*` tokens (`--lab-color-text-muted`, `--lab-color-border-strong`, `--lab-space-1`); contrast and no-hex tests re-run together: 797 pass | PASS |
+| D3 | Colour-blind-safe series palette | `renderer/src/design/palette.test.ts` | Palette absent from the diff; design suite passes | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | `renderer/src/design/noHardcodedColors.test.ts` | Scan covers the changed FixtureCheck.tsx, Icon.tsx, components.css and Gallery.tsx and passes; read the CSS diff, no colour literal | PASS |
+| D5 | Primitives with tests (distinct icons and statuses, accessibility) | `renderer/src/design/components/components.test.tsx` | Read the new tests. They assert, against literal strings: the outcome, `data-outcome`, the accessible group name including "Why: ..." and "reason not given", computed and Δ "—", the unclamped reason, that status wins over a stray `matches: true` and a stray computed value, state match, mismatch and flag-disagreement, and the CSS rules for wrapping. The five outcomes differ pairwise in text and in glyph (set size 5), and `ringDash` is drawn differently from every status icon and is in the all-icons-distinct list. Not tautological | PASS |
+| D6 | 11-stop heat ramp and field ramp, ΔE gates, diverter, model status | `renderer/src/design/ramps.test.ts` (D6 tests), `Gallery.test.tsx` | Ramp, token and status-meta files are not in the diff; D6 tests still present and pass; Gallery.test.tsx passes with the three new specimens | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run src/design
+ Test Files  11 passed (11)
+      Tests  1370 passed (1370)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ cd renderer && npx vitest run src/design/noHardcodedColors.test.ts src/design/contrast.test.ts
+ Test Files  2 passed (2)
+      Tests  797 passed (797)
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ PYTHONUTF8=1 python scripts/check_docs.py   (before this run was appended)
+DOCS ERROR: tasks/08-design-system/TASK.md: Status DONE but ... files owned by the task changed after the verified commit f52a2e8: renderer/src/design/DESIGN.md, ... (7 files). Re-verify, or the task is not DONE
+```
+The same gate also reports tasks 01 and 10 stale or incomplete; those are outside this task.
+### Findings
+- The only task 08 docs error before this run was the stale verified commit f52a2e8; this run names 881d2e1.
+- The dev server on :5173 answered 200, but no browser tool was available here, so #gallery was not looked at. Not checked: real rendering of the three new specimens and the `ringDash` glyph at 12px, `verify.sh all`, backend tests, real colour-deficient viewers.
+- The CSS wrap rules are checked only as declared text (jsdom does no layout); the 390px behaviour is not measured.
+- Mutating FixtureCheck.tsx in a probe copy was not possible without WSL.
+
+Verdict: PASS

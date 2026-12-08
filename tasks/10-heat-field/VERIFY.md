@@ -848,3 +848,58 @@ Fixtures read from the artifact (model.detachmentFixtures), claimed vs computed,
 - The D-052 renderer-consequence numbers (loop cycling timings, scenario peaks) were not independently reproduced; only the artifact fixtures, regime flags and detachment state were.
 
 Verdict: PASS
+
+
+## Run 11 — whole task (heat model version 12, D-053, native Windows checks)
+Verifier run: 2026-12-08, commit 881d2e1
+
+WSL has no distribution on this machine, so scripts/verify.sh could not run; the checks below were run natively (Python with jsonschema, netCDF4 and h5py from the scratchpad site directory; Node via npx). Git status of owned files was clean before the run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS agreement | test_H1_... (48 passed) | artifact fresh: byte-identical rebuild | PASS |
+| H2 | Eight LCFS field lines | test_H2_... | same rebuild identity | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_H3_... | same rebuild identity | PASS |
+| H4 | Reference model implements MODEL.md (version 12), amended wording | test_H4_... family incl. the_tile_conducts (k_ref 300, kScale, c at 800 C) and the_two_point_solution (all targets detached at T* 4.29 eV) | artifact parameters read back: wettedArea 0.4865109, kRef 300.0, version 12 | PASS |
+| H5 | Golden checkpoints and amended regime requirements | test_H5_... family; regime asserts off all below limit, on lower than off, seeded below | TASK/MODEL numbers read from test_H20 asserts reproduce (see H20); five scenarios incl. seeding-at-1s and uncorrected-at-1s present in artifact | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_H6_... incl. byte-identical rebuild | validate_artifacts --check-fresh: fresh (byte-identical rebuild), schema-valid | PASS |
+| H7 | View loads artifact through validator | renderer H7 tests (types.test.ts, HeatFieldView.test.tsx) | tsc clean; 1621 renderer tests pass | PASS |
+| H8 | TS model reproduces goldens from artifact at 2e-6 | renderer H8 tests in model.test.ts (v12 goldens) | none beyond test | PASS |
+| H9 | 3D scene | renderer H9 tests | none beyond test | PASS |
+| H10 | Hover and keyboard read-out | renderer H10 tests | none beyond test | PASS |
+| H11 | Cross-section slider | renderer H11 tests | none beyond test | PASS |
+| H12 | Diverter panel | renderer H12 tests | none beyond test | PASS |
+| H13 | Playback | renderer H13 tests | none beyond test | PASS |
+| H14 | B-magnitude graph | renderer H14 tests | none beyond test | PASS |
+| H15 | Control loop | renderer H15 tests, ControlLoop.test.tsx, loopHeadless.test.ts | none beyond test | PASS |
+| H16 | Equation, parameter table, statements | renderer H16 tests | none beyond test | PASS |
+| H17 | Radiative edge actuator, amended D-053 | test_H4_radiated_fraction_follows..., test_H4_seeding_target_is_clamped..., test_H4_build_guards_target_closure_version_11, test_H5_seeding_golden_and_the_lag_in_the_run; loopPolicy, scenarioRegime, ControlLoop, loopHeadless tests | seeded peaks 100.3/83.2/82.2/99.7 C all below limit (test_H20 asserts, same numbers in MODEL.md) | PASS |
+| H18 | Error field and correction | backend H18 tests (full is exactly version 9 etc.); renderer H8 version 10, D-051 tests | uncorrected-at-1s golden present; test_H20 reproduces uncorrected 245.1/193.8/222.6/77.0 | PASS |
+| H19 | Detachment reduced closure, amended | the eight backend tests named in TASK.md, all in the 48 passed; renderer H7 version 11, H8, D-052 tests | artifact fixtures: four v11 fixtures notComputable with computed and matches null, never a match | PASS |
+| H20 | Version 12: measured wetted area | test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown: asserts parameters, re-derivation by derive_wetted_area, machine A_wet 1.5 m2 to 1e-6, build refuses 1.3 m2, peaks 205.6/161.1/158.6/204.0 etc, all four detached at f 0-0.3 full and none, limitations phrases, bisected powers bracket the limit; renderer model.test.ts, scenarioRegime, GeometryView, components, loopHeadless | artifact read back: wettedArea 0.4865109, kRef 300, MACHINE_WETTED_AREA 1.5, TUNED/TUNING_RANGES/MODEL_MD_START absent from heatfield/*.py (grep empty), fixtures rollover/peak/ion-flux x2 notComputable (matches null), anchor-attached state claimed attached computed detached matches False | PASS |
+
+### Real output
+```
+$ PYTHONUTF8=1 python -m pytest -q main/tests/test_heatfield.py
+48 passed in 96.98s (0:01:36)
+$ python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ npm --prefix renderer run -s typecheck
+tsc exit 0
+$ cd renderer && npx vitest run src/features/heatfield src/features/geometry src/design src/shell
+ Test Files  43 passed (43)
+      Tests  1621 passed (1621)
+   Duration  601.39s (tests 99%)
+```
+Artifact read-back: model.version 12, wettedArea 0.4865109, kRef 300.0, model.MACHINE_WETTED_AREA 1.5; detachmentFixtures rollover-frad, peak-heat-flux-reduction-085, ion-flux-ratio-085, ion-flux-drop-peak-to-09 are status notComputable with computed None and matches None; anchor-attached has comparison state, claimed attached, computed detached, matches False (a visible Mismatch). Golden scenarios: coils-off, coils-D1-D3, switch-at-1s, seeding-at-1s, uncorrected-at-1s.
+
+### Findings
+- No defect found. The canvas "Not implemented getContext" lines in the vitest output are jsdom notices from WebGL fallback tests, not failures.
+- Native checks, not verify.sh. No mutation probe was run; probes were artifact read-backs, a grep for the retired tuning names, and the freshness (byte-identical rebuild) gate. H9 to H16 rest on passing named tests without a visual probe.
+- The H20 peak temperatures were checked through test_H20's assertions against the spec numbers and the rebuild-identical artifact; I did not write a separate re-implementation of the model this run (the run 1 numpy re-implementation covered the older version).
+- The full renderer suite outside heatfield, geometry, design and shell was not run.
+
+Verdict: PASS

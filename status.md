@@ -31,6 +31,9 @@
   `loopHeadless.test.ts` and H17; changing the release policy would be a retune (not done).
 - Checks: backend 48/48 heatfield and 135 main; renderer 1848/1848; tsc clean; boundaries OK (native runs). The view
   was opened in the dev server; the only console errors were 502s from the live API, which was not running.
+- Review: CHANGES REQUESTED (reviewer: fixture count, contract note, H5, lost independent checks, release-cycle gap;
+  design-lead: reason overflow, spoken prefix, glyph), fixed, then both APPROVED. Verifiers at 881d2e1: 01, 08, 10
+  (H1–H20) all Verdict PASS (native checks; WSL has no distribution here).
 - **Open owner decisions:** fRadMax = 0.6 has no physical basis. Whether to add an island momentum-loss or
   cross-field closure would be a separate decision.
 

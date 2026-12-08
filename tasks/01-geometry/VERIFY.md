@@ -1061,3 +1061,44 @@ $ git diff --stat fe1c014 f52a2e8 -- main/labyrinth_main/features/geometry main/
 - Not checked: `verify.sh all`, backend tests re-run, WebGL in a real browser (jsdom only).
 
 Verdict: PASS
+
+## Run 9 — whole task
+Verifier run: 2026-12-08, commit 881d2e1
+
+Tree state: `git status --short` was empty at the start (branch control-loop-hysteresis). No WSL distribution: `verify.sh all` was not run; native checks stand in for it. Mutation probes in a probe-copy were not possible without WSL; probes are diffs, test reads and re-runs.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json: empty (byte-identical); backend suite re-run natively: 18 passed | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx and GeometryView.test.tsx G7 tests | The G7..G10 tests exist by name (grep) and assert on built scene, DOM and chart spec. v12 (D-053) touched PowerFlow, PlasmaExplorer, StrikeMonitor, ParticleReadout, flowArrows, heatedEdge and their tests; the geometry plus validation suites pass (16 files, 61 tests) and tsc exits 0. | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 | The G7..G10 tests exist by name (grep) and assert on built scene, DOM and chart spec. v12 (D-053) touched PowerFlow, PlasmaExplorer, StrikeMonitor, ParticleReadout, flowArrows, heatedEdge and their tests; the geometry plus validation suites pass (16 files, 61 tests) and tsc exits 0. | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx and PlotlyChart.test.tsx G9 tests | The G7..G10 tests exist by name (grep) and assert on built scene, DOM and chart spec. v12 (D-053) touched PowerFlow, PlasmaExplorer, StrikeMonitor, ParticleReadout, flowArrows, heatedEdge and their tests; the geometry plus validation suites pass (16 files, 61 tests) and tsc exits 0. | PASS |
+| G10 | Validation panel: stella result and acceptance-129 status | `ValidationView.test.tsx` G10 tests (3) | `git diff --stat f52a2e8 881d2e1 -- renderer/src/features/validation`: empty; suite passes in the run below. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  16 passed (16)
+      Tests  61 passed (61)
+$ cd renderer && npm run -s typecheck
+tsc=0
+$ python -m pytest -q main/tests/test_geometry.py   (PYTHONUTF8=1, scratchpad site on PYTHONPATH)
+18 passed in 4.96s
+$ python scripts/check_boundaries.py
+boundary: OK (262 files scanned)
+$ git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/tests/test_geometry.py contracts/geometry.schema.json artifacts/geometry.json renderer/src/features/validation
+(empty)
+```
+
+### Findings
+- No defects found. The v12 geometry changes (D-053) are in PowerFlow.tsx, PlasmaExplorer.tsx, flowArrows.ts and heatedEdge.ts, with small edits to StrikeMonitor.tsx and ParticleReadout.tsx; their tests (`flowArrows.test.ts`, `ErrorFieldPanel.test.tsx`, `GeometryView.test.tsx`, `heatedEdge.test.ts`) pass.
+- jsdom prints "HTMLCanvasElement getContext not implemented" noise; it is not a failure.
+- Not checked: `verify.sh all`, WebGL in a real browser (jsdom only), mutation probes.
+
+Verdict: PASS
