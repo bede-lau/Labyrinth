@@ -1102,3 +1102,44 @@ $ git diff --stat f52a2e8 881d2e1 -- main/labyrinth_main/features/geometry main/
 - Not checked: `verify.sh all`, WebGL in a real browser (jsdom only), mutation probes.
 
 Verdict: PASS
+
+## Run 10 — whole task
+Verifier run: 2026-12-08, commit 8afba9c
+
+Tree state: verified the uncommitted working tree on top of 8afba9c, as the caller requested (`git status` is NOT clean: `renderer/src/features/geometry/divertorTargets.ts` modified and `divertorTargets.test.ts` untracked). Run 10 is therefore stale once those files are committed. No WSL: `verify.sh all` and the full renderer suite were not rerun; the full suite is cited from task 08 Run 8 (1852/1852, same tree apart from test-name tightening and a comment). No mutation probes.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | `git diff --stat 881d2e1 HEAD` on geometry backend, test, contract, artifact, validation: empty; backend file re-run: 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same diff empty; 18 passed | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same diff empty; 18 passed | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same diff empty; 18 passed | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same diff empty; 18 passed | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same diff empty; 18 passed | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx, GeometryView.test.tsx G7 | geometry plus validation vitest: 17 files, 65 tests passed (includes the 4 new divertorTargets tests); the display change touches only tile colour in divertorTargets.ts, not the G7 scene objects | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 | same vitest run passed; tsc exits 0 | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx, PlotlyChart.test.tsx G9 | same vitest run passed | PASS |
+| G10 | Validation panel: stella result and acceptance-129 | `ValidationView.test.tsx` G10 (3 tests) | validation dir untouched; same vitest run passed | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  17 passed (17)
+      Tests  65 passed (65)
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (263 files scanned)
+$ cd main && PYTHONUTF8=1 PYTHONPATH=<scratchpad site> python -m pytest -q tests/test_geometry.py
+18 passed in 7.75s
+$ git diff --stat -- renderer/src/features/geometry
+ renderer/src/features/geometry/divertorTargets.ts | 25 +++++++++++++++++++----
+```
+
+### Findings
+- No defects. The change is display-only (`tileWarmth` colour ramp); backend, contract and artifact are byte-identical to the prior verified commit.
+- Environment: jsonschema and netCDF4 were missing natively and were installed into a scratchpad `--target` dir, not the repo.
+- Not checked: `verify.sh all`, full renderer suite (cited from task 08 Run 8), WebGL in a real browser, mutation probes.
+
+Verdict: PASS

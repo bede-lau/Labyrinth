@@ -953,3 +953,33 @@ The same gate also reports tasks 01 and 10 stale or incomplete; those are outsid
 - Mutating FixtureCheck.tsx in a probe copy was not possible without WSL.
 
 Verdict: PASS
+
+## Run 8 — whole task
+Verifier run: 2026-12-08, commit 8afba9c (uncommitted working tree on top of 8afba9c)
+Tree state: `git status --short` shows `M renderer/src/features/geometry/divertorTargets.ts` and `?? renderer/src/features/geometry/divertorTargets.test.ts`. Native Windows run (no WSL distribution), so `verify.sh` was not run. The change is display only: the tile colour ramp became the exported pure function `tileWarmth` (graphite to amber as sqrt of the level up to 0.78, amber to warning colour from 0.78 to the limit). `renderer/src/design/` is not in the diff, and no token, theme or contract file changed.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `renderer/src/design/designDoc.test.ts` | DESIGN.md not in the diff; full suite passes | PASS |
+| D2 | Light and dark themes, WCAG AA contrast from token values | `renderer/src/design/contrast.test.ts` | Token files not in the diff; full suite passes | PASS |
+| D3 | Colour-blind-safe series palette | `renderer/src/design/palette.test.ts` | Palette not in the diff; full suite passes | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | `renderer/src/design/noHardcodedColors.test.ts` | The diff adds no colour literal (only numeric ramp maths); scan passes in the full suite | PASS |
+| D5 | Primitives with tests | `renderer/src/design/components/components.test.tsx` | Primitives not in the diff; full suite passes | PASS |
+| D6 | 11-stop heat ramp and field ramp, ΔE gates, diverter, model status | `renderer/src/design/ramps.test.ts` (D6 tests), `Gallery.test.tsx` | Ramp and token files not in the diff; D6 tests pass in the full suite | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run
+ Test Files  61 passed (61)
+      Tests  1852 passed (1852)
+   Duration  705.73s
+exit 0
+$ cd renderer && npx tsc --noEmit -p .
+tsc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (263 files scanned)
+```
+### Findings
+- I read the new `divertorTargets.test.ts`. It asserts literal values: graphite at and below coolant, warm between 0.35 and 0.6 and hot 0 for 159, 206 and 247 °C (hand-checked: 0.38 to 0.49), monotonic growth, hot starting at WARN_LEVEL and saturating at the limit. It is not tautological.
+- The change touches no file owned by task 08, so no design outcome is affected. The 3D tile colour was not looked at in a browser. A mutation probe in a copy was not possible without WSL.
+
+Verdict: PASS

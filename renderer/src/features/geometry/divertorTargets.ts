@@ -11,6 +11,23 @@ export function peakOffset(values: ArrayLike<number>, peak: number) {
   return curvature < 0 ? Math.max(-0.5, Math.min(0.5, (left-right)/(2*curvature))) : 0;
 }
 
+// The level at which a tile is fully amber and the warning colour starts (fraction of the way from the coolant to
+// the tile limit, both in °C).
+export const WARN_LEVEL = 0.78;
+
+// Tile colour on an absolute °C scale (display only). warm: graphite → amber, rising as the square root of the level
+// so a tile at a few hundred °C is visibly warm (with W7-X's wetted area the tiles sit near 200 °C, D-053; the old
+// squared ramp showed that as ~2 % colour). hot: amber → warning colour, only from WARN_LEVEL to the limit, so the
+// warning colour still means "near the limit" and never marks a cool tile. Above WARN_LEVEL the base is fully amber
+// (the old squared ramp was 0.61–1 there), so that band reads slightly brighter. limitC > coolC always (parameters).
+export function tileWarmth(tempC: number, coolC: number, limitC: number) {
+  const level = Math.max(0, (tempC - coolC) / (limitC - coolC));
+  return {
+    warm: Math.min(1, Math.sqrt(level / WARN_LEVEL)),
+    hot: Math.max(0, Math.min(1, (level - WARN_LEVEL) / (1 - WARN_LEVEL))),
+  };
+}
+
 type Three = typeof import('three');
 
 // Schematic armoured targets, enlarged for inspection. The glowing band
@@ -85,10 +102,10 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
           const load = loads[idx]! * (1 - f) + loads[next]! * f;
           loadsAtTiles[i] = load;
           const temp = sim.state.tiles[idx]! * (1 - f) + sim.state.tiles[next]! * f;
-          const level = Math.max(0, (temp - Tcool) / (tileLimit - Tcool));
-          // Stay graphite while cool, then pass through amber into the warning colour.
-          m.color.copy(dark).lerp(warm, Math.min(1, level * level));
-          m.color.lerp(hot, Math.max(0, Math.min(1, (level - 0.78) / 0.22)));
+          // Graphite when at coolant temperature, amber as it warms, the warning colour only near the limit.
+          const shade = tileWarmth(temp, Tcool, tileLimit);
+          m.color.copy(dark).lerp(warm, shade.warm);
+          m.color.lerp(hot, shade.hot);
           if (load > peak) {
             peak = load;
             peakIndex = i;

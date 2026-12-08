@@ -7,6 +7,20 @@
 
 ## Current state
 
+### 2026-12-08 (later): tile colours readable at normal power (display only)
+- The owner asked why the divertors do not overheat and whether the trim coils are needed. Answer (no physics change):
+  at P_heat 7.5 MW, P_div 5.25 MW over W7-X's 1.5 m² wetted area gives q_t ≈ 3.5 MW/m², of which the detached plate
+  receives 73 % (≈ 2.6 MW/m²), against a cooled-target rating of ~10 MW/m². Steady surface T ≈ T_cool + q(d/k + R_sink)
+  ≈ 200 °C, reached within ~1 s (6 mm CFC). One-off probes (scratchpad, not recorded in an artifact): with the whole conducted load on the plate (an attached plate)
+  the hottest tile is 279 °C at 10 s (337 °C uncorrected); the AC sweep coils change peaks by ~2 %; the error-field
+  correction (trim + n = 2 control coils) balances the power (D4 0.58 vs 1.31 MW uncorrected) and is worth ~2.1 MW
+  of headroom near overload (16.2 → 18.3 MW), but neither is needed for temperature at 7.5 MW.
+- Tile colour ramp (`divertorTargets.ts`): new pure `tileWarmth`, graphite→amber as √(level/0.78), so ~200 °C shows as
+  ~45 % amber (was ~2 % with the squared ramp). Scale stays absolute in °C: the warning fraction is unchanged (base fully amber from 0.78) and still starts at 0.78 of
+  the way to the 1200 °C limit and the rim glow at 0.85 × limit (unchanged), so a cool tile is never painted as hot.
+  New `divertorTargets.test.ts` (4 tests). Reviewer APPROVED (minors fixed), design-lead APPROVED; task 08 Run 8 Verdict PASS (renderer 1852/1852, tsc, boundaries; native). Opened in the dev server: tiles
+  amber at ~155–165 °C; only console errors are 502s from the live API (not running).
+
 ### 2026-12-08: heat model v12 — W7-X's measured wetted area (D-053, the owner's decision)
 - The owner chose "Use W7-X's real area". wettedArea is now 0.4865109 m² per modelled divertor, which gives the
   machine-wide A_wet = P_div/q_peak = 1.5 m² (Jakubowski NF 61 (2021) 106003). kRef is 300 (NB31, Hildebrandt 2005).

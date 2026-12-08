@@ -128,11 +128,9 @@ is to rescale the tile colours, e.g. linear to the current peak, with a legend i
 
 ## 6. Next step
 
-1. **Waiting on the owner: whether to rescale the tile colours.** If yes:
-   - change `divertorTargets.ts`, for example to a linear ramp to the current peak, with a °C legend;
-   - update the geometry tests;
-   - get a design-lead review and a task 08 re-verify;
-   - push to `control-loop-hysteresis`.
+1. **Tile colours: done (2026-12-08, later).** `divertorTargets.ts` now uses an absolute °C ramp, `tileWarmth`
+   (square-root low end, warning colour unchanged near the limit), with tests. See status.md. A ramp relative to
+   the current peak was rejected, because it would paint a cool tile in the warning colour.
 2. **Owner decisions still open:**
    - what the fRadMax = 0.6 seeding ceiling should be, now that it no longer marks a validity limit;
    - whether to add an island transport or momentum-loss closure (its strength could only be fitted to the anchor discharge).
