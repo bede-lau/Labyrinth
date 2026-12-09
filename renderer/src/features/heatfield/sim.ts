@@ -277,6 +277,25 @@ export class EventSim {
   }
 
   private preRampedAtStart = false;
+  private startedRun = false;
+
+  /**
+   * Whether the plasma has been started since the last reset. Before it, the event's sample is only the coils-off state
+   * the run would start from, so the view does not show it as the plasma's state (display gate).
+   */
+  get started(): boolean {
+    return this.startedRun;
+  }
+
+  /** The plasma is started: pre-ramp if the loop is on (`preRamp`), and show the event from now on. */
+  start(): boolean {
+    const ramped = this.preRamp();
+    if (!this.startedRun) {
+      this.startedRun = true;
+      this.changed();
+    }
+    return ramped;
+  }
 
   /** Whether the loop was on when the pulse started, so it pre-set I_cc before t_0 (`preRamp`). */
   get preRamped(): boolean {
@@ -322,6 +341,7 @@ export class EventSim {
   reset(): void {
     this.stepper = new EventStepper(this.inputs, this.band, { loop: this.stepper.loop });
     this.preRampedAtStart = false;
+    this.startedRun = false;
     this.now = this.stepper.sample();
     this.changed();
   }

@@ -425,6 +425,16 @@ function disposeGroup(g: Group) {
 
 const thermalLabel = { ...LABEL, width: 104, height: 22 };
 const compactTargetLabel = { ...thermalLabel, width: 42 };
+/** Version 14 (D-056): whether the target labels carry the event's edge-tile load/rating (an event, plasma started). */
+export const eventLabels = (sim: Simulation) => !!sim.event?.started;
+/**
+ * Version 14 (D-056): the target label box, wider whenever an event is attached (the box is laid out and styled from
+ * the same flag, kept for the whole view so it does not jump when the plasma starts and the edge reading appears).
+ */
+export function targetLabelBox(showTemperatures: boolean | undefined, event: boolean) {
+  const base = showTemperatures === false ? compactTargetLabel : thermalLabel;
+  return event ? { ...base, width: base.width + 96 } : base;
+}
 
 export interface HoverPoint {
   section?: boolean;
@@ -599,27 +609,34 @@ export function HeatScene(props: HeatSceneProps) {
     // The D1…D4 labels: beyond each plate's outer end, never over the plate, with a leader line back to it (DZ-2);
     // hidden while the plate is behind the torus, where it is not drawn (HF3-2). "Slice φ …" (DZ3-1): placed the same
     // way, beyond a visible point of the ring, clear of the D labels and plates. All inside the scene box (DZ4-1).
+    // Version 14 (D-056): once the plasma is started, D1–D4 also carry the edge-tile event's edge-tile heat flux against
+    // its rating (a load ratio, not a temperature); over 1 the label takes the warning style (but, unlike an overheated
+    // tile, does not keep a label behind the torus visible). The °C is the whole-target temperature model's.
+    const edge = eventLabels(p.sim) ? p.sim.event!.sample.ratio : undefined;
     const roles = p.inspection ? p.geom.plates.map((_,k) => {
       const temperature = p.sim.peakTileC(k);
-      return {temperature, hot: temperature >= model.params.tileLimit};
+      const edgeRatio = edge?.[k]?.[0];
+      const overheated = temperature >= model.params.tileLimit;
+      return {temperature, edgeRatio, overheated, hot: overheated || (edgeRatio ?? 0) > 1};
     }) : [];
     const labels = layoutSceneLabels(
       p.geom.plates,
-      occ.plates.map((hidden,k) => hidden && !roles[k]?.hot),
+      occ.plates.map((hidden,k) => hidden && !roles[k]?.overheated),
       sliceTargets.filter((_, i) => occ.slice[i]),
       project,
       { width: w, height: hh },
-      p.inspection ? (p.showTemperatures === false ? compactTargetLabel : thermalLabel) : LABEL,
+      p.inspection ? targetLabelBox(p.showTemperatures, !!p.sim.event) : LABEL,
     );
     if (p.inspection) labelRefs.current.forEach((el,k) => {
       if (!el) return;
-      const {temperature, hot} = roles[k]!;
+      const {temperature, edgeRatio, hot} = roles[k]!;
       for (const node of [el, leaderRefs.current[k]]) {
         if (!node) continue;
         node.dataset.hot = String(hot);
         node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
       }
-      const reading = p.geom.plates[k]!.id + (p.showTemperatures === false ? '' : ' · ' + temperature.toFixed(1) + '°C');
+      const reading = p.geom.plates[k]!.id + (p.showTemperatures === false ? '' : ' · ' + temperature.toFixed(1) + '°C')
+        + (edgeRatio === undefined ? '' : ' · edge flux ' + edgeRatio.toFixed(2) + '×' + (edgeRatio > 1 ? ' ⚠' : ''));
       if (el.textContent !== reading) el.textContent = reading;
     });
     labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], p.visiblePlates?.[k] === false ? null : place));
@@ -812,7 +829,7 @@ export function HeatScene(props: HeatSceneProps) {
               labelRefs.current[k] = el;
             }}
             className="hf-scene__label"
-            style={labelBoxStyle(props.inspection ? (props.showTemperatures === false ? compactTargetLabel : thermalLabel) : LABEL)}
+            style={labelBoxStyle(props.inspection ? targetLabelBox(props.showTemperatures, !!props.sim.event) : LABEL)}
             hidden
           >
             {p.id}

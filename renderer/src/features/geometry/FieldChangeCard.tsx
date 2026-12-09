@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Simulation } from '../heatfield/sim';
+import { fieldChangeCells } from './fieldChange';
 
 const left = 60, right = 336, midline = 82, halfHeight = 45;
 const degrees = (radians: number) => radians * 180 / Math.PI;
@@ -11,12 +12,9 @@ const signed = (value: number) => (value < 0 ? '−' : '+') + (100 * Math.abs(va
 export function sampleFieldChange(sim: Simulation) {
   const { model } = sim;
   const i = (Math.round(model.thetaD / model.dTheta) % model.nTheta + model.nTheta) % model.nTheta;
-  const field = sim.field();
-  const profile = Array.from(model.phi, (phi, j) => {
-    const cell = j * model.nTheta + i;
-    const baseline = model.Bs[cell]!;
-    return { angle: degrees(phi), change: (field[cell]! - baseline) / baseline };
-  });
+  // Version 14 (D-056): with the event's DC control-coil current I_cc,k (fieldChangeCells).
+  const cells = fieldChangeCells(sim);
+  const profile = Array.from(model.phi, (phi, j) => ({ angle: degrees(phi), change: cells[j * model.nTheta + i]! }));
   // Skip the periodic duplicate at 360°. Keep each local peak, including negative changes.
   const peaks = profile.filter(({change}, j) => {
     const prev = profile[(j + profile.length - 1) % profile.length]!;

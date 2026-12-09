@@ -17,7 +17,7 @@ import { StrikeMonitor } from './StrikeMonitor';
 import { HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, heatedRanges, meanPowerModel, scenarioHeating } from './heatedEdge';
 import type { ParticleTracks } from './particleTracks';
 import { CoreSlice } from './CoreSlice';
-import { ControlCoilsNote, EdgeTileEvent, EventNotes } from './EdgeTileEvent';
+import { ControlCoilsNote, EdgeTileEvent, EdgeTileStatus, EventNotes } from './EdgeTileEvent';
 import { EventComparison } from '../heatfield/EventComparison';
 import type { SceneModel } from './model';
 import { HEAT_STOPS, mountPlasmaLayers, toggleLayer, type Layers } from './plasmaLayers';
@@ -180,10 +180,12 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     {layers.field && (
       <p className="heat-story" data-testid="field-story">
         <span className="heat-story__icon" style={storyIcons.field} aria-hidden="true" />
-        Field change (model; coil field estimated from its current, D-046): where a divertor's magnet (control coil) runs the version-12
-        illustrative AC sweep, the edge field gets a little weaker (purple) or stronger (orange) than the equilibrium's, by under a tenth of a
-        percent, and the patches pulse; grey means no change. The DC control-coil current of the edge-tile event (version 14) is shown by the
-        lit coils behind the targets, not here.
+        Field change (model; coil field estimated from its current, D-046): where a divertor's magnet (control coil) carries current, the
+        edge field gets a little weaker (purple) or stronger (orange) than the equilibrium's, typically by under a tenth of a percent (up to
+        about 0.3 % at the 2.5 kA cap); grey means no change. It shows the DC control-coil current of the edge-tile event (version 14: the
+        loop's I<sub>cc</sub>, on the same estimate, ε stated at 600 A and scaled linearly with the current; the sign is a convention,
+        positive I<sub>cc</sub> strengthening |B| at the coil, not sourced; the event runs on the artifact's four divertors and is drawn at the
+        view's D1–D4) and the version-12 illustrative AC sweep, whose patches pulse.
       </p>
     )}
     {powered && layers.heat && (
@@ -201,7 +203,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         if (powered) { onPowerOff(); return; }
         // Version 14 (D-056): a loop switched on before the start has pre-set the coils during the limited phase before
         // 22 kA (the build's policy, run in the browser), which the model does not cover.
-        sim.event?.preRamp();
+        sim.event?.start();
         setPowered(true);
         playback.setPlaying(true);
       }}>
@@ -217,6 +219,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         // The switch may be set before the start (D-056 pre-ramp); it starts the run only once the plasma is on.
         play={() => { if (powered) playback.setPlaying(true); }} showRadiation={false} />
     </div>
+    <EdgeTileStatus sim={sim} />
     <p className="plasma-scenario" data-testid="heating-scenario">
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic

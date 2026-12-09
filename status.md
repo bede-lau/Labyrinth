@@ -7,6 +7,25 @@
 
 ## Current state
 
+### 2026-12-09: the edge-tile event made visible in the 3D view (D-056, display only)
+- **Owner report:** switching the Control loop changed nothing visible, no field change showed, and the divertors did not
+  overheat. Cause: the 3D view's tile colours and °C labels are the whole-target temperature model (v12), which stays near
+  150–190 °C at W7-X power whatever the loop does. The event's overload (heat flux against rating) was shown only in the
+  table lower down. The field-change map and card read only the v12 AC drive, not the event's DC I_cc, and the coil glow
+  at −0.5 kA (0.2 of the cap) was too faint to see.
+- **Fix (renderer only, no physics or artifact change):**
+  - once the plasma is started, the D1–D4 scene labels carry the edge-tile load/rating ("edge flux 1.19× ⚠", warning
+    style when over 1); before the start nothing is claimed (`EventSim.started`);
+  - an extra tile is drawn at one end of D1–D4 (schematic: which end faces the pumping gap is not modelled), coloured by
+    edge load/rating;
+  - a status line beside the switch says whether the edge tiles are over their heat-flux rating ("heat flux, not
+    temperature"), with the I_cc in force; before the start it says the reading appears once the plasma is started;
+  - the field-change map and the "Magnetic field change" card add the event's I_cc as ε·(I_cc / 0.6 kA)·h_k. ε is
+    stated at 600 A and the coil field is linear in its current, so this is no new parameter;
+  - the coil glow has a display-only floor: dim at 0, half brightness with any current, full at the cap.
+- **Not done:** no tile temperature for the event. The model has no sourced edge-tile thermal model, and mapping flux to
+  °C by assuming "rating = flux at the limit" would be a chosen parameter. The view says the overload is flux, not °C.
+
 ### 2026-12-08 (night): heat model v14 — W7-X's predicted toroidal-current overload of the edge tiles (D-056)
 - **Goal (owner):** show a divertor overheating and a magnetic field change preventing it, at W7-X scale with W7-X physics.
   A reactor-scale version (v13, D-054/D-055) was built, then parked unreviewed and unpushed on the local branch

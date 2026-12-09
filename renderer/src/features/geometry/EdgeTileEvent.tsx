@@ -26,20 +26,61 @@ const printedKey = (x: EventSample, loop: boolean) =>
   [loop, x.t.toFixed(1), x.itor.toFixed(1), ...x.icc.map((v) => v.toFixed(3)), ...x.loads.flat().map((v) => v.toFixed(2)), ...x.gap.map((v) => v.toFixed(2))].join('|');
 
 function useEventSample(ev: EventSim) {
-  const [now, setNow] = useState(() => ({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped }));
+  const [now, setNow] = useState(() => ({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped, started: ev.started }));
   useEffect(() => {
     let key = '';
     const update = () => {
-      const k = printedKey(ev.sample, ev.loop) + ev.ended + ev.preRamped;
+      const k = printedKey(ev.sample, ev.loop) + ev.ended + ev.preRamped + ev.started;
       if (k !== key) {
         key = k;
-        setNow({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped });
+        setNow({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped, started: ev.started });
       }
     };
     update();
     return ev.subscribe(update);
   }, [ev]);
   return now;
+}
+
+/**
+ * One line beside the Control loop switch: whether the event's edge tiles are over their rating now, the highest
+ * load/rating and the control-coil current in force, so switching the loop shows its effect where the switch is.
+ * Computed in this browser from the model (the same sample as the table below), not live data.
+ */
+export function EdgeTileStatus({ sim }: { sim: Simulation }) {
+  if (!sim.event) return null;
+  return <EdgeTileStatusLine ev={sim.event} />;
+}
+
+/** Divertor names (D1…) whose zone `z` is over its rating (load/rating > 1). */
+const overIn = (ratio: [number, number, number][], z: number) =>
+  ratio.map((r, k) => (r[z]! > 1 ? 'D' + (k + 1) : null)).filter((v): v is string => v !== null);
+
+function EdgeTileStatusLine({ ev }: { ev: EventSim }) {
+  const { x, loop, started } = useEventSample(ev);
+  if (!started) {
+    return (
+      <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over="idle" role="status" aria-live="polite">
+        Edge tiles (model, {PREDICTED_WORDS}): shown once the plasma is started · loop {loop ? 'on' : 'off'}
+      </p>
+    );
+  }
+  // One rule with the 3D labels and the drawn edge tile: the edge tile (zone 0). Other zones over rating are named apart.
+  const edge = x.ratio.map((r) => r[0]!);
+  const over = overIn(x.ratio, 0);
+  const others = ZONES.slice(1).flatMap((z, i) => overIn(x.ratio, i + 1).map((d) => d + ' ' + z.label));
+  const strongest = x.icc.reduce((best, v, k) => (Math.abs(v) > Math.abs(x.icc[best]!) ? k : best), 0);
+  const icc = x.icc[strongest]!;
+  return (
+    <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over={over.length + others.length > 0} role="status" aria-live="polite">
+      <Icon name={over.length + others.length > 0 ? 'alert' : 'check'} size={14} />{' '}
+      <b>{over.length > 0 ? 'Edge tiles over their heat-flux rating: ' + over.join(', ') : 'Edge tiles within their heat-flux rating'}</b>
+      {' '}· highest edge-tile flux {formatNumber(Math.max(...edge), 2)}× rating
+      {others.length > 0 && <> · also over rating: {others.join(', ')}</>} · control coils{' '}
+      {Math.abs(icc) < 1e-3 ? 'off (0 kA)' : <>{formatNumber(icc, 2)} kA (D{strongest + 1})</>} · loop {loop ? 'on' : 'off'}
+      {' '}<span>(model · heat flux, not temperature · t = {formatNumber(x.t, 1)} s, I<sub>tor</sub> = {formatNumber(x.itor, 1)} kA · {PREDICTED_WORDS})</span>
+    </p>
+  );
 }
 
 /** The live event: time in the pulse, I_tor, and per divertor each zone's heat flux against its rating, the gap fraction and I_cc. */
@@ -135,15 +176,20 @@ function EdgeTileEventPanel({ ev, art }: { ev: EventSim; art: HeatfieldArtifact 
 
 /**
  * The drawn control coils and what they stand for. W7-X has ten control coils, one behind each divertor unit; the model
- * has four divertors, each with one schematic coil, lit in proportion to |I_cc| / the cap.
+ * has four divertors, each with one schematic coil, dim at 0 and lit from half brightness with any current (coilGlow).
  */
 export function ControlCoilsNote({ art }: { art: HeatfieldArtifact }) {
   const p = art.model.parameters;
   const kcc = p.coilShift.value;
   return (
     <p className="geo-limits__note" data-testid="control-coils-note">
-      Control coils (drawn schematically: a saddle loop about 1 m wide behind each target, an estimate from the coil size; lit in
-      proportion to |I<sub>cc</sub>| / {formatNumber(p.coilCurrentMax.value, 1)} kA, dim at 0): W7-X has ten control coils, one behind each of
+      Control coils (drawn schematically: a saddle loop about 1 m wide behind each target, an estimate from the coil size; dim at 0,
+      lit at half brightness with any current and brighter with |I<sub>cc</sub>| up to full at the {formatNumber(p.coilCurrentMax.value, 1)} kA
+      cap, display only). Once the plasma is started, the extra tile drawn at one end of D1–D4 is the event's edge tile (schematic:
+      which end faces the pumping gap is not modelled), coloured by its heat flux against its {formatNumber(p.ratingEdge.value, 0)} MW/m²
+      rating, not by temperature; the D1–D4 labels give the same edge flux against rating (×) after the whole-target temperature (°C,
+      the other model's). The event runs on the artifact's four divertors; its I<sub>cc</sub> is drawn at the view's D1–D4.
+      W7-X has ten control coils, one behind each of
       its ten divertor units; the event models four divertors, one coil each (a fifth drawn target has none). Each carries a DC current up to
       ±{formatNumber(p.coilCurrentMax.value, 1)} kA (Śleczka et al., EPS 2018). At 600 A they moved the strike line on the vertical target by{' '}
       {formatNumber(100 * kcc * 0.6, 0)} cm (Śleczka et al. 2018), so the model takes {formatNumber(100 * kcc, 1)} cm/kA, linear and

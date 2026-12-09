@@ -3,6 +3,7 @@ import type { Simulation } from '../heatfield/sim';
 import { sampleRZ, toXYZ } from '../heatfield/scene';
 // Version 14 (D-056): the drawn control coils are lit by the event's DC current I_cc,k (Simulation.event).
 import { plasmaMaterials } from '../../design/tokens';
+import { EVENT_DIVERTORS } from '../heatfield/event';
 
 // Sub-bin maximum of the parabola through the three hottest adjacent samples.
 export function peakOffset(values: ArrayLike<number>, peak: number) {
@@ -31,13 +32,33 @@ export function tileWarmth(tempC: number, coolC: number, limitC: number) {
 
 type Three = typeof import('three');
 
+/** kA: a coil current below this counts as off (dim). Display only. */
+export const COIL_OFF_KA = 1e-3;
+/** Glow of a coil carrying any current: a floor, so a coil at ~0.5 kA of the 2.5 kA cap is clearly lit. Display only. */
+export const COIL_GLOW_FLOOR = 0.5;
+
 /**
- * Version 14 (D-056): how brightly a schematic control coil is lit, |I_cc,k| / I_cc,max in [0, 1] (0: dim, the coil's
- * steel colour; 1: at the 2.5 kA cap). No current (or no event current for this divertor) is 0. Display only.
+ * Version 14 (D-056): how brightly a schematic control coil is lit, in [0, 1]. 0 (dim, the coil's steel colour) when it
+ * carries no current (|I_cc,k| < COIL_OFF_KA, or no event current for this divertor); otherwise COIL_GLOW_FLOOR rising
+ * linearly with |I_cc,k| / I_cc,max to 1 at the 2.5 kA cap. Display only: the floor makes "on" visible, not a measure.
  */
 export function coilGlow(icc: number | undefined, cap: number): number {
-  if (icc === undefined || !Number.isFinite(icc) || !(cap > 0)) return 0;
-  return Math.min(1, Math.abs(icc) / cap);
+  if (icc === undefined || !Number.isFinite(icc) || !(cap > 0) || Math.abs(icc) < COIL_OFF_KA) return 0;
+  return Math.min(1, COIL_GLOW_FLOOR + (1 - COIL_GLOW_FLOOR) * (Math.abs(icc) / cap));
+}
+
+/**
+ * Version 14 (D-056): the colour levels of the drawn edge tile of an event divertor from its edge-tile load/rating.
+ * warm rises with the ratio up to the loop margin; hot (the warning colour) from the margin to the rating, full at and
+ * over it. Display only: heat flux against rating, not a temperature.
+ */
+export function edgeTileShade(ratio: number, margin: number) {
+  const r = Number.isFinite(ratio) ? Math.max(0, ratio) : 0;
+  const m = margin > 0 && margin < 1 ? margin : 0.9;
+  return {
+    warm: Math.min(1, r / m),
+    hot: r >= 1 ? 1 : Math.max(0, (r - m) / (1 - m)),
+  };
 }
 
 // Offset of the drawn control coil outward from the LCFS (m): behind the target bank (drawn at 0.12 m).
@@ -117,15 +138,30 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
       return { tile, m, idx: k * nTheta + Math.floor(u), next: k * nTheta + ((Math.floor(u) + 1) % nTheta), f: u % 1 };
     });
     // Version 14 (D-056): a schematic W7-X control coil (saddle loop) behind the target, σ_cφ wide in φ (~1 m at the
-    // drawn R, an estimate from the coil size) and σ_cθ tall in θ; lit in proportion to |I_cc,k| / 2.5 kA. The event
+    // drawn R, an estimate from the coil size) and σ_cθ tall in θ; lit by coilGlow (dim at 0, from half brightness with any current). The event
     // models four divertors (D1–D4); a fifth drawn target has no event current and stays dim.
+    // Version 14 (D-056): the event's edge tile, drawn as one extra tile beyond the bank's first end (schematic: which end
+    // of the target faces the pumping gap is not modelled), coloured by its heat flux against its 2 MW/m² rating
+    // (edgeTileShade), not by temperature. Only the event's four divertors have one; hidden until the plasma is started.
+    let edgeTile: { mesh: InstanceType<Three['Mesh']>; m: InstanceType<Three['MeshBasicMaterial']> } | null = null;
+    if (k < EVENT_DIVERTORS) {
+      const first = tiles[0]!.tile, second = tiles[1]!.tile;
+      const m = new T.MeshBasicMaterial({ color: dark.clone() });
+      const mesh = new T.Mesh(segment, m);
+      mesh.position.copy(first.position).multiplyScalar(2).sub(second.position);
+      mesh.quaternion.copy(first.quaternion);
+      mesh.scale.copy(first.scale);
+      mesh.name = id + ' edge tile (schematic position)';
+      bank.add(mesh);
+      edgeTile = { mesh, m };
+    }
     const coilMat = new T.MeshBasicMaterial({ color: steel.clone() });
     const coil = new T.Mesh(new T.TubeGeometry(saddleLoop(T, art, phi), 96, 0.022, 6, true), coilMat);
     coil.name = id + ' control coil (schematic' + (k < 4 ? ')' : ', not in the event model)');
     coil.userData = { schematic: true, glow: 0 };
     bank.add(coil);
     group.add(bank);
-    return { bank, frameMat, tiles, loadsAtTiles: new Float64Array(count), coil, coilMat };
+    return { bank, frameMat, tiles, loadsAtTiles: new Float64Array(count), coil, coilMat, edgeTile };
   });
   const sweepMat = new T.MeshBasicMaterial({ color: plasmaMaterials.tracer });
   const beacon = new T.TorusGeometry(0.16, 0.022, 8, 28);
@@ -139,16 +175,28 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     group,
     /** The schematic control coil drawn behind each target, in the targets' order. */
     coils: targets.map(({ coil }) => coil),
+    /** The event's edge tile drawn on each target (null for a target outside the event), in the targets' order. */
+    edgeTiles: targets.map(({ edgeTile }) => edgeTile?.mesh ?? null),
     update(sim: Simulation, visible?: readonly boolean[]) {
       const loads = sim.stripLoads();
       const {tileLimit, Tcool} = sim.model.params;
       const icc = sim.event?.sample.icc;
+      // Only once the plasma is started: before it the sample is the run's coils-off starting state, not the plasma's.
+      const ratio = sim.event?.started ? sim.event.sample.ratio : undefined;
+      const margin = sim.event?.p.loopMargin ?? 0.9;
       const cap = sim.event?.p.coilCurrentMax ?? 0;
-      targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat }, k) => {
+      targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat, edgeTile }, k) => {
         bank.visible = visible?.[k] !== false;
         const glow = coilGlow(icc?.[k], cap);
         coil.userData.glow = glow;
         coilMat.color.copy(steel).lerp(coilOn, glow);
+        if (edgeTile) {
+          const r = ratio?.[k]?.[0];
+          edgeTile.mesh.visible = r !== undefined;
+          const shade = edgeTileShade(r ?? 0, margin);
+          edgeTile.m.color.copy(dark).lerp(warm, shade.warm).lerp(hot, shade.hot);
+          edgeTile.mesh.userData.ratio = r;
+        }
         const peakTile = sim.peakTileC(k);
         // The bank rim makes a narrow hot footprint visible from across the torus.
         frameMat.color.copy(steel).lerp(hot, T.MathUtils.smoothstep(peakTile, 0.85 * tileLimit, tileLimit));

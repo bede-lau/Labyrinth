@@ -1226,3 +1226,55 @@ exit=0
 - Not checked: `verify.sh all`, WebGL in a real browser, mutation probes.
 
 Verdict: PASS
+
+## Run 13 — whole task
+Verifier run: 2026-12-09, commit 4c97ecd plus the UNCOMMITTED working tree
+
+Tree state: HEAD 4c97ecd (branch control-loop-hysteresis); the caller asked for verification of the uncommitted display-only change (modified: renderer/src/features/geometry/EdgeTileEvent.tsx, FieldChangeCard.tsx, PlasmaExplorer.tsx, divertorTargets.ts, fieldChange.ts, geometry.css and their tests, renderer/src/features/heatfield/HeatScene.tsx and sim.ts, status.md). The rule "verify a committed tree" is therefore NOT met: this run goes stale and `check_docs.py` still reports task 01 as changed after 86518e6 until the change is committed and re-verified. `verify.sh all` was not run (no WSL distribution; the owner chose to skip it); its parts were run directly. `git diff HEAD -- main contracts artifacts` is empty, so G1 to G6 are unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | backend, contract, artifact diff vs HEAD empty; pytest test_geometry.py 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same (artifact unchanged since Run 12 read-out) | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx and GeometryView.test.tsx G7 tests | vitest geometry+heatfield+validation: 31 files, 220 tests passed; the diff touches only divertor/heat-story code, no flux-scene code | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same run; no G test changed in the diff (only EdgeTileEvent.test.tsx and fieldChange.test.ts changed) | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx and PlotlyChart.test.tsx G9 tests | same run | PASS |
+| G10 | Validation panel: stella result and acceptance-129 | ValidationView.test.tsx G10 tests | same run; validation dir untouched | PASS |
+
+### Event outcomes checked (the D-056 view change, not G-numbered in TASK.md)
+- Nothing claimed before start: EdgeTileStatusLine returns the idle text "shown once the plasma is started" (data-over="idle") when `!ev.started` (EdgeTileEvent.tsx:60-66); labels use `eventLabels = !!sim.event?.started` (HeatScene.tsx); edge tiles are `visible = false` unless `sim.event.started` (divertorTargets.ts update). `started` is false at construction and after reset (sim.ts). Tests: "status beside the switch: nothing claimed before the plasma is started" (also asserts no /over|overheat/ in the idle text and a return to idle on reset), "the drawn edge tiles ... hidden until the plasma is started", "scene labels carry the edge reading only once the plasma is started". All passed.
+- No "overheating" for the heat-flux overload: the status text says "Edge tiles over their heat-flux rating", "heat flux, not temperature"; the label says "edge flux X.XX×" with a warning mark; the status test asserts `not.toHaveTextContent(/overheat/i)`. The only remaining "Overheating" string (PlasmaExplorer.tsx:149) is the pre-existing whole-target temperature aria-description, driven by tileLimit, not the event.
+- Wording vs code: coil glow floor 0.5 for |I_cc| >= 1e-3 kA, 0 below, 1 at the 2.5 kA cap (divertorTargets.ts coilGlow); ControlCoilsNote text ("dim at 0, lit at half brightness with any current, up to full at the cap") matches. Edge tile = one extra tile at one end of D1-D4 (k < EVENT_DIVERTORS), coloured by edgeTileShade of load/rating, text says "schematic: which end faces the pumping gap is not modelled" and "not by temperature". Field map and card: fieldChangeCells adds eps*(I_cc/0.6 kA)*h_k (EPSILON_CURRENT_KA = 0.6, matching the artifact's "at the 600 A sweep current"); the field-story text says the sign convention is not sourced. Test recomputes the formula independently at four cells.
+- Plausibility of "up to about 0.3 % at the 2.5 kA cap": 0.00072 x 2.5/0.6 = 0.30 % for h_k = 1; consistent.
+- Mutation probe in a throwaway copy outside the repo (renderer sources copied, node_modules junctioned; deleted afterwards): forcing the idle branch off (`if (false)`) and removing the 1e-3 kA off-threshold in coilGlow made 3 of 16 EdgeTileEvent tests fail (the idle-status test, the coilGlow test and the live-panel test). The tests detect the mutations.
+
+### Real output
+```
+$ npx --prefix renderer vitest run --root renderer src/features/geometry src/features/heatfield src/features/validation
+ Test Files  31 passed (31)
+      Tests  220 passed (220)
+   Duration  770.90s (tests 99%)
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (271 files scanned)
+$ python -m pytest -q main/tests/test_geometry.py   (scratchpad venv)
+..................                                                       [100%]
+18 passed in 5.82s
+$ PYTHONUTF8=1 python scripts/check_docs.py   (uncommitted tree, as expected)
+DOCS ERROR: tasks/01-geometry/TASK.md: Status DONE but tasks/01-geometry/VERIFY.md files owned by the task changed after the verified commit 86518e6: renderer/src/features/geometry/EdgeTileEvent.test.tsx, ... geometry.css. Re-verify, or the task is not DONE
+DOCS ERROR: tasks/10-heat-field/TASK.md: ... renderer/src/features/heatfield/HeatScene.tsx, renderer/src/features/heatfield/sim.ts. Re-verify, or the task is not DONE
+```
+Mutation run (copy): `Tests  3 failed | 13 passed (16)`.
+
+### Findings
+- No functional defect found. The full renderer suite (about 11 minutes) was not run; the geometry, heatfield and validation directories (31 files) were. `verify.sh all`, WebGL in a real browser and a visual check of the labels/edge tile were not checked.
+- status.md (2026-12-09 entry) wording differs slightly from the code: it quotes the label as "edge 1.19x" and says the tile is drawn "at the gap end"; the code prints "edge flux 1.19x" and the view says explicitly that which end faces the gap is not modelled. The in-app wording is the correct one; status.md should be aligned.
+- check_docs.py will keep failing for tasks 01 and 10 until the change is committed and a verifier re-runs on that commit (this run names an uncommitted tree).
+
+Verdict: PASS
