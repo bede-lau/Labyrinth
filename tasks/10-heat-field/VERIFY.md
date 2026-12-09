@@ -959,3 +959,59 @@ $ npm --prefix renderer run -s test
 - Not run: verify.sh, test_server.py, test_live_gx.py (Windows). No byte-identical rebuild gate was run separately beyond test_H6 inside pytest. No mutation probe was run; H7 to H16 rest on passing named tests without visual probe. The canvas getContext notices in vitest output are jsdom WebGL-fallback notices.
 
 Verdict: PASS
+
+## Run 13 — whole task (display-only edge-tile view change, D-056, native Windows checks)
+Verifier run: 2026-12-09, commit 2861ed8
+Environment: native Windows, no WSL distribution, so `verify.sh` was NOT run (the owner chose to skip it). Branch control-loop-hysteresis, working tree clean. `git diff 4c97ecd 2861ed8 -- main contracts artifacts` is empty, so every build number (H1 to H6, H17 to H29 backend values, artifact heatfield.json) is unchanged from Run 12; the commit touched renderer/src/features/heatfield/HeatScene.tsx and sim.ts and renderer/src/features/geometry/*. The full renderer suite (1892 tests, 64 files) passed on the same tree shortly before the commit, per the caller; I did not rerun it. `main/tests/test_server.py` and `test_live_gx.py` were not run.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, axis, LCFS vs reader and geometry.json | test_H1_... in test_heatfield.py | pytest test_heatfield.py plus test_geometry.py 75 passed; backend and artifact diff empty | PASS |
+| H2 | Eight field lines on the LCFS | test_H2_... | same | PASS |
+| H3 | Four schematic diverters, ten-unit note | test_H3_... | same | PASS |
+| H4 | Reference model, energy, two-point, ISS04, tile, coils | the named test_H4_... tests | same; artifact unchanged | PASS |
+| H5 | Golden checkpoints, regime checks, v14 limitations text | test_H5_... | same | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild | same; byte-identical rebuild test inside the 75 passed | PASS |
+| H7 | View loads artifact through validator | renderer H7 tests | vitest geometry+heatfield+validation 31 files 220 tests passed; tsc exit 0 | PASS |
+| H8 | TS model reproduces goldens | model.test.ts H8 tests | same run; model.ts not in the commit, sim.ts adds display-only EventSim.started | PASS |
+| H9 | 3D scene | HeatScene and related H9 tests | same run; HeatScene.tsx changed (edge labels, edge tiles) and its tests passed | PASS |
+| H10 | Hover and keyboard read-out | renderer H10 tests | same run | PASS |
+| H11 | Cross-section slider | renderer H11 tests | same run | PASS |
+| H12 | Diverter panel | renderer H12 tests | same run | PASS |
+| H13 | Playback | renderer H13 tests | same run | PASS |
+| H14 | B-magnitude graph | renderer H14 tests | same run | PASS |
+| H15 | Control loop | ControlLoop.test.tsx, loopHeadless.test.ts, EdgeTileEvent.test.tsx | same run | PASS |
+| H16 | Equation, parameter table, statements | renderer H16 tests | same run | PASS |
+| H17 | Radiative actuator, v14 stress pins | backend seeding tests; renderer loopPolicy, scenarioRegime, ControlLoop | same run | PASS |
+| H18 | Error field and correction | backend H18 tests; renderer ErrorFieldPanel and D-051 tests | same run | PASS |
+| H19 | Detachment closure | the backend closure tests; renderer D-052 tests | same run | PASS |
+| H20 | Measured wetted area, v14 re-derivation | test_H20_... | same; artifact unchanged since Run 12 read-out | PASS |
+| H21 | v14 parameters sourced or labelled | test_H21_... | same | PASS |
+| H22 | Target footprint conserves power | test_H22_... | same | PASS |
+| H23 | I_tor(t), strike-line shift | test_H23_... | same | PASS |
+| H24 | Coils off: edge tile over rating at D1 and D4 | test_H24_... | same | PASS |
+| H25 | Loop keeps every zone within rating | test_H25_... | same | PASS |
+| H26 | Build stops if event not produced | test_H26_... | same | PASS |
+| H27 | Eight corners, failures kept | test_H27_... | same | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28_... | same | PASS |
+| H29 | Limitations and prior fixtures | test_H29_... | same | PASS |
+### Real output
+```
+$ git diff 4c97ecd 2861ed8 -- main contracts artifacts   (stat lines: 0)
+$ npx --prefix renderer vitest run --root renderer src/features/geometry src/features/heatfield src/features/validation
+ Test Files  31 passed (31)
+      Tests  220 passed (220)
+   Duration  643.37s (tests 99%)
+exit=0
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (271 files scanned)
+$ python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
+75 passed in 161.58s (0:02:41)
+```
+### Findings
+- No defect found. The backend numbers are unchanged because main, contracts and artifacts are byte-identical to the commit Run 12 verified; I re-ran the backend tests rather than re-deriving values.
+- Not checked: `verify.sh all`, the full renderer suite (cited, not rerun), test_server.py and test_live_gx.py, WebGL in a real browser, mutation probes (none run in this run).
+
+Verdict: PASS

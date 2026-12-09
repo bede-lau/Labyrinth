@@ -1278,3 +1278,47 @@ Mutation run (copy): `Tests  3 failed | 13 passed (16)`.
 - check_docs.py will keep failing for tasks 01 and 10 until the change is committed and a verifier re-runs on that commit (this run names an uncommitted tree).
 
 Verdict: PASS
+
+## Run 14 — whole task
+Verifier run: 2026-12-09, commit 2861ed8
+
+Tree state: HEAD 2861ed8 (branch control-loop-hysteresis), `git status` clean before the run. `verify.sh all` was NOT run (native Windows, no WSL distribution; the owner chose to skip it); its parts were run directly. The commit is the display-only change Run 13 examined as an uncommitted tree; `git diff 4c97ecd 2861ed8 -- main contracts artifacts` is empty, so G1 to G6 are unchanged. The full renderer suite (1892 tests, 64 files) passed on the same tree shortly before the commit, per the caller; I did not rerun it.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | main/contracts/artifacts diff 4c97ecd..2861ed8 empty; pytest test_geometry.py plus test_heatfield.py 75 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same; artifact byte-unchanged | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | FluxScene.test.tsx and GeometryView.test.tsx G7 tests | vitest geometry+heatfield+validation: 31 files, 220 tests passed; tsc exit 0 | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same run | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx and PlotlyChart.test.tsx G9 tests | same run | PASS |
+| G10 | Validation panel: stella result and acceptance-129 | ValidationView.test.tsx G10 tests | same run; validation dir not in the commit | PASS |
+
+### Event outcomes (D-056 view change, not G-numbered)
+- The commit stat shows only EdgeTileEvent(.test).tsx, FieldChangeCard.tsx, PlasmaExplorer.tsx, divertorTargets.ts, fieldChange(.test).ts, geometry.css, heatfield/HeatScene.tsx, heatfield/sim.ts, status.md and this VERIFY.md. No G7 to G10 test file other than EdgeTileEvent.test.tsx and fieldChange.test.ts was changed, so no G assertion was weakened. Run 13's reading of the idle status, the "edge flux" wording and its mutation probe (3 of 16 EdgeTileEvent tests failed under mutation) applies to this identical code; I did not repeat the mutation probe.
+
+### Real output
+```
+$ git diff 4c97ecd 2861ed8 -- main contracts artifacts   (stat lines: 0)
+$ npx --prefix renderer vitest run --root renderer src/features/geometry src/features/heatfield src/features/validation
+ Test Files  31 passed (31)
+      Tests  220 passed (220)
+   Duration  643.37s (tests 99%)
+exit=0
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (271 files scanned)
+$ python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
+75 passed in 161.58s (0:02:41)
+```
+
+### Findings
+- No defect found. Not checked: `verify.sh all`, the full renderer suite (cited, not rerun), WebGL in a real browser, mutation probes (not repeated; see Run 13).
+- Run 13 does not name a commit; this run supersedes it for the gate.
+
+Verdict: PASS
