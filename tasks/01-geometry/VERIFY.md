@@ -1322,3 +1322,52 @@ $ python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
 - Run 13 does not name a commit; this run supersedes it for the gate.
 
 Verdict: PASS
+
+## Run 15 — whole task
+Verifier run: 2026-12-13, commit c8e7128
+Tree state: `git status` clean at c8e7128 (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, no WSL); its parts were run directly. The commit is D-057: display changes in renderer/src/features/geometry (DivertorBalanceStatus, EdgeTileEvent, PlasmaExplorer, PowerFlow, divertorTargets, geometry.css and tests) plus heatfield backend/contract/artifact changes. `git diff --stat 2861ed8 c8e7128 -- artifacts/geometry.json contracts/geometry.schema.json main/labyrinth_main/features/geometry` is empty, so G1 to G6 inputs are unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | geometry artifact, schema and code diff 2861ed8..c8e7128 empty; pytest test_geometry.py 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest src/features/geometry 18 files, 94 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | validation dir not touched by c8e7128; not rerun | PASS (unchanged since Run 14) |
+
+### D-057 event outcomes (not G-numbered), read in the tests
+- No warning within rating: EdgeTileEvent.test.tsx:160 asserts no svg (no alert or check icon) once started; :207-247 asserts no end tile takes the warning colour within rating, red only over it.
+- Divertor balance line: DivertorBalanceStatus.test.tsx asserts idle (no numbers), waiting after Start, then hottest and coolest (MW, MW/m2, degC as the labels), Rstd, coil currents by setting, "Near-even, within rating" / "Uneven, within rating" headings, never the same tile as hottest and coolest, reset on Power off, and the per-discharge DC statement (line 59, 102). The text "overheating" is asserted absent in GeometryView.test.tsx:334.
+- Correction control beside Start and the Control loop switch, not in the power panel: GeometryView.test.tsx:394-403.
+- Not independently probed: the exact label string "D1 194°C · 1.32 MW · end 0.47×" and coil currents 0 / 109 A / 109 A + 480 A were not read off a live render (no browser); the label share test (DivertorBalanceStatus.test.tsx:115) and the coil-current test (:42) cover the format and derivation. No mutation probe run.
+
+### Real output
+```
+$ git status --short      (empty)   HEAD c8e7128
+$ npx --prefix renderer vitest run --root renderer src/features/geometry
+ Test Files  18 passed (18)
+      Tests  94 passed (94)
+   Duration  47.50s
+$ npx --prefix renderer vitest run --root renderer src/features/geometry/flowArrows.test.ts
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (273 files scanned)
+$ PYTHONUTF8=1 python -m pytest -q main/tests/test_geometry.py
+18 passed in 5.79s
+```
+flowArrows.test.ts did not time out in the geometry-directory run (it passed there and alone).
+
+### Findings
+- No defect found. Not checked: `verify.sh all`, the full renderer suite, WebGL in a browser, mutation probes, the live server.
+- Before this run, check_docs.py reported the task stale at 2861ed8 for the ten owned files; this run names c8e7128. Task 10 (heat-field) shows the same staleness and needs its own run.
+
+Verdict: PASS

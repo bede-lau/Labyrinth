@@ -1015,3 +1015,60 @@ $ python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
 - Not checked: `verify.sh all`, the full renderer suite (cited, not rerun), test_server.py and test_live_gx.py, WebGL in a real browser, mutation probes (none run in this run).
 
 Verdict: PASS
+
+## Run 14 — whole task (D-057: end-tile rating corrected to 5 MW/m2, native Windows checks)
+Verifier run: 2026-12-13, commit c8e7128
+Environment: native Windows, no WSL, so `verify.sh all` was NOT run. `main/tests/test_server.py` and `main/tests/test_live_gx.py` need POSIX and were NOT run. Branch control-loop-hysteresis, git status clean at the start.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Backend model, artifact, provenance | test_H1_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H2 | Backend model, artifact, provenance | test_H2_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H3 | Backend model, artifact, provenance | test_H3_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H4 | Backend model, artifact, provenance | test_H4_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H5 | Backend model, artifact, provenance | test_H5_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H6 | Backend model, artifact, provenance | test_H6_... in test_heatfield.py | main/tests 145 passed; validate_artifacts --check-fresh: byte-identical rebuild | PASS |
+| H7 | Frontend view behaviour | renderer H7 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H8 | Frontend view behaviour | renderer H8 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H9 | Frontend view behaviour | renderer H9 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H10 | Frontend view behaviour | renderer H10 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H11 | Frontend view behaviour | renderer H11 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H12 | Frontend view behaviour | renderer H12 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H13 | Frontend view behaviour | renderer H13 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H14 | Frontend view behaviour | renderer H14 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H15 | Frontend view behaviour | renderer H15 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H16 | Frontend view behaviour | renderer H16 tests | vitest heatfield+geometry+validation 32 files 243 tests passed; typecheck exit 0 | PASS |
+| H17 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | same runs | PASS |
+| H18 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | same runs | PASS |
+| H19 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | same runs | PASS |
+| H20 | Measured wetted area | test_H20_... | same runs; artifact unchanged parameters | PASS |
+| H21 | v14 parameters sourced; D-057 rating 5 MW/m2 | test_H21_... | artifact parameters.ratingEdge.value = 5.0, ratingTopEnd 5.0, ratingMain 10.0 read directly | PASS |
+| H22 | Target footprint conserves power | test_H22_... | same runs | PASS |
+| H23 | I_tor(t) and strike line | test_H23_... | same runs | PASS |
+| H24 | Coils off: no zone over rating | test_H24_coils_off_no_zone_is_over_its_rating | artifact: midpoint.coilsOff.anyOverRating false; maxLoadRatio D1 0.4747557, D4 0.4706749, D2 0.3591774, D3 0.3526536; end43 D1 edge 0.3951291; main <= 0.2369 | PASS |
+| H25 | Loop within rating, synthetic loads exercise action | test_H25_... | artifact required.loopWithinRating true | PASS |
+| H26 | Build requires only computed | test_H26_... | artifact required = coilsOffOverRating false, loopWithinRating true, pass true | PASS |
+| H27 | Eight corners reported | test_H27_... | 8 corners read from artifact, each coilsOffMaxLoadRatio 0.4747557 (none over rating) | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28_... | fixtures: holbe-lore-edge-overload matches false (computed: not overloaded), lore-shift-5kA true (1.35), lore-shift-transform false (3.645), sleczka-peak-to-peak true (14.04) | PASS |
+| H29 | Limitations and prior fixtures | test_H29_... | limitations ids include predicted, rating-corrected, naujoks-2026, baffles, plate-load, sweep | PASS |
+### Real output
+```
+$ PYTHONUTF8=1 python -m pytest -q main/tests --ignore=main/tests/test_server.py --ignore=main/tests/test_live_gx.py
+145 passed in 179.94s (0:02:59)
+$ python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+$ python scripts/check_boundaries.py
+boundary: OK (273 files scanned)
+$ npx --prefix renderer vitest run --root renderer src/features/heatfield src/features/geometry src/features/validation
+ Test Files  32 passed (32)
+      Tests  243 passed (243)
+   Duration  647.19s (tests 99%)
+exit=0
+$ npm --prefix renderer run -s typecheck
+tc=0
+```
+### Findings
+- No defect found. The D-057 numbers in TASK.md H21 and H24 to H28 reproduce from artifacts/heatfield.json (ratingEdge 5.0, coils-off maximum load/rating 0.4747557, no zone over rating, Holbe/Lore fixture shown as a mismatch).
+- Not checked: `verify.sh all`, test_server.py, test_live_gx.py, WebGL in a real browser, the full renderer suite outside the three directories above, mutation probes (none run).
+
+Verdict: PASS
