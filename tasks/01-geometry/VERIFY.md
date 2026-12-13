@@ -1371,3 +1371,50 @@ flowArrows.test.ts did not time out in the geometry-directory run (it passed the
 - Before this run, check_docs.py reported the task stale at 2861ed8 for the ten owned files; this run names c8e7128. Task 10 (heat-field) shows the same staleness and needs its own run.
 
 Verdict: PASS
+
+## Run 16 — whole task
+Verifier run: 2026-12-13, commit 284b512
+Tree state: `git status --short` empty at 284b512 (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, owner skipped WSL); its parts were run directly. The commit is D-058 (Full heating 17 MW scenario): changes in renderer/src/features/geometry (heatedEdge, HeatingChoiceControl, GeometryView, PlasmaExplorer, DivertorBalanceStatus, EdgeTileEvent, plasmaLayers, thermalForecast.worker and tests). `git diff --stat c8e7128 284b512` over artifacts/geometry.json, contracts/geometry.schema.json, main/labyrinth_main/features/geometry, main/tests/test_geometry.py and renderer/src/features/validation is empty, so G1 to G6 and G10 inputs are unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | backend and artifact diff c8e7128..284b512 empty; pytest test_geometry.py 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest src/features/geometry and validation: 19 files, 107 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | validation dir in the run, passed; source unchanged since c8e7128 | PASS |
+| G11 | Heating choice beside Start (W7-X today default, Full heating 17 MW), limits stated, model result recomputed at printed precision, balance line names any divertor over the limit and says overheating only then | scenarioRegime.test.ts (two G11 tests), GeometryView.test.tsx (three G11 tests), DivertorBalanceStatus.test.tsx (two G11 tests), thermalForecast.worker.test.ts (one G11 test) | read all eight tests against TASK.md G11; all ran and passed inside the 107 | PASS |
+
+### G11 reading
+- scenarioRegime.test.ts:106 pins 17 MW mean, lo=hi=17, modulation 0, default equal to 'today' (factor 1.1, modulation 0.12) and the two labels. :122 runs the five-target model headless for 14 s under none, trim, full and a 16 MW uncorrected case, and compares first-crossing divertor, crossing time (0.1 s), steady peak (whole degC) and regimes with the constants the view prints (FULL_HEATING_PEAKS_C): none D2 at 3.7 s, 1278 degC; trim D4 at 3.7 s, 1276 degC with D2 under; full correction no crossing, 592 to 665 degC; 16 MW uncorrected under the limit at 1112 degC. Not tautological: values come from a simulation, the constants are separate.
+- GeometryView.test.tsx:458 asserts the radiogroup sits in .reactor-controls with Start, default today, disabled while running, rebuild at 17 MW with correction carried, and today's paragraph restored byte for byte. :497 asserts the printed paragraph strings (17 MW steady, ~16 MW capability, NBI ~5 s, the model result sentence) and pins FULL_HEATING_PEAKS_C to literal numbers, so the printed text and the recomputed values are tied through the test above. :529 asserts no 7 MW note at today.
+- DivertorBalanceStatus.test.tsx:174 asserts overheating only at or above the limit (limit - 0.01 gives none), naming and temperature wording. :186 runs a live 17 MW simulation: no overheating words at 2 s, D2 computed over the limit by the test itself, then after switching to full correction every divertor is under and the line says so.
+- thermalForecast.worker.test.ts:31 asserts the worker, given scenario 'full', decides with the 17 MW model and differs from today's decision (coils [1,1,1,1,1] versus [0,0,0,0,0]).
+
+### Real output
+```
+$ git status --short      (empty)   HEAD 284b512
+$ python -m pytest -q main/tests/test_geometry.py     (PYTHONUTF8=1, scratchpad venv)
+18 passed in 7.82s
+$ python scripts/check_boundaries.py
+boundary: OK (274 files scanned)
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ npx --prefix renderer vitest run --root renderer src/features/geometry src/features/validation
+ Test Files  19 passed (19)
+      Tests  107 passed (107)
+   Duration  80.50s
+```
+flowArrows.test.ts did not time out; no rerun was needed. The "getContext() not implemented" lines are jsdom canvas notices, not failures.
+
+### Findings
+- No defect found. Not checked: `verify.sh all`, the full renderer suite, WebGL in a browser, the live server, mutation probes (no isolated copy was made; the G11 tests were judged by reading and by their recomputation from the simulation).
+- The 17 MW outcomes (1278 degC and so on) are model results of the reduced thermal model, as the view says; they are not W7-X measurements.
+
+Verdict: PASS
