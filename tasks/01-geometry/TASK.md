@@ -19,6 +19,7 @@ Frontend:
 - G8. Bean/triangular selector (keyboard accessible) switches the scene, the |B|(θ*) plot and the cross-section inset.
 - G9. Cross-section inset (sampled surface + dashed plasma boundary) and |B|(θ*) Plotly chart with units.
 - G10. Validation panel: stella reference result (samples, max error, pass/fail) and acceptance-129 status with the result and comparison details.
+- G11. Heating choice beside Start (D-058): *W7-X today* (default, 7.7 MW mean, modulated) or *Full heating* (17 MW steady), chosen before Start (restarts from cold). Under Full heating the view states the scenario's limits (above the ~16 MW capability sum; NBI pulses ~5 s) and the model result, recomputed by a test at printed precision: uncorrected one divertor crosses the 1200 °C tile limit, trim only moves the hot spot and still crosses, full correction keeps every divertor under; the divertor balance line names any divertor computed over the limit, live, and says "overheating" only then.
 
 ## Tests
 | # | Test |
@@ -29,7 +30,7 @@ Frontend:
 | G4 | `main/tests/test_geometry.py::test_artifact_tubes_129_samples_centered` |
 | G5 | `main/tests/test_geometry.py::test_surface_and_bean_outboard_midplane` |
 | G6 | `main/tests/test_geometry.py::test_acceptance129_matches_saved_modal_bean_samples` |
-| G7–G10 | `renderer/src/features/geometry/*.test.tsx`, and for G10 `renderer/src/features/validation/ValidationView.test.tsx` since the panel moved to the Validation route (ceb0689; that route was retired by D-050, so the panel is tested as a component and is not reachable in the app) (one or more `test()` per outcome, named `G7 …` … `G10 …`) |
+| G7–G11 | `renderer/src/features/geometry/*.test.ts(x)`, and for G10 `renderer/src/features/validation/ValidationView.test.tsx` since the panel moved to the Validation route (ceb0689; that route was retired by D-050, so the panel is tested as a component and is not reachable in the app) (one or more `test()` per outcome, named `G7 …` … `G11 …`) |
 
 ## Status
 DONE

@@ -1,18 +1,18 @@
 // Locate the tubes (replay): W7-X high-mirror geometry at rho 0.8 from artifacts/geometry.json.
 import { Popover } from '@base-ui/react/popover';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Panel, formatNumber, useResolvedTheme } from '../../design';
 import { useArtifact } from '../../lib/artifacts';
 import { ArtifactGate } from '../../shell/ArtifactGate';
-import { checkHeatfield, type HeatfieldArtifact } from '../heatfield/types';
+import { checkHeatfield, type Correction, type HeatfieldArtifact } from '../heatfield/types';
 import { eventInputs } from '../heatfield/event';
 import { EventSim } from '../heatfield/sim';
 import { LogTicks } from '../heatfield/LogTicks';
 import { toMK } from '../heatfield/scene';
 import { diverterPlanes } from '../heatfield/slice';
 import { plasmaMaterials } from '../../design/tokens';
-import { fiveTargetScenario, startupSimulation, heatedRanges } from './heatedEdge';
+import { DEFAULT_HEATING_SCENARIO, fiveTargetScenario, startupSimulation, heatedRanges, type HeatingScenarioId } from './heatedEdge';
 import { FluxScene } from './FluxScene';
 import { createTubeField } from './tubeResponse';
 import { createParticleTracks } from './particleTracks';
@@ -50,15 +50,20 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
   const saved = heat.status === 'ready' ? heat.data : null;
   const art = useMemo(() => saved && !checkHeatfield(saved) ? fiveTargetScenario(saved) : null, [saved]);
   const [run, setRun] = useState(0);
+  // D-058: the heating choice, made before Start (a per-discharge choice). Changing it builds a new simulation from cold;
+  // the error-field correction chosen for the coming discharge is carried into it (Power off still returns to Full).
+  const [scenario, setScenario] = useState<HeatingScenarioId>(DEFAULT_HEATING_SCENARIO);
+  const carried = useRef<Correction | null>(null);
   // Version 14 (D-056): the predicted edge-tile event rides on the simulation's clock. It is computed from the artifact as
   // built (four divertors, P_heat), never from the five-target display copy or the view's heating scenario.
   const sim = useMemo(() => {
     if (!art || !saved) return null;
-    const s = startupSimulation(art);
+    const s = startupSimulation(art, scenario);
+    if (carried.current) s.setCorrection(carried.current); // read only (a memo may run twice)
     s.attachEvent(new EventSim(eventInputs(saved)));
     return s;
-  }, [art, saved, run]);
-  const ranges = useMemo(() => (art && sim ? heatedRanges(art, sim) : null), [art, sim]);
+  }, [art, saved, run, scenario]);
+  const ranges = useMemo(() => (art && sim ? heatedRanges(art, sim, scenario) : null), [art, sim, scenario]);
   const tracks = useMemo(() => art && sim ? createParticleTracks(art, sim) : null, [art,sim]);
   const [manualPlane, setManualPlane] = useState<number | null>(null);
   const theme = useResolvedTheme();
@@ -149,9 +154,20 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
           {art && sim && response && tracks ? (
             <PlasmaExplorer key={run}
               onPowerOff={() => {
+                carried.current = null;
                 setFeedback(false);
                 setFollowed(null);
                 setDecision(null);
+                setRun(n => n + 1);
+              }}
+              scenario={scenario}
+              onScenario={(next) => {
+                if (next === scenario) return;
+                carried.current = sim.correction;
+                setFeedback(false);
+                setFollowed(null);
+                setDecision(null);
+                setScenario(next);
                 setRun(n => n + 1);
               }}
               tracks={tracks}

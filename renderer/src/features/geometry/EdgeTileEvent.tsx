@@ -59,21 +59,31 @@ export const GAP_SIDE_RATING_MW = 2;
  * Computed in this browser from the model (the same sample as the table below), not live data. The warning (icon,
  * data-over) appears only when a zone is computed over its rating (load/rating > 1).
  */
-export function EdgeTileStatus({ sim }: { sim: Simulation }) {
+/**
+ * `runHeatingMW`: set when the view's heating differs from the event's (D-058, Full heating): the line then says plainly
+ * that the event is computed at the artifact's P_heat on its four divertors, not at the run's heating.
+ */
+export function EdgeTileStatus({ sim, runHeatingMW }: { sim: Simulation; runHeatingMW?: number }) {
   if (!sim.event) return null;
-  return <EdgeTileStatusLine ev={sim.event} />;
+  return <EdgeTileStatusLine ev={sim.event} runHeatingMW={runHeatingMW} />;
+}
+
+function EventHeatingNote({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?: number }) {
+  if (runHeatingMW === undefined) return null;
+  return <><b data-testid="edge-tile-heating-note">Computed at the artifact's {formatNumber(ev.p.Pheat, 0)} MW on four divertors, not at
+    this run's {formatNumber(runHeatingMW, 0)} MW:</b>{' '}</>;
 }
 
 /** Divertor names (D1…) whose zone `z` is over its rating (load/rating > 1). */
 const overIn = (ratio: [number, number, number][], z: number) =>
   ratio.map((r, k) => (r[z]! > 1 ? 'D' + (k + 1) : null)).filter((v): v is string => v !== null);
 
-function EdgeTileStatusLine({ ev }: { ev: EventSim }) {
+function EdgeTileStatusLine({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?: number }) {
   const { x, loop, started } = useEventSample(ev);
   if (!started) {
     return (
       <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over="idle" role="status" aria-live="polite">
-        End tiles (model, {PREDICTED_WORDS}): shown once the plasma is started · loop {loop ? 'on' : 'off'}
+        <EventHeatingNote ev={ev} runHeatingMW={runHeatingMW} />End tiles (model, {PREDICTED_WORDS}): shown once the plasma is started · loop {loop ? 'on' : 'off'}
       </p>
     );
   }
@@ -88,6 +98,7 @@ function EdgeTileStatusLine({ ev }: { ev: EventSim }) {
   return (
     <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over={over.length + others.length > 0} role="status" aria-live="polite">
       {over.length + others.length > 0 && <><Icon name="alert" size={14} />{' '}</>}
+      <EventHeatingNote ev={ev} runHeatingMW={runHeatingMW} />
       {over.length > 0
         ? <><b>End tiles over their heat-flux rating: {over.join(', ')}</b> · {highest}</>
         : <><b>End tiles within their heat-flux rating at W7-X power</b> ({highest}).{' '}

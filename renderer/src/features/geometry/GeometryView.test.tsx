@@ -1,4 +1,4 @@
-import { fiveTargetScenario, HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, scenarioHeating } from './heatedEdge';
+import { fiveTargetScenario, FULL_HEATING_PEAKS_C, HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, scenarioHeating } from './heatedEdge';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { bmagColor, normalizeBmag, sceneTheme, themes } from '../../design';
@@ -379,7 +379,8 @@ test('D-051 the error-field correction and the power panel are reachable before 
   const group = await screen.findByRole('radiogroup', { name: 'Error-field correction (model)' });
   expect(screen.getByRole('button', { name: 'Start the plasma' })).toBeInTheDocument();
   expect(group.closest('details')).toBeNull(); // not inside a collapsed section
-  expect(screen.getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
+  // Scoped to the correction group: D-058 added a heating choice whose "Full heating (17 MW)" also starts with "Full".
+  expect(within(group).getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('figure', { name: /Power between divertors/ })).toBeInTheDocument();
   expect(screen.getByTestId('flow-preview')).toBeInTheDocument();
   await user.click(screen.getByRole('radio', { name: 'None' }));
@@ -452,4 +453,83 @@ test('D-056 the Control loop switch can be set before Start the plasma (default 
   expect(screen.getByTestId('event-row-0')).toHaveTextContent('−0.532 / ±2.5');
   expect(screen.getByTestId('event-row-0')).toHaveAttribute('data-over', 'false');
   await user.click(screen.getByRole('button', { name: 'Power off' }));
+});
+
+test('G11 the heating choice sits beside Start the plasma: default W7-X today, disabled while the plasma runs, and a change before Start rebuilds the run at 17 MW (correction carried)', async () => {
+  const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  serve(saved);
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  const heating = await screen.findByRole('radiogroup', { name: 'Heating (model)' });
+  expect(heating.closest('.reactor-controls')).toContainElement(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(within(heating).getByRole('radio', { name: 'W7-X today' })).toHaveAttribute('aria-checked', 'true');
+  expect(within(heating).getByRole('radio', { name: 'Full heating (17 MW)' })).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'today');
+  const todayText = screen.getByTestId('heating-scenario').textContent;
+  expect(screen.getByTestId('heating-choice-note')).toHaveTextContent('the error-field correction is kept; the control loop switch resets to off');
+  expect(screen.getByTestId('flow-preview')).toHaveTextContent(`(${scenarioHeating(fiveTargetScenario(saved)).mean.toFixed(1)} MW)`);
+  // Pick an uncorrected discharge, then Full heating: a new simulation from cold, the correction carried.
+  const correction = screen.getByRole('radiogroup', { name: 'Error-field correction (model)' });
+  await user.click(within(correction).getByRole('radio', { name: 'None' }));
+  await user.click(within(heating).getByRole('radio', { name: 'Full heating (17 MW)' }));
+  const after = screen.getByRole('radiogroup', { name: 'Heating (model)' });
+  expect(within(after).getByRole('radio', { name: 'Full heating (17 MW)' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'full');
+  expect(screen.getByTestId('flow-preview')).toHaveTextContent('(17.0 MW)');
+  expect(within(screen.getByRole('radiogroup', { name: 'Error-field correction (model)' })).getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByTestId('divertor-balance-status')).toHaveAttribute('data-state', 'idle');
+  // Running: the choice is locked (per discharge).
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getAllByRole('radio').forEach((r) => expect(r).toBeDisabled());
+  expect(screen.getByTestId('heating-choice-note')).toHaveTextContent('power off to change it');
+  // Power off: the choice stays Full heating and is free again.
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+  const free = screen.getByRole('radiogroup', { name: 'Heating (model)' });
+  within(free).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
+  expect(within(free).getByRole('radio', { name: 'Full heating (17 MW)' })).toHaveAttribute('aria-checked', 'true');
+  // And back to W7-X today: today's paragraph, byte for byte the default one.
+  await user.click(within(free).getByRole('radio', { name: 'W7-X today' }));
+  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'today');
+  expect(screen.queryByTestId('full-heating-intro')).toBeNull();
+  expect(screen.getByTestId('heating-scenario').textContent).toBe(todayText);
+});
+
+test('G11 under Full heating the paragraph states 17 MW steady, the capability and NBI limits, and the model result recomputed by scenarioRegime.test.ts; the end-tile event is labelled as computed at 7 MW', async () => {
+  const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  serve(saved);
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(within(await screen.findByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'Full heating (17 MW)' }));
+  const text = screen.getByTestId('heating-scenario').textContent!.replace(/\s+/g, ' ');
+  expect(FULL_HEATING_PEAKS_C).toEqual({ none: { divertor: 'D2', crossS: 3.7, steadyC: 1278 }, trim: { divertor: 'D4', crossS: 3.7, steadyC: 1276 }, full: [592, 665], capabilityNoneHottest: 1112 });
+  expect(text).toContain("Heating scenario (model): Full heating, 17.0 MW steady (no modulation), 2.43× the model's Pheat of 7 MW, over 5 schematic divertors; every other parameter as written.");
+  expect(text).toContain("17 MW is above W7-X's heating capability (~16 MW, a sum of system figures, not a published total), and W7-X's NBI hydrogen pulses are limited to about 5 s while this scenario holds 17 MW steady: a what-if at and slightly beyond full heating, not a W7-X discharge.");
+  expect(text).toContain('The error-field correction is a per-discharge DC setting on W7-X, switched here for illustration.');
+  expect(text).toContain('Model result (headless, every coil off, control loop off, steady by about 8 s): with the error field uncorrected, D2 crosses the 1200 °C tile limit at about 3.7 s and settles at 1278 °C; trim coils only (109 A) move the hot spot to D4, which still crosses (about 3.7 s, 1276 °C); full correction (trim coils 109 A + control coils 480 A) holds every divertor at 592–665 °C, about half the limit.');
+  expect(text).toContain('At 16 MW steady, uncorrected, the hottest tile reaches 1112 °C, under the limit: in this view the threshold lies between 16 and 17 MW');
+  expect(text).toContain('At this heating the model\'s divertors are attached (uncorrected all but D5, which the error field starves; with full correction all five)');
+  expect(text).toContain("The end-tile event below stays computed at the artifact's 7 MW on four divertors.");
+  // Today's numbers and the "loop stays idle" claim are not shown under Full heating.
+  expect(text).not.toMatch(/7\.7 MW|179–190|284 °C|stays idle|Every divertor is already detached/);
+  expect(text).toContain("(version 14, D-056) shown below; at W7-X today's heating it lowers the peaks by only a few percent; at this run's heating its effect is shown live, as computed, not claimed. Impurity seeding");
+  expect(text).toContain("At W7-X today's heating every divertor is already detached at the intrinsic fraction");
+  // The end-tile status line says it is computed at 7 MW, not at this run's 17 MW.
+  expect(screen.getByTestId('edge-tile-heating-note')).toHaveTextContent("Computed at the artifact's 7 MW on four divertors, not at this run's 17 MW:");
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(screen.getByTestId('edge-tile-heating-note')).toHaveTextContent("not at this run's 17 MW");
+  const story = screen.getByRole('list', { name: 'How the heat moves' });
+  expect(screen.getByTestId('story-event-heating')).toHaveTextContent("That event is computed at the artifact's 7 MW on four divertors, not at this run's 17 MW.");
+  expect(story).toHaveTextContent(/At the event's 7 MW that tile stays within its rating in this model/);
+  expect(story).not.toHaveTextContent(/At W7-X's power that tile|stays idle at this power/);
+  expect(story).toHaveTextContent("At this run's heating the tile-temperature check behind it may act (coils, then gas): what it does is shown live, as computed.");
+  expect(screen.getByTestId('seeding-story')).toHaveTextContent("At this run's full heating (17 MW), once steady, with every coil off and no seeding (model), the catchers are attached (uncorrected, D5, which the error field starves, stays detached).");
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+});
+
+test('G11 at W7-X today the end-tile status carries no 7 MW note (it is the scenario the event belongs to)', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  await screen.findByTestId('edge-tile-status');
+  expect(screen.queryByTestId('edge-tile-heating-note')).toBeNull();
+  expect(screen.queryByTestId('story-event-heating')).toBeNull();
 });

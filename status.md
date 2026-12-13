@@ -1,11 +1,24 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-08 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-13 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-13: D-058 built — Full heating (17 MW): the uncorrected error field overheats a divertor, the coils prevent it
+- **View (renderer only, no physics or contract change):** a "Heating (model)" choice beside Start: *W7-X today* (7.7 MW
+  mean, modulated; default, unchanged) or *Full heating (17 MW)* steady. Per discharge: locked while running, a change
+  restarts from cold. The view states 17 MW is above W7-X's ~16 MW capability sum and NBI pulses last ~5 s (a what-if).
+- **Model result (five targets, coils off, loop off; pinned by scenarioRegime G11):** none → D2 crosses 1200 °C at
+  ≈3.7 s, settles 1278 °C; trim only → hot spot moves to D4, still 1276 °C; full (109 A + 480 A) → 592–665 °C. At 16 MW
+  uncorrected the hottest is 1112 °C (under).
+- **Live (dev server, 2026-12-13):** Full heating, correction None: D2 flagged "overheating: 1240 °C" at t ≈ 4.7 s;
+  switched to Full while running: by 8.6 s every divertor under the limit (596–684 °C), the balance line says so.
+- **Measured, not claimed in the UI:** loop on, 17 MW, uncorrected: the coils switch on at ≈3.3 s and the illustrative
+  AC sweep holds the hottest tile at ≈1186 °C, only 14–18 °C under the limit; no seeding. The v14 end-tile event stays
+  computed at 7 MW (labelled so under Full heating).
 
 ### 2026-12-12: D-057 built — false end-tile warning removed, error-field demo brought forward
 - **Rating fixed (backend):** `ratingEdge` 5 MW/m² (Boscary §3, top surface of the end tile); no zone is over its rating

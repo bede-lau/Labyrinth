@@ -95,28 +95,55 @@ export function extremesWords(b: Pick<Balance, 'hottest' | 'coolest'>): { same: 
 const reading = (r: DivertorReading) =>
   `${r.id} ${formatNumber(r.share, 2)} MW · ${formatNumber(r.qPlate, 2)} MW/m² · ${r.tileC.toFixed(0)}°C`;
 
+/**
+ * D-058: the divertors whose tile is computed at or above the tile limit (the scene labels' `data-hot` rule), hottest
+ * first. Over the main-area plate rating (q_plate > ratingMain) is a different thing and is not called overheating.
+ */
+export function overheating(readings: readonly DivertorReading[], tileLimit: number): DivertorReading[] {
+  return readings.filter((r) => r.tileC >= tileLimit).sort((a, b) => b.tileC - a.tileC);
+}
+
+/** "D2 overheating: 1278 °C, over the 1200 °C tile limit" (several: "D2 and D4 overheating: D2 1278 °C, D4 1210 °C, …"). */
+export function overheatingWords(over: readonly DivertorReading[], tileLimit: number): string {
+  if (over.length === 0) return '';
+  const limit = `over the ${formatNumber(tileLimit, 0)} °C tile limit`;
+  if (over.length === 1) return `${over[0]!.id} overheating: ${over[0]!.tileC.toFixed(0)} °C, ${limit}`;
+  const names = over.map((r) => r.id);
+  const list = names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+  return `${list} overheating: ${over.map((r) => `${r.id} ${r.tileC.toFixed(0)} °C`).join(', ')}, ${limit}`;
+}
+
 /** The printed line, so the component re-renders only when a printed number changes. */
 function printed(sim: Simulation, ids: readonly string[] | undefined) {
   const p = sim.model.params;
-  const b = divertorBalance(readDivertors(sim, ids), p.ratingMain, p.tileLimit);
-  return { b, key: [reading(b.hottest), reading(b.coolest), formatNumber(b.rstd, 2), b.withinRating].join('|') };
+  const rows = readDivertors(sim, ids);
+  const b = divertorBalance(rows, p.ratingMain, p.tileLimit);
+  const hot = overheatingWords(overheating(rows, p.tileLimit), p.tileLimit);
+  return { b, hot, key: [reading(b.hottest), reading(b.coolest), formatNumber(b.rstd, 2), b.withinRating, hot].join('|') };
 }
 
 export function DivertorBalanceStatus({ sim, started, ids }: { sim: Simulation; started: boolean; ids?: readonly string[] }) {
   const correction = useCorrection(sim);
   const { trimCurrent, controlCurrent } = sim.model.params;
   const [b, setB] = useState<Balance | null>(null);
+  // D-058: which divertors are computed over the tile limit now, and whether any was earlier in this run (then the line
+  // says, live, when every one is back under it).
+  const [hot, setHot] = useState({ words: '', seen: false });
   useEffect(() => {
     if (!started) {
       setB(null); // a restart never shows the previous run's numbers
+      setHot({ words: '', seen: false });
       return;
     }
     let key = '';
+    let seen = false;
     const update = () => {
       const next = printed(sim, ids);
       if (next.key !== key) {
         key = next.key;
+        seen = seen || next.hot !== '';
         setB(next.b);
+        setHot({ words: next.hot, seen });
       }
     };
     update();
@@ -124,6 +151,7 @@ export function DivertorBalanceStatus({ sim, started, ids }: { sim: Simulation; 
     return () => {
       off();
       setB(null);
+      setHot({ words: '', seen: false });
     };
   }, [sim, started, ids]);
   const coils = correctionCurrents(correction, trimCurrent, controlCurrent);
@@ -150,10 +178,14 @@ export function DivertorBalanceStatus({ sim, started, ids }: { sim: Simulation; 
   }
   const head = balanceHeading(b);
   const ext = extremesWords(b);
+  const limit = formatNumber(sim.model.params.tileLimit, 0);
   return (
     <p className="geo-balance-status lab-num" data-testid="divertor-balance-status" data-state={b.withinRating ? 'within' : 'over'}
-      data-hottest={b.hottest.id} data-coolest={b.coolest.id} role="status" aria-live="polite">
+      data-hottest={b.hottest.id} data-coolest={b.coolest.id} data-overheating={hot.words !== ''} role="status" aria-live="polite">
       <b>Divertor balance: {head}</b> (model) ·{' '}
+      {hot.words
+        ? <><span className="geo-balance-status__overheat" data-testid="balance-overheating">{hot.words}</span> ·{' '}</>
+        : hot.seen && <><span data-testid="balance-under-limit">every divertor now under the {limit} °C tile limit</span> ·{' '}</>}
       {ext.same
         ? <span data-testid="balance-all">{ext.text}</span>
         : <>hottest <span data-testid="balance-hottest">{reading(b.hottest)}</span> · coolest{' '}

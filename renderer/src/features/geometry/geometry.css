@@ -437,6 +437,11 @@
 /* D-057: the error-field correction and the divertor balance sit in the start/loop control area, on their own row. */
 .reactor-controls__correction { flex: 1 1 100%; display: grid; gap: var(--lab-space-1); }
 .reactor-controls__correction .geo-correction { margin-top: 0; }
+/* D-058: the heating choice beside Start (per discharge: disabled while the plasma runs). */
+.geo-heating-choice { display: grid; gap: var(--lab-space-1); }
+.geo-heating-choice__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
+/* D-058: a divertor computed at or above the tile limit (the scene labels' data-hot rule). */
+.geo-balance-status__overheat { font-weight: 650; }
 /* D-057: the divertor balance line: neutral (uneven sharing within rating is not a warning); the mismatch style only
    when a divertor is computed over its rating. */
 .geo-balance-status { margin: 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: var(--lab-font-size-xs);

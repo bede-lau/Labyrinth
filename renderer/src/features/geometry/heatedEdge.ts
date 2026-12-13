@@ -20,6 +20,48 @@ const HEATING_RAMP = 0.3;
 const MODULATION = 0.12;
 const OMEGA = 2 * Math.PI / 5;
 
+/**
+ * The view's heating choice (D-058), made before Start (a per-discharge choice): *W7-X today* (the default: SCENARIO_POWER
+ * × P_heat = 7.7 MW mean, modulated ±MODULATION) or *Full heating* (FULL_HEATING_MW steady, no modulation: a modulation
+ * experiment above the heating capability is not meaningful). Only the heating power differs: the artifact's P_heat and
+ * every other parameter stay as written.
+ */
+export type HeatingScenarioId = 'today' | 'full';
+export interface HeatingScenario {
+  id: HeatingScenarioId;
+  label: string;
+  /** Mean heating once on (MW, steady); absent: SCENARIO_POWER × the model's P_heat. */
+  meanMW?: number;
+  /** Relative amplitude of the power modulation (0: steady). */
+  modulation: number;
+}
+/** The full-heating scenario's power (MW, steady): at and slightly beyond W7-X's ~16 MW capability (D-058). */
+export const FULL_HEATING_MW = 17;
+export const HEATING_SCENARIOS: Record<HeatingScenarioId, HeatingScenario> = {
+  today: { id: 'today', label: 'W7-X today', modulation: MODULATION },
+  full: { id: 'full', label: `Full heating (${FULL_HEATING_MW} MW)`, meanMW: FULL_HEATING_MW, modulation: 0 },
+};
+export const DEFAULT_HEATING_SCENARIO: HeatingScenarioId = 'today';
+
+/** A scenario by name, or an explicit one (tests: e.g. 16 MW steady, the capability). */
+export type HeatingChoice = HeatingScenarioId | HeatingScenario;
+const resolveScenario = (s: HeatingChoice): HeatingScenario => (typeof s === 'string' ? HEATING_SCENARIOS[s] : s);
+/** Per-artifact caches keyed by what fixes the heating (mean, modulation). */
+function cached<T>(store: WeakMap<HeatfieldArtifact, Map<string, T>>, art: HeatfieldArtifact, s: HeatingScenario, make: () => T): T {
+  let byKey = store.get(art);
+  if (!byKey) {
+    byKey = new Map();
+    store.set(art, byKey);
+  }
+  const key = `${s.meanMW ?? 'factor'}|${s.modulation}`;
+  let v = byKey.get(key);
+  if (v === undefined) {
+    v = make();
+    byKey.set(key, v);
+  }
+  return v;
+}
+
 function ramp(time: number, duration: number) {
   const u = Math.max(0, Math.min(1, time / duration));
   return u * u * (3 - 2 * u);
@@ -32,24 +74,21 @@ function ramp(time: number, duration: number) {
  * heating goes into stored energy). The core temperature follows from W (flat density, T_e = T_i, the MODEL.md profile)
  * and the edge temperature from the two-point law T_u ∝ P^(1/ν).
  */
-const coreEnergies = new WeakMap<HeatfieldArtifact, ReturnType<typeof buildCoreEnergy>>();
-/** The scenario's core energy balance, one instance per artifact (its W(t) cache is shared by every reader). */
-export function scenarioCoreEnergy(art: HeatfieldArtifact) {
-  let core = coreEnergies.get(art);
-  if (!core) {
-    core = buildCoreEnergy(art);
-    coreEnergies.set(art, core);
-  }
-  return core;
+const coreEnergies = new WeakMap<HeatfieldArtifact, Map<string, ReturnType<typeof buildCoreEnergy>>>();
+/** The scenario's core energy balance, one instance per artifact and scenario (its W(t) cache is shared by every reader). */
+export function scenarioCoreEnergy(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
+  const s = resolveScenario(scenario);
+  return cached(coreEnergies, art, s, () => buildCoreEnergy(art, s));
 }
 
-function buildCoreEnergy(art: HeatfieldArtifact) {
+function buildCoreEnergy(art: HeatfieldArtifact, scenario: HeatingScenario) {
   const p = paramsOf(art);
   const nominal = createModel(art);
-  const mean = SCENARIO_POWER * p.Pheat;
+  const mean = scenario.meanMW ?? SCENARIO_POWER * p.Pheat;
+  const modulation = scenario.modulation;
   /** τ_E at the scenario's mean power (the frequency response of the modulation is quoted with it). */
   const tau = nominal.confinementTime(mean);
-  const heating = (t: number) => mean * ramp(t - HEATING_ON, HEATING_RAMP) * (1 + MODULATION * Math.sin(OMEGA * Math.max(0, t - HEATING_ON)));
+  const heating = (t: number) => mean * ramp(t - HEATING_ON, HEATING_RAMP) * (1 + modulation * Math.sin(OMEGA * Math.max(0, t - HEATING_ON)));
   /** ISS04 τ_E at the power of time t. Below 1 % of the mean power the heating is off and nothing is stored; τ is held
    * at that floor so it stays finite (ISS04 diverges as P → 0). */
   const tauAt = (t: number) => nominal.confinementTime(Math.max(heating(t), 0.01 * mean));
@@ -85,6 +124,7 @@ function buildCoreEnergy(art: HeatfieldArtifact) {
   return {
     tau,
     mean,
+    modulation,
     heating,
     lossPower,
     coreAt: (t: number) => coreT(energyAt(t), lossPower(t)),
@@ -99,10 +139,10 @@ function buildCoreEnergy(art: HeatfieldArtifact) {
   };
 }
 
-export function heatedRanges(art: HeatfieldArtifact, sim: Simulation) {
+export function heatedRanges(art: HeatfieldArtifact, sim: Simulation, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
   const ranges = colourRanges(art, sim.model, sim.start.T);
-  const core = scenarioCoreEnergy(art);
-  const h = scenarioHeating(art);
+  const core = scenarioCoreEnergy(art, scenario);
+  const h = scenarioHeating(art, scenario);
   // One shared LINEAR scale for the edge and the core slice (D-038): 0 to the hottest core the scenario reaches, so the
   // cold edge reads blue and the hot core red.
   const hot = core.steadyCore(h.hi);
@@ -111,9 +151,9 @@ export function heatedRanges(art: HeatfieldArtifact, sim: Simulation) {
   return ranges;
 }
 
-export function startupSimulation(art: HeatfieldArtifact) {
+export function startupSimulation(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
   // Cold start: no heating before HEATING_ON, so no stored energy, no power on the targets and no scrape-off layer.
-  const model = heatedEdge(art);
+  const model = heatedEdge(art, scenario);
   return new Simulation(model, model.initialState(), 0.35);
 }
 
@@ -149,13 +189,39 @@ export const OVERLOAD_PHEAT_MW = { none: 15.8, full: 17.9 } as const;
 export const HEATING_CAPABILITY_MW = 16;
 
 /**
+ * D-058: what the view's five-target simulation gives under Full heating (FULL_HEATING_MW steady), headless, every coil
+ * off, control loop off, as the view states it: per correction, the divertor that crosses the tile limit, when (s, 0.1 s)
+ * and where its tile settles (°C, whole degrees; steady by about 8 s: the maximum over 8–14 s); with full correction the
+ * [coolest, hottest] divertor; and the hottest uncorrected tile at HEATING_CAPABILITY_MW steady. Measured from the
+ * simulation (2026-12-13: none D2 3.721 s, 798.5 / 1277.7 / 729.3 / 990.7 / 97.8 °C; trim D4 3.745 s, 925.9 / 697.4 /
+ * 373.7 / 1276.1 / 270.3 °C; full 592.0 / 665.1 / 625.5 / 656.0 / 604.3 °C; 16 MW none 689.6 / 1112.5 / 625.0 / 862.0 /
+ * 91.6 °C). scenarioRegime.test.ts recomputes them and fails if they differ at this precision.
+ */
+export const FULL_HEATING_PEAKS_C = {
+  none: { divertor: 'D2', crossS: 3.7, steadyC: 1278 },
+  trim: { divertor: 'D4', crossS: 3.7, steadyC: 1276 },
+  full: [592, 665],
+  capabilityNoneHottest: 1112,
+} as const;
+/**
+ * D-058: each divertor's regime at 14 s under Full heating, every coil off (the model's closure): uncorrected D1–D4 are
+ * attached and D5, which the error field starves, stays detached; with full correction all five are attached.
+ * scenarioRegime.test.ts recomputes them.
+ */
+export const FULL_HEATING_REGIMES = {
+  none: ['attached', 'attached', 'attached', 'attached', 'detached'],
+  full: ['attached', 'attached', 'attached', 'attached', 'attached'],
+} as const;
+
+/**
  * The scenario's heating once on (MW): its mean and the range of the power crossing the LCFS (the heating modulation
  * as the core passes it on, amplitude reduced by 1/√(1 + (ωτ_E)²)).
  */
-export function scenarioHeating(art: HeatfieldArtifact) {
-  const core = scenarioCoreEnergy(art);
-  const swing = MODULATION / Math.hypot(1, OMEGA * core.tau);
-  return { mean: core.mean, lo: core.mean * (1 - swing), hi: core.mean * (1 + swing), factor: SCENARIO_POWER, tauE: core.tau };
+export function scenarioHeating(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
+  const core = scenarioCoreEnergy(art, scenario);
+  const swing = core.modulation / Math.hypot(1, OMEGA * core.tau);
+  const factor = resolveScenario(scenario).meanMW === undefined ? SCENARIO_POWER : core.mean / paramsOf(art).Pheat;
+  return { scenario: resolveScenario(scenario).id, mean: core.mean, lo: core.mean * (1 - swing), hi: core.mean * (1 + swing), factor, modulation: core.modulation, tauE: core.tau };
 }
 
 /**
@@ -163,10 +229,10 @@ export function scenarioHeating(art: HeatfieldArtifact) {
  * (toroidally uniform: fast parallel transport spreads it round the torus), from the 0-D core energy balance; and the
  * axis temperature from the core's stored energy. Each divertor takes its sector's power (MODEL.md step 6).
  */
-export function heatedEdge(art: HeatfieldArtifact) {
+export function heatedEdge(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
   const { nTheta, nPhi } = art.grid;
   const p = paramsOf(art);
-  const core = scenarioCoreEnergy(art);
+  const core = scenarioCoreEnergy(art, scenario);
   const weight = new Float64Array(nTheta * nPhi);
   return createModel(art, (time) => {
     weight.fill(core.lossPower(time) / p.Pheat);
@@ -174,21 +240,18 @@ export function heatedEdge(art: HeatfieldArtifact) {
   }, (time) => core.coreAt(time));
 }
 
-const meanModels = new WeakMap<HeatfieldArtifact, HeatModel>();
+const meanModels = new WeakMap<HeatfieldArtifact, Map<string, HeatModel>>();
 /**
  * The scenario held at its mean heating, steady (the power crossing the LCFS equals the heating once the core has
  * filled): what the divertors take before the reactor is started, so the power split and the error field's effect can be
  * read without running anything. One instance per artifact.
  */
-export function meanPowerModel(art: HeatfieldArtifact): HeatModel {
-  let m = meanModels.get(art);
-  if (!m) {
+export function meanPowerModel(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO): HeatModel {
+  return cached(meanModels, art, resolveScenario(scenario), () => {
     const { nTheta, nPhi } = art.grid;
     const p = paramsOf(art);
-    const core = scenarioCoreEnergy(art);
+    const core = scenarioCoreEnergy(art, scenario);
     const weight = new Float64Array(nTheta * nPhi).fill(core.mean / p.Pheat);
-    m = createModel(art, () => weight, () => core.steadyCore(core.mean));
-    meanModels.set(art, m);
-  }
-  return m;
+    return createModel(art, () => weight, () => core.steadyCore(core.mean));
+  });
 }

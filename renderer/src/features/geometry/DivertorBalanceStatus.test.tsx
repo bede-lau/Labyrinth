@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { formatNumber } from '../../design';
 import { targetReading } from '../heatfield/HeatScene';
 import type { HeatfieldArtifact } from '../heatfield/types';
-import { DivertorBalanceStatus, NEAR_EVEN_RSTD, balanceHeading, correctionCurrents, divertorBalance, extremesWords, readDivertors, relativeStd, type DivertorReading } from './DivertorBalanceStatus';
+import { DivertorBalanceStatus, NEAR_EVEN_RSTD, balanceHeading, correctionCurrents, divertorBalance, extremesWords, overheating, overheatingWords, readDivertors, relativeStd, type DivertorReading } from './DivertorBalanceStatus';
 import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -169,4 +169,43 @@ test('D-057 a restart never shows the previous run\'s numbers: Power off clears 
   expect(seen.join(' ')).not.toMatch(/hottest|coolest|within rating/);
   expect(status()).toHaveAttribute('data-state', 'waiting');
   expect(status()).not.toHaveTextContent(/hottest|coolest/);
+});
+
+test('G11 overheating is said only for a tile computed at or above the tile limit, naming the divertor and its temperature', () => {
+  const r = (id: string, tileC: number, qPlate = 1): DivertorReading => ({ id, share: 1, qPlate, tileC });
+  const limit = P.tileLimit.value;
+  expect(overheating([r('D1', 800), r('D2', limit - 0.01), r('D3', 1100, P.ratingMain.value + 1)], limit)).toEqual([]);
+  expect(overheatingWords([], limit)).toBe('');
+  const one = overheating([r('D1', 798.5), r('D2', 1277.7), r('D3', 729.3)], limit);
+  expect(overheatingWords(one, limit)).toBe(`D2 overheating: 1278 °C, over the ${limit} °C tile limit`);
+  expect(overheating([r('D1', limit)], limit)).toHaveLength(1); // at the limit counts (the labels' data-hot rule)
+  const two = overheating([r('D4', 1210), r('D2', 1277.7)], limit);
+  expect(overheatingWords(two, limit)).toBe(`D2 and D4 overheating: D2 1278 °C, D4 1210 °C, over the ${limit} °C tile limit`);
+});
+
+test('G11 balance line under Full heating: uncorrected it names the divertor over the tile limit with its live temperature; full correction brings every divertor under and it says so live', () => {
+  const sim = startupSimulation(art, 'full');
+  const limit = sim.model.params.tileLimit;
+  act(() => sim.setCorrection('none'));
+  render(<DivertorBalanceStatus sim={sim} started ids={IDS} />);
+  const status = screen.getByTestId('divertor-balance-status');
+  // Before any tile reaches the limit: no overheating words.
+  act(() => sim.advance(Math.round(2 / sim.model.params.dt)));
+  expect(status).not.toHaveTextContent(/overheat/i);
+  expect(status).toHaveAttribute('data-overheating', 'false');
+  act(() => sim.advance(Math.round(8 / sim.model.params.dt)));
+  const rows = readDivertors(sim, IDS);
+  const over = rows.filter((x) => x.tileC >= limit);
+  expect(over.map((x) => x.id)).toEqual(['D2']); // computed, not assumed
+  expect(status).toHaveAttribute('data-overheating', 'true');
+  expect(status).toHaveAttribute('data-state', 'over');
+  expect(screen.getByTestId('balance-overheating')).toHaveTextContent(
+    `D2 overheating: ${over[0]!.tileC.toFixed(0)} °C, over the ${limit} °C tile limit`);
+  // Full correction: the tiles cool below the limit, and the line says so, live.
+  act(() => sim.setCorrection('full'));
+  act(() => sim.advance(Math.round(6 / sim.model.params.dt)));
+  expect(readDivertors(sim, IDS).every((x) => x.tileC < limit)).toBe(true);
+  expect(status).not.toHaveTextContent(/overheat/i);
+  expect(screen.getByTestId('balance-under-limit')).toHaveTextContent(`every divertor now under the ${limit} °C tile limit`);
+  expect(status).toHaveTextContent('Near-even, within rating');
 });

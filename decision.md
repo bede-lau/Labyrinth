@@ -1298,3 +1298,33 @@ W7-X target elements", pure.mpg.de item 2142866, §3) showed that D-056 applied 
   No test reproduces the D-056 numbers (−0.53 kA pre-ramp, failing corners, the "equal" Hölbe/Lore row): history only.
 - Contract: `event.required.coilsOffOverRating`/`loopWithinRating` are computed booleans; `pass` (const true) means
   computed (maintainer edit of contracts/heatfield.schema.json).
+
+## D-058 · A full-heating scenario (17 MW) in the W7-X view: the uncorrected error field overheats a divertor and the correction coils prevent it (maintainer, on the owner's decision, 2026-12-13)
+
+**Why.** The owner's goal is to show a divertor overheating through the model's physics and the coils' change of the
+magnetic field preventing it. At the view's heating (7.7 MW mean, D-053/D-056) nothing nears the 1200 °C tile limit
+(D-057). The build already reports the power envelope (D-053): the hottest coils-off tile (four divertors, 10 s)
+reaches 1200 °C at P_heat ≈ 15.8 MW uncorrected and ≈ 17.9 MW with full correction; at 17 MW it is 1417 °C uncorrected
+and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the view at 17 MW.
+
+**Decision.**
+1. **A heating choice beside Start** (display scenario, renderer only, no physics or contract change): *W7-X today*
+   (the existing scenario, 1.1 × P_heat = 7.7 MW mean, ±12 % modulation; the default) and *Full heating* (17 MW,
+   steady, no modulation: a modulation experiment above the heating capability is not meaningful). Chosen before Start
+   (a per-discharge choice); changing it restarts the simulation from cold. Every parameter other than the heating
+   power is as written; nothing is tuned.
+2. **Stated with it, in the view:** 17 MW is above W7-X's heating capability (about 16 MW, a sum of system figures,
+   not a published total: ECRH 8.5 + NBI 7 + ICRH > 0.8 MW), NBI's hydrogen pulses are limited to about 5 s while the
+   scenario holds 17 MW steady, so this is a what-if at and slightly beyond full heating, not a W7-X discharge. The
+   error-field correction remains a per-discharge DC setting (D-057), switched here for illustration.
+3. **What the view's five-target simulation gives** (headless probe, every coil off, loop off, steady by ~8 s):
+   - Full heating, **none**: D2 crosses 1200 °C at t ≈ 3.7 s and settles at 1278 °C (D1 798, D3 729, D4 991, D5 98 °C).
+   - Full heating, **trim only** (109 A): the hot spot moves to D4, which still crosses (≈ 3.7 s, 1276 °C).
+   - Full heating, **full** (trim 109 A + control 480 A): every divertor 592–665 °C, about half the limit.
+   - At 16 MW steady (the capability), uncorrected: hottest 1112 °C, under the limit; this view's threshold lies between
+     16 and 17 MW (the four-divertor envelope's 15.8 MW differs: five schematic targets share the error field differently).
+   The view prints these as model results; a test recomputes them at printed precision and fails if they change.
+4. **Overheating** is said only when a tile is computed at or above tileLimit (the existing `data-hot` flag); the
+   divertor balance line names the divertor over the limit and its temperature, live.
+5. **Not changed:** the v14 end-tile event stays computed at the artifact's 7 MW and is labelled so under Full heating;
+   the control loop and seeding behave as before (whatever they do at 17 MW is shown as computed, not claimed).
