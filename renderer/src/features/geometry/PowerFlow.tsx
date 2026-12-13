@@ -4,7 +4,7 @@ import { totalRadiatedFraction, type HeatModel } from '../heatfield/model';
 import type { Simulation } from '../heatfield/sim';
 import { largestFlows, powerTransfer, sweepRegimes, type PowerTransfer, type TargetRegime } from '../heatfield/transfer';
 import type { Correction, DetachmentFixture, HeatfieldArtifact, ShareFixture } from '../heatfield/types';
-import { CORRECTION_WORDS, ErrorFieldControl } from './ErrorFieldControl';
+import { CORRECTION_WORDS } from './ErrorFieldControl';
 
 /** Flows smaller than this are not drawn or listed (MW): below the panel's printed precision. */
 const MIN_MW = 0.005;
@@ -155,7 +155,7 @@ const printed = (r: Reading) =>
  * Power shared between the divertors, live from the model (D-039; version 10, D-051): each divertor's power, its
  * change from the symmetric split (every coil off, the error field fully corrected) and who sends to whom. A top view of
  * the torus: arrows run round the plasma edge, which is where the power actually goes; heat never jumps from one plate
- * to another. With the error-field correction (the control at the top), the Rstd fixtures of Gao et al. 2026 as claimed
+ * to another. With the error-field correction (its control sits beside Start the plasma, D-057), the Rstd fixtures of Gao et al. 2026 as claimed
  * against computed. Before any heating reaches the edge it shows the scenario's steady split at its mean heating
  * (`idle`), labelled as such.
  */
@@ -193,7 +193,6 @@ export function PowerFlow({ sim, art, idle, idleHeating }: { sim: Simulation; ar
       <figcaption id="geo-flow-title">
         Power between divertors <span>model · MW</span>
       </figcaption>
-      <ErrorFieldControl sim={sim} />
       {r.preview && (
         <p className="geo-flow__preview" data-testid="flow-preview">
           No heating has reached the edge yet: the split shown is the scenario's steady state at its mean heating

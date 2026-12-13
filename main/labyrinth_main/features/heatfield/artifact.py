@@ -24,8 +24,8 @@ MODEL_SPEC = "tasks/10-heat-field/MODEL.md"
 
 MODEL_VERSION = 14
 MODEL_NAME = ("Two-point scrape-off layer with an ionisation-cost target closure and conducting CFC tiles, energy "
-              "conserved, and W7-X's predicted toroidal-current overload of the edge tiles with the control coils as "
-              f"the fix (MODEL.md version {MODEL_VERSION})")
+              "conserved, and W7-X's predicted toroidal-current shift of the strike line towards the pumping gap with "
+              f"the control coils to move it back (MODEL.md version {MODEL_VERSION})")
 SUMMARY = (
     "Edge heat model on the last closed flux surface (LCFS) of the real W7-X VMEC equilibrium. A fixed heating power "
     "(7 MW, 30 % radiated with no seeding) crosses the LCFS and leaves through four schematic divertors: each takes the power of its "
@@ -51,10 +51,13 @@ SUMMARY = (
     "peak at ±600 A on the vertical target, D-056) and is not the protection; its field is an estimate. The wetted area is the one W7-X "
     "measured (version 12: machine-wide 1.5 m²), so at the 7 MW operating point every divertor is detached in this "
     "reduced closure (where W7-X stays attached: a stated mismatch) and no tile nears the 1200 °C limit; the tiles reach "
-    "it only near W7-X's full heating power. Version 14 (D-056) adds W7-X's own field-driven overload, a PREDICTED "
-    "scenario never measured as an event: the net toroidal (bootstrap) current grows to 43 kA on a 40 s L/R time "
-    "(Geiger et al. 2010, 7 MW) and moves the strike line towards the pumping gap, onto the edge tile rated 2 MW/m² "
-    "(Boscary et al.); along the target element the footprint is a 10 cm-wide Gaussian carrying the divertor's plate "
+    "it only near W7-X's full heating power. Version 14 (D-056) adds W7-X's own field-driven strike-line shift, a "
+    "PREDICTED scenario never measured as an event: the net toroidal (bootstrap) current grows to 43 kA on a 40 s L/R "
+    "time (Geiger et al. 2010, 7 MW) and moves the strike line towards the pumping gap, onto the end tile, whose top "
+    "surface is rated 5 MW/m² (Boscary et al., §3; D-057 corrected D-056's 2 MW/m², the rating of the side facing the "
+    "gap). At the model's plate load no zone is over its rating: the "
+    "sources predict an end-tile overload in this phase that the model does not reproduce (a displayed mismatch); "
+    "along the target element the footprint is a 10 cm-wide Gaussian carrying the divertor's plate "
     "power, and a forecasting loop drives a negative DC control-coil current (at most 2.5 kA) that moves the strike line "
     "away from the gap (on the vertical target (Śleczka 2018); assumed for the horizontal target), just enough to keep every zone within 0.9 of its rating, with seeding as the backup. Pass/fail "
     "there is heat flux against rating, not temperature. Not fitted, not a simulation of W7-X, and every number it "
@@ -158,8 +161,8 @@ EQUATIONS = [
              "f_gap = Φ(−s_k/σ_s)",
      "meaning": "The footprint along the target is a Gaussian of integral width λ_int = 10 cm (Gao et al. 2023) whose "
                 "peak is the version-12 plate load; over the toroidal wetted length L_wet,k = A_wet·w_k/(b_k·λ_int) it "
-                "carries exactly the divertor's plate power. Each zone (edge tile, top-end tile, main area; 2, 5 and 10 "
-                "MW/m², Boscary et al.) takes the Gaussian at its nearest point (d the distance from s_k to the zone); "
+                "carries exactly the divertor's plate power. Each zone (end tile, top-end tile, main area; 5, 5 and 10 "
+                "MW/m², Boscary et al.; D-057) takes the Gaussian at its nearest point (d the distance from s_k to the zone); "
                 "the fraction at s < 0 enters the pumping gap."},
     {"id": "control-loop",
      "text": "I_cc,k ← I_cc,k + clip(I*_k − I_cc,k, ±İ_cc·Δt_ev),  I*_k = max{I ∈ [−I_cc,max, 0]: q_zone(s_k(t'; I)) ≤ "
@@ -656,7 +659,7 @@ def build() -> dict:
     scan = model.detachment_scan(m)
     dfix = detachment_fixtures(model.detachment_fixtures(m, scan))
     ev = event_record(event.event_report(m))
-    event.check_required(ev)  # version 14 (D-056): the build stops if the midpoint event is not produced
+    event.check_required(ev)  # D-057: the build stops only if the event cannot be computed (no overload required)
     if not reg["ok"]:
         raise ValueError(f"MODEL.md regime requirements not met: coils off {reg['off']}, all on {reg['on']}, "
                          f"all on with seeding at fRadMax {reg['seeded']}, limit {reg['limit']}")
@@ -773,9 +776,13 @@ def build() -> dict:
                      source("Lore et al., Nucl. Fusion 59 (2019): mimic configurations of the toroidal-current overload, "
                             "22-32 kA target-edge overload, 43 kA stripe 3-7 cm from the pumping gap, 1-2 cm per ~5 kA "
                             "(version 14, D-056)", LORE19_URL),
-                     source("Boscary et al., EUROfusion WPS1-CP(16)16491: target elements rated 10 MW/m² on the main "
-                            "area, 5 MW/m² at the top end and 2 MW/m² at the edge tile; Table 1 (594 mm, 23 top tiles) "
-                            "(version 14, D-056)", "n/a (EUROfusion preprint WPS1-CP(16)16491; no URL recorded)"),
+                     source("Boscary et al., \"Power load limits of the W7-X target elements\", EUROfusion "
+                            "WPS1-CP(16)16491 (pure.mpg.de item 2142866): 10 MW/m² on the main area; §3: \"The end of "
+                            "the top part of the element is designed to withstand a heat flux of 5 MW/m²\" (the end "
+                            "tile's top surface, which takes the strike line), while the side facing the pumping gap "
+                            "(2 MW/m²) is loaded with mainly radiation and neutrals; Table 1 (594 mm, 23 top tiles) "
+                            "(version 14, D-056; rating corrected by D-057)",
+                            "n/a (EUROfusion preprint WPS1-CP(16)16491, pure.mpg.de item 2142866; no URL recorded)"),
                      source("Hölbe et al., EUROfusion WPS1-PR(16)16074: the 22 kA transitional phase overloads the "
                             "divertor edge; element ends qualified for up to 3 MW/m² (version 14, D-056)",
                             "n/a (EUROfusion preprint WPS1-PR(16)16074; no URL recorded)"),

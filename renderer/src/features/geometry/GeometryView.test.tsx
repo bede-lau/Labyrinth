@@ -346,7 +346,11 @@ test('the heat story says the loop stays idle at this power, and that the catche
   // Version 14 (D-056): the protection is the DC control-coil current against the edge-tile overload; the AC swing is
   // illustrative and the tile-temperature check stays idle.
   expect(story).toHaveTextContent(/a predicted W7-X scenario, never measured as an event/);
-  expect(story).toHaveTextContent(/The control loop answers with a steady \(DC\) current in that catcher's magnet: negative current pulls the stripe back from the gap, off the weak tile/);
+  // D-057: the end tile is within its rating at W7-X power, so the loop's coil current stays at zero; what it would do is
+  // stated as conditional, and nothing says the tile is built for less heat.
+  expect(story).toHaveTextContent(/At W7-X's power that tile stays within its rating in this model, so the loop's coil current stays at zero\./);
+  expect(story).toHaveTextContent(/Were the tile's load to near its rating, the loop would answer with a steady \(DC\) current in that catcher's magnet: negative current pulls the stripe back from the gap, off the end tile/);
+  expect(story).not.toHaveTextContent(/weak tile|built for less heat/);
   expect(story).toHaveTextContent(/kept only as an illustration: it is not what W7-X measured \(14 cm peak to peak at 600 A\) and it is not the protection\. The tile-temperature check behind it stays idle at this power\./);
   expect(story).not.toHaveTextContent(/as on W7-X\. The same heat lands/);
   expect(story).not.toHaveTextContent(/stay too hot/);
@@ -387,8 +391,51 @@ test('D-051 the error-field correction and the power panel are reachable before 
   expect(screen.getByTestId('error-field-story')).toHaveTextContent(/never from one plate to another/);
 });
 
-test('D-056 the Control loop switch can be set before Start the plasma (default off); on at the start, the coils are pre-set and the view says so', async () => {
+test('D-057 the error-field correction sits beside Start the plasma and the Control loop switch, with its note and the divertor balance; not in the power panel', async () => {
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  const group = await screen.findByRole('radiogroup', { name: 'Error-field correction (model)' });
+  expect(screen.getAllByRole('radiogroup', { name: 'Error-field correction (model)' })).toHaveLength(1);
+  const controls = group.closest('.reactor-controls');
+  expect(controls).not.toBeNull();
+  expect(controls).toContainElement(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(controls).toContainElement(screen.getByRole('switch', { name: 'Control loop' }));
+  // Its note comes with it; the power panel no longer holds it.
+  expect(controls).toContainElement(screen.getByTestId('error-field-correction'));
+  expect(screen.getByTestId('error-field-correction')).toHaveTextContent(/not part of the control loop/);
+  expect(screen.getByRole('figure', { name: /Power between divertors/ })).not.toContainElement(group);
+  // The balance line sits beside the control: idle before Start, then the hottest and coolest divertor.
+  const balance = screen.getByTestId('divertor-balance-status');
+  expect(screen.getByTestId('correction-controls')).toContainElement(balance);
+  expect(balance).toHaveAttribute('data-state', 'idle');
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  // Just after Start no heating has reached the edge yet (the scenario's heaters switch on at 0.2 s): it says so.
+  await waitFor(() => expect(screen.getByTestId('divertor-balance-status')).not.toHaveAttribute('data-state', 'idle'));
+  const after = screen.getByTestId('divertor-balance-status');
+  expect(['waiting', 'within']).toContain(after.dataset.state); // playback may already have carried heat to the edge
+  if (after.dataset.state === 'waiting') expect(after).not.toHaveTextContent(/hottest|coolest/);
+  else expect(after).toHaveTextContent(/hottest D\d .* coolest D\d /);
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+});
+
+test('D-057 the Control loop on at Start with the artifact as built: the end tiles are within rating, so the loop sets no coil current and the view says so', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('switch', { name: 'Control loop' }));
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(await screen.findByTestId('event-preramp-idle')).toHaveTextContent('set no coil current');
+  expect(screen.queryByTestId('event-preramped')).toBeNull();
+  expect(screen.getByTestId('event-row-0')).toHaveTextContent('0.000 / ±2.5');
+  expect(screen.getByTestId('edge-tile-status')).toHaveAttribute('data-over', 'false');
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+});
+
+test('D-056 the Control loop switch can be set before Start the plasma (default off); on at the start (STRESS copy at the D-056 2 MW/m² rating), the coils are pre-set and the view says so', async () => {
+  const stress = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  stress.model.parameters.ratingEdge.value = 2; // test-only copy (D-057: the view's artifact is rated 5 MW/m²)
+  serve(stress);
   render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
   const user = userEvent.setup();
   const loop = await screen.findByRole('switch', { name: 'Control loop' });

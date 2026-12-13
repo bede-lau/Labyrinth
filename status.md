@@ -7,6 +7,62 @@
 
 ## Current state
 
+### 2026-12-12: D-057 built — false end-tile warning removed, error-field demo brought forward
+- **Rating fixed (backend):** `ratingEdge` 5 MW/m² (Boscary §3, top surface of the end tile); no zone is over its rating
+  at W7-X power (max 0.475); the v14 loop never energises; the build no longer requires an overload (contract
+  `event.required` relaxed, `pass` = computed); the Hölbe/Lore fixture is a displayed mismatch.
+- **View (renderer):** labels "D1 · 194°C · 1.32 MW · end tile 0.47×" (⚠ only over rating); the error-field correction
+  sits beside Start and the Control loop switch; a "Divertor balance" status line names the hottest and coolest
+  divertor (MW, MW/m², °C), Rstd and the trim/control coil currents. Live: none 52–269 °C (Rstd 0.36) → full 136–151 °C
+  (Rstd 0.01). Stated as per-discharge DC correction, switched for illustration; "within rating", never "overheating".
+- **Docs:** MODEL.md's v14 section now carries the 5/5/10 ratings, a D-057 measured block and the D-056 results as a
+  labelled history (not reproduced by tests).
+
+### 2026-12-12: v14's edge rating is misapplied (found; fixed by D-057, entry above)
+- **Finding.** Boscary et al. (the D-056 rating source, pure.mpg.de item 2142866, §3) give **5 MW/m² for the top surface
+  of the end tile**, which takes the convective (strike-line) load, and **2 MW/m² for the side "gap tile" facing the
+  pumping gap**, which "will be loaded with mainly radiation and neutral particles". v14 applies the 2 MW/m² to the
+  strike-line load on the top of the last tile. Against the correct 5 MW/m² the v14 coils-off peak (~2.37 MW/m²) is
+  about 0.47 of its rating: **v14 shows no real overload at W7-X power.** The "edge flux 1.17×" in the view rests on
+  this misreading.
+- **Sourced end-tile temperature.** The same paper (Fig. 8) measures the side of the end top tile vs heat flux in GLADIS
+  (inlet at room temperature, 8 m/s, 1 MPa): up to **7.5 MW/m² ≈ 2000 °C**, with partial melting of the interlayer and
+  ~3 mm de-bonding — the end top tile sets the end's power limit. This is a usable flux→temperature/failure curve for
+  the end tile (digitise Fig. 8), replacing "no sourced edge-tile thermal model".
+- **Consequence.** A physical W7-X overheating needs ≥ 5 MW/m² (rating) to ~7.5 MW/m² (damage) on the end top tile.
+  Whether any sourced W7-X scenario puts that on it (narrower λ_q, higher power, OP2 measured hot spots) is not yet
+  researched. Not fixed: decision.md amendment and model change pending the owner's choice.
+
+### 2026-12-12: research — trim coils sharing heat between divertors (owner: "research it")
+Owner's intended story: a field error puts too much heat on one divertor; the trim coils' field change shares it out.
+Sources read in full text (pypdf on the fetched PDFs) unless marked:
+- **Lazerson et al., PPCF 2018 (OSTI 1484166), §3, Figs 8–11, Table 1.** Measured: standard configuration, 3 MW, 2 s,
+  no correction — upper divertor of module 2 and lower of module 4 take the largest loads; "the largest temperature
+  discrepancy falls from a factor of almost 4 to values below 2" with trim-coil correction (thermocouple temperature
+  rise). Correction used ~100 A (standard: 98 A at 162°), "only approximately 5%" of the trim-coil capability. Residual
+  from an n = 2 error field, which the trim coils cannot correct (control coils can).
+- **Lazerson et al., NF 2017 (OSTI 1353402), §1:** with an uncorrected 1/1 error field "Overloading of the divertor
+  plates then limits plasma performance at even modest levels of error fields."
+- **Engels et al., PPCF 64 (2022) 035003, §3:** measured heat-load asymmetry (relative std of the five divertors' loads)
+  0.31 upper and lower; simulated trim-coil correction to ~0.01.
+- **Gao et al., NF 66 (2026) 076015 (iopscience, open access; read to Table 2, rest from a summary):** 1.8 MW ECRH,
+  standard. Rstd 0.27 with trim coils alone (−109 A at −18°), 0.067 with trim + control coils (480 A). Deliberately
+  mis-phased fields concentrate the load: Rstd ~0.75 (forward), ~1.36 reversed with >500 kW on units 5u and 1l vs
+  ~50 kW on the others [summary].
+- **Naujoks et al., CPP 2026 (doi:10.1002/ctpp.70122): not readable (Wiley 403).** Search snippet only: OP2.2/2.3
+  attached operation brought TM5h/TM7h surface temperatures close to technical limits despite trim/control coils.
+**Consequence for the model (computed with the model's own tile conduction, `steadySurface`):** Rstd 0.31 with one hot
+divertor ⇒ hot share ≈ 1.62× the mean (std = a/2 for one unit at 1+a). At v12/v14 W7-X loads (2.37 MW/m² deposited,
+3.5 conducted) the hot divertor gets 3.8–5.7 MW/m² ⇒ 305–455 °C: below the 10 MW/m² rating and the 1200 °C limit.
+Only from the measured OP1.2a peak of up to 8 MW/m² (Pedersen et al.) does 1.62× give ~13 MW/m² ⇒ ~1190 °C, over the
+rating — but whether that 8 MW/m² already includes (or was taken with corrected) error fields is unknown. So: the
+redistribution is real and well sourced; an over-limit °C at W7-X needs the higher measured peak, not yet justified.
+**Model's own numbers (headless probe, t = 60 s, coils off, 4 model divertors; `edge()` + `steadySurface`):**
+full: 1.22 MW each, plate loads 1.76–2.37 MW/m², 150–194 °C · trim only: Rstd 0.21, 3.18 MW/m² max, 114–254 °C ·
+none: Rstd 0.33, 0.66–2.87 MW/m², **74–231 °C** (hottest D1, coldest D4). The hand estimate above (305–455 °C) used a
+one-hot 1.62× share and overstated it; the model's hottest divertor is ~40 °C over the corrected maximum. Everything
+stays far inside the 10 MW/m² rating and 1200 °C.
+
 ### 2026-12-09: the edge-tile event made visible in the 3D view (D-056, display only)
 - **Owner report:** switching the Control loop changed nothing visible, no field change showed, and the divertors did not
   overheat. Cause: the 3D view's tile colours and °C labels are the whole-target temperature model (v12), which stays near

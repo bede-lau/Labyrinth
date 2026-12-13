@@ -249,7 +249,8 @@ const LABEL_TURNS = [30, 60, 90, 120, 150, 180];
  * shapes, and then pushed further along that direction past any `obstacles` (other labels, other plates) it would
  * cover. With a `view`, a box that would leave the scene box is tried again along that direction turned in 30° steps
  * (towards the middle of the view first), with the same clearances, and the first that fits is kept (DZ4-1: "Slice φ
- * 0°" ran off a phone's scene). Only when no direction fits is the box clamped into the view. The leader always runs
+ * 0°" ran off a phone's scene). Only when no direction fits is the box clamped into the view, at a place clear of the
+ * other labels and plates when one exists (D-057: wide target labels had been clamped onto each other). The leader always runs
  * from the target's end to the edge of the box, towards its centre.
  */
 export function placeLabel(
@@ -319,7 +320,30 @@ export function placeLabel(
     return [anchor.x + dx * s, anchor.y + dy * s];
   };
   const inside = (cx: number, cy: number) => !view || (cx - hw >= 0 && cy - hh >= 0 && cx + hw <= view.width && cy + hh <= view.height);
+  const boxAround = (cx: number, cy: number): ScreenBox => ({ x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh });
+  const clamp = (cx: number, cy: number): [number, number] => view
+    ? [Math.min(Math.max(cx, hw), Math.max(hw, view.width - hw)), Math.min(Math.max(cy, hh), Math.max(hh, view.height - hh))]
+    : [cx, cy];
+  /**
+   * D-057 (wide target labels): when no direction fits the view, the box is clamped into it, but never onto another
+   * label or plate if a free place exists: each tried direction's clamped centre first (the original direction first),
+   * then the clamped original slid up or down (stacked) in steps of one box height plus the gap, nearest first, then
+   * sideways. Free of the obstacles and of its own target if possible, else free of the obstacles only.
+   */
+  const clampedFree = (cx: number, cy: number, tried: readonly [number, number][]): [number, number] => {
+    const base = clamp(cx, cy);
+    const cands: [number, number][] = [base, ...tried.map(([a, b]) => clamp(a, b))];
+    if (view) {
+      const stepY = 2 * hh + LABEL.gap, stepX = 2 * hw + LABEL.gap;
+      for (let n = 1; n * stepY <= view.height; n++) for (const sgn of [-1, 1]) cands.push(clamp(base[0], base[1] + sgn * n * stepY));
+      for (let n = 1; n * stepX <= view.width; n++) for (const sgn of [-1, 1]) cands.push(clamp(base[0] + sgn * n * stepX, base[1]));
+    }
+    const clearOf = (list: readonly ScreenBox[]) => cands.find(([a, b]) => list.every((o) => !overlapsBox(boxAround(a, b), o, c)));
+    return clearOf([...obstacles, plateBox]) ?? clearOf(obstacles) ?? base;
+  };
+  const candidates: [number, number][] = [];
   let [x, y] = pushed(ux, uy);
+  candidates.push([x, y]);
   let fits = inside(x, y);
   if (view && !fits) {
     // Turn towards the middle of the view first: the sign of u × (centre − anchor).
@@ -328,6 +352,7 @@ export function placeLabel(
       for (const sign of deg === 180 ? [1] : [towards, -towards]) {
         const a = (sign * deg * Math.PI) / 180;
         const [cx, cy] = pushed(ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a));
+        candidates.push([cx, cy]);
         if (inside(cx, cy)) {
           [x, y] = [cx, cy];
           fits = true;
@@ -335,10 +360,7 @@ export function placeLabel(
         }
       }
     }
-    if (!fits) {
-      x = Math.min(Math.max(x, hw), Math.max(hw, view.width - hw));
-      y = Math.min(Math.max(y, hh), Math.max(hh, view.height - hh));
-    }
+    if (!fits) [x, y] = clampedFree(x, y, candidates);
   }
   // The leader: from the target's end towards the box centre, stopping on the box edge.
   const lx = x - end.x;

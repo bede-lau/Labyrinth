@@ -48,9 +48,10 @@ export function coilGlow(icc: number | undefined, cap: number): number {
 }
 
 /**
- * Version 14 (D-056): the colour levels of the drawn edge tile of an event divertor from its edge-tile load/rating.
+ * Version 14 (D-056): the colour levels of the drawn end tile of an event divertor from its end-tile load/rating.
  * warm rises with the ratio up to the loop margin; hot (the warning colour) from the margin to the rating, full at and
- * over it. Display only: heat flux against rating, not a temperature.
+ * over it. Display only: heat flux against rating, not a temperature. Against the 5 MW/m² end-tile rating (D-057) the
+ * W7-X load sits near half of it, so the tile shows dim to warm, never the warning colour unless computed near or over.
  */
 export function edgeTileShade(ratio: number, margin: number) {
   const r = Number.isFinite(ratio) ? Math.max(0, ratio) : 0;
@@ -140,9 +141,10 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     // Version 14 (D-056): a schematic W7-X control coil (saddle loop) behind the target, σ_cφ wide in φ (~1 m at the
     // drawn R, an estimate from the coil size) and σ_cθ tall in θ; lit by coilGlow (dim at 0, from half brightness with any current). The event
     // models four divertors (D1–D4); a fifth drawn target has no event current and stays dim.
-    // Version 14 (D-056): the event's edge tile, drawn as one extra tile beyond the bank's first end (schematic: which end
-    // of the target faces the pumping gap is not modelled), coloured by its heat flux against its 2 MW/m² rating
-    // (edgeTileShade), not by temperature. Only the event's four divertors have one; hidden until the plasma is started.
+    // Version 14 (D-056), D-057: the event's end tile (the top surface of the last tile, zone id "edge"), drawn as one
+    // extra tile beyond the bank's first end (schematic: which end of the target faces the pumping gap is not modelled),
+    // coloured by its heat flux against its rating (the artifact's ratingEdge; edgeTileShade), not by temperature. Only
+    // the event's four divertors have one; hidden until the plasma is started.
     let edgeTile: { mesh: InstanceType<Three['Mesh']>; m: InstanceType<Three['MeshBasicMaterial']> } | null = null;
     if (k < EVENT_DIVERTORS) {
       const first = tiles[0]!.tile, second = tiles[1]!.tile;
@@ -151,7 +153,7 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
       mesh.position.copy(first.position).multiplyScalar(2).sub(second.position);
       mesh.quaternion.copy(first.quaternion);
       mesh.scale.copy(first.scale);
-      mesh.name = id + ' edge tile (schematic position)';
+      mesh.name = id + ' end tile (schematic position)';
       bank.add(mesh);
       edgeTile = { mesh, m };
     }
@@ -175,7 +177,7 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     group,
     /** The schematic control coil drawn behind each target, in the targets' order. */
     coils: targets.map(({ coil }) => coil),
-    /** The event's edge tile drawn on each target (null for a target outside the event), in the targets' order. */
+    /** The event's end tile drawn on each target (null for a target outside the event), in the targets' order. */
     edgeTiles: targets.map(({ edgeTile }) => edgeTile?.mesh ?? null),
     update(sim: Simulation, visible?: readonly boolean[]) {
       const loads = sim.stripLoads();

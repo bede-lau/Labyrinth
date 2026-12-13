@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  computed,
   cornerBands,
   cornerSummary,
   erfc,
@@ -44,17 +45,33 @@ const expectClose = (a: number, b: number, rel = 2e-6, abs = 1e-9) => {
 // The midpoint case is computed once (three runs).
 let midCache: ReturnType<typeof eventCase> | undefined;
 const mid = () => (midCache ??= eventCase(IN, MID));
+/**
+ * D-057: the artifact's end tile is rated 5 MW/m², so coils off nothing is over a rating and the loop never acts. The
+ * port's over-rating spans, pre-ramp, policy and corner failures are exercised on STRESS, a test-only copy at the D-056
+ * rating of 2 MW/m² (the gap-side tile's), against D-056's printed numbers (MODEL.md's v14 table); the build's own report
+ * (above, at 5 MW/m²) is reproduced value for value from the real artifact.
+ */
+const STRESS_ART = (() => {
+  const a = JSON.parse(JSON.stringify(ART)) as HeatfieldArtifact;
+  a.model.parameters.ratingEdge.value = 2;
+  return a;
+})();
+const SIN = eventInputs(STRESS_ART);
+let stressCache: ReturnType<typeof eventCase> | undefined;
+const stressMid = () => (stressCache ??= eventCase(SIN, midpointBand(SIN.p)));
 
 test('D-056 the artifact is version 14 with a structurally valid event, and checkEvent refuses a broken one', () => {
   expect(ART.model.version).toBe(14);
   expect(checkHeatfield(ART)).toBeNull();
   expect(checkEvent(EV)).toBeNull();
   expect(checkEvent(undefined)).toMatch(/missing/);
-  expect(checkEvent({ ...EV, required: { ...EV.required, loopWithinRating: false as true } })).toMatch(/required/);
+  expect(checkEvent({ ...EV, required: { ...EV.required, pass: false as true } })).toMatch(/required/);
+  // D-057: the coils-off overload is reported, not required.
+  expect(checkEvent({ ...EV, required: { ...EV.required, coilsOffOverRating: !EV.required.coilsOffOverRating } })).toBeNull();
   expect(checkEvent({ ...EV, corners: EV.corners.slice(1) })).toMatch(/8 corners/);
   expect(checkEvent({ ...EV, zones: [EV.zones[1]!, EV.zones[0]!, EV.zones[2]!] })).toMatch(/edge, topEnd, main/);
   expect(checkEvent({ ...EV, footprint: { ...EV.footprint, platePeak: [1, 2, 3] } })).toMatch(/four platePeak/);
-  expect(checkEvent({ ...EV, corners: EV.corners.map((c, i) => (i === 2 ? { ...c, failureReason: null } : c)) })).toMatch(/keep its reason/);
+  expect(checkEvent({ ...EV, corners: EV.corners.map((c, i) => (i === 2 ? { ...c, loopWithinRating: false, failureReason: null } : c)) })).toMatch(/keep its reason/);
   expect(checkEvent({ ...EV, limitations: [] })).toMatch(/limitations/);
 });
 
@@ -112,7 +129,7 @@ test('D-056 the strike line: towards the gap as I_tor falls below I_∞, away fr
   expect(strikePosition(P, MID, 32, -0.5)).toBeGreaterThan(strikePosition(P, MID, 32));
 });
 
-test('D-056 (a) coils off at the midpoint: the summary rows, the over-rating spans (D1, D4 only), the 43 kA end and the run end', () => {
+test('D-056 D-057 (a) coils off at the midpoint: the build rows, spans, 43 kA end and run end reproduced; at 5 MW/m² nothing over', () => {
   const off = mid().coilsOff, ref = EV.midpoint.coilsOff;
   off.summary.forEach((row, i) => {
     const r = ref.summary[i]!;
@@ -121,11 +138,10 @@ test('D-056 (a) coils off at the midpoint: the summary rows, the over-rating spa
     expectClose(row.gapFraction, r.gapFraction);
     row.loadRatio.forEach((z, k) => (['edge', 'topEnd', 'main'] as const).forEach((id) => expectClose(z[id], r.loadRatio[k]![id])));
   });
-  // MODEL.md's table at printed precision: 1.170 / 0.885 / 0.869 / 1.160 at 22 kA, 1.187 at 27 kA (D1), gap 0.567.
-  expect(off.summary[0]!.loadRatio.map((z) => z.edge.toFixed(3))).toEqual(['1.170', '0.885', '0.869', '1.160']);
-  expect(off.summary[1]!.loadRatio[0]!.edge.toFixed(3)).toBe('1.187');
   expect(off.summary[0]!.gapFraction.toFixed(3)).toBe('0.567');
-  expect(off.anyOverRating).toBe(true);
+  // D-057: the same loads against 5 MW/m² (2/5 of the D-056 ratios), none over.
+  expect(off.anyOverRating).toBe(false);
+  expect(off.anyOverRating).toBe(ref.anyOverRating);
   off.overRating.forEach((o, k) => {
     for (const id of ['edge', 'topEnd', 'main'] as const) {
       const r = ref.overRating[k]![id];
@@ -139,25 +155,36 @@ test('D-056 (a) coils off at the midpoint: the summary rows, the over-rating spa
       }
     }
   });
+  off.maxLoadRatio.forEach((z, k) => expectClose(z.edge, ref.maxLoadRatio[k]!.edge));
+  expect(off.end43.overRating).toBe(false);
+  off.runEnd.loadRatio.forEach((z, k) => expectClose(z.edge, ref.runEnd.loadRatio[k]!.edge));
+  expectClose(off.runEnd.t, ref.runEnd.t);
+  expectClose(off.gapFraction.atEnd, ref.gapFraction.atEnd);
+  // The ratio scales with the rating: the 5 MW/m² ratios are 2/5 of the STRESS (2 MW/m²) ones.
+  const so = stressMid().coilsOff;
+  off.summary.forEach((row, i) => row.loadRatio.forEach((z, k) => expectClose(z.edge, so.summary[i]!.loadRatio[k]!.edge * 2 / P.ratingEdge)));
+});
+
+test('D-056 (a, STRESS copy at 2 MW/m²) coils off: MODEL.md v14 table, the over-rating spans (D1, D4 only), the 43 kA end', () => {
+  const off = stressMid().coilsOff;
+  // MODEL.md's table at printed precision: 1.170 / 0.885 / 0.869 / 1.160 at 22 kA, 1.187 at 27 kA (D1), gap 0.567.
+  expect(off.summary[0]!.loadRatio.map((z) => z.edge.toFixed(3))).toEqual(['1.170', '0.885', '0.869', '1.160']);
+  expect(off.summary[1]!.loadRatio[0]!.edge.toFixed(3)).toBe('1.187');
+  expect(off.anyOverRating).toBe(true);
   expect(off.overRating[0]!.edge!.lastT.toFixed(2)).toBe('198.07');
   expect(off.overRating[3]!.edge!.lastT.toFixed(2)).toBe('176.17');
   expect(off.overRating[1]!.edge).toBeNull();
   expect(off.overRating[2]!.edge).toBeNull();
-  off.maxLoadRatio.forEach((z, k) => expectClose(z.edge, ref.maxLoadRatio[k]!.edge));
   expect(Math.max(...off.maxLoadRatio.map((z) => z.edge)).toFixed(3)).toBe('1.187');
   expect(off.end43.overRating).toBe(false);
   expect(off.end43.loadRatio[0]!.edge.toFixed(3)).toBe('0.988');
-  off.runEnd.loadRatio.forEach((z, k) => expectClose(z.edge, ref.runEnd.loadRatio[k]!.edge));
-  expectClose(off.runEnd.t, ref.runEnd.t);
-  expectClose(off.gapFraction.atEnd, ref.gapFraction.atEnd);
 });
 
-test('D-056 (b) the loop at the midpoint keeps every zone ≤ the 0.9 margin at every window sample, pre-set before t_0', () => {
+test('D-056 D-057 (b) the loop at the midpoint reproduces the build (at 5 MW/m² no coil current is needed); computed means pass', () => {
   const lp = mid().loop, ref = EV.midpoint.loop;
   const run = mid().runs.loop;
   for (const zones of run.ratio) for (const r of zones) for (const v of r) expect(v).toBeLessThanOrEqual(P.loopMargin + 1e-9);
   expect(lp.withinRating).toBe(true);
-  expect(lp.maxLoadRatio.toFixed(3)).toBe('0.900');
   expectClose(lp.maxLoadRatio, ref.maxLoadRatio);
   lp.perDivertor.forEach((d, k) => {
     const r = ref.perDivertor[k]!;
@@ -167,18 +194,31 @@ test('D-056 (b) the loop at the midpoint keeps every zone ≤ the 0.9 margin at 
     expect(d.timeAtCap).toBe(r.timeAtCap);
     expect(d.releasedAt).toBe(r.releasedAt);
   });
-  // D1 −0.532 kA and D4 −0.528 kA, already at t_0 (the pre-ramp); D2 and D3 never energised.
+  // D-057: within rating throughout, the loop commands no current.
+  lp.perDivertor.forEach((d) => expect(d.iccMin).toBe(0));
+  expect(lp.timeAtCap).toBe(0);
+  expect(lp.seedingUsed).toBe(false);
+  expectClose(mid().entryWithoutPreramp.maxLoadRatio, EV.midpoint.entryWithoutPreramp.maxLoadRatio);
+  expect(mid().entryWithoutPreramp.timeOverRating).toBeCloseTo(EV.midpoint.entryWithoutPreramp.timeOverRating, 9);
+  // D-057: pass means computed (every run finite), not an overload.
+  expect(mid().pass).toBe(true);
+  expect(stressMid().pass).toBe(true);
+});
+
+test('D-056 (b, STRESS copy at 2 MW/m²) the loop keeps every zone ≤ the 0.9 margin, pre-set before t_0 (D1 −0.532, D4 −0.528 kA)', () => {
+  const lp = stressMid().loop;
+  for (const zones of stressMid().runs.loop.ratio) for (const r of zones) for (const v of r) expect(v).toBeLessThanOrEqual(SIN.p.loopMargin + 1e-9);
+  expect(lp.withinRating).toBe(true);
+  expect(lp.maxLoadRatio.toFixed(3)).toBe('0.900');
   expect(lp.perDivertor[0]!.iccAtStart.toFixed(3)).toBe('-0.532');
   expect(lp.perDivertor[3]!.iccMin.toFixed(3)).toBe('-0.528');
   expect(lp.perDivertor[1]!.iccMin).toBe(0);
   expect(lp.perDivertor[2]!.iccMin).toBe(0);
   expect(lp.timeAtCap).toBe(0);
-  expect(lp.seedingUsed).toBe(false);
-  expect(lp.iccMin).toBeGreaterThanOrEqual(-P.coilCurrentMax);
-  // Switched on only at t_0 with I_cc = 0: over the rating for 0.5 s, peaking at 1.187 (reported, not required).
-  expectClose(mid().entryWithoutPreramp.maxLoadRatio, EV.midpoint.entryWithoutPreramp.maxLoadRatio);
-  expect(mid().entryWithoutPreramp.timeOverRating).toBeCloseTo(EV.midpoint.entryWithoutPreramp.timeOverRating, 9);
-  expect(mid().pass).toBe(true);
+  expect(lp.iccMin).toBeGreaterThanOrEqual(-SIN.p.coilCurrentMax);
+  // Switched on only at t_0 with I_cc = 0: over the rating for 0.5 s, peaking at 1.187.
+  expect(stressMid().entryWithoutPreramp.timeOverRating).toBeCloseTo(0.5, 9);
+  expect(stressMid().entryWithoutPreramp.maxLoadRatio.toFixed(3)).toBe('1.187');
 });
 
 test('D-056 every value of the build series is reproduced by the browser runs (1 s sampling)', () => {
@@ -199,13 +239,13 @@ test('D-056 every value of the build series is reproduced by the browser runs (1
   });
 });
 
-test('D-056 the 8 band corners: every corner overloads coils off; 6 pass with the loop, the two with s_43 3 cm, k_I 0.40 fail', () => {
+test('D-056 D-057 the 8 band corners reproduce the build; at 5 MW/m² none overloads coils off and the loop holds at every corner', () => {
   const bands = cornerBands(P);
   expect(bands).toEqual(EV.corners.map((c) => c.band));
   bands.forEach((b, i) => {
     const c = cornerSummary(eventCase(IN, b));
     const r = EV.corners[i]!;
-    expect(c.coilsOffOverRating).toBe(true);
+    expect(c.coilsOffOverRating).toBe(r.coilsOffOverRating);
     expect(c.pass).toBe(r.pass);
     expect(c.loopWithinRating).toBe(r.loopWithinRating);
     expect(c.end43OverRating).toBe(r.end43OverRating);
@@ -216,9 +256,17 @@ test('D-056 the 8 band corners: every corner overloads coils off; 6 pass with th
     if (r.edgeFirstOverItor === null) expect(c.edgeFirstOverItor).toBeNull();
     else expectClose(c.edgeFirstOverItor!, r.edgeFirstOverItor);
   });
-  const failing = EV.corners.filter((c) => !c.pass);
+  expect(EV.corners.every((c) => c.pass && c.loopWithinRating)).toBe(true);
+});
+
+test('D-056 (STRESS copy at 2 MW/m²) the band corners: every corner overloads coils off; the loop fails at the two with s_43 3 cm, k_I 0.40', () => {
+  const sums = cornerBands(SIN.p).map((b) => cornerSummary(eventCase(SIN, b)));
+  sums.forEach((c) => expect(c.coilsOffOverRating).toBe(true));
+  const failing = sums.filter((c) => !c.loopWithinRating);
   expect(failing.map((c) => [c.band.s43, c.band.kI])).toEqual([[0.03, 0.004], [0.03, 0.004]]);
   expect(failing.map((c) => c.loopTimeOverRating.toFixed(1))).toEqual(['0.9', '0.7']);
+  // D-057: still computed (pass) where the loop fails.
+  sums.forEach((c) => expect(c.pass).toBe(true));
 });
 
 test('D-056 the event fixtures: the computed side agrees with the build at its printed precision', () => {
@@ -228,12 +276,16 @@ test('D-056 the event fixtures: the computed side agrees with the build at its p
     if (typeof f.computed === 'string') expect(c).toBe(f.computed);
     else expect(Number(c).toFixed(f.printedDecimals + 2)).toBe(Number(f.computed).toFixed(f.printedDecimals + 2));
   }
-  expect(v['holbe-lore-edge-overload']).toBe('overloaded at 22–32 kA, acceptable at 43 kA');
+  // D-057: against 5 MW/m² the claimed "overloaded at 22–32 kA" is a displayed mismatch; at 2 MW/m² it matched (D-056).
+  expect(v['holbe-lore-edge-overload']).toBe('not overloaded at 22–32 kA, acceptable at 43 kA');
+  expect(EV.fixtures.find((f) => f.id === 'holbe-lore-edge-overload')!.matches).toBe(false);
+  expect(eventFixtureValues(SIN.p, SIN.qOfF(SIN.p.fRad))['holbe-lore-edge-overload']).toBe('overloaded at 22–32 kA, acceptable at 43 kA');
   expect(EV.fixtures.find((f) => f.id === 'lore-shift-transform')!.matches).toBe(false);
 });
 
-test('D-056 the policy: the least negative safe candidate, the earliest-time fallback, and the cap with seeding', () => {
-  const q = IN.qOfF(P.fRad)[0]!;
+test('D-056 the policy (STRESS copy at 2 MW/m²): the least negative safe candidate, the earliest-time fallback, and the cap with seeding', () => {
+  const P = SIN.p;
+  const q = SIN.qOfF(P.fRad)[0]!;
   // Below every m·rating: no forbidden interval, target 0.
   expect(forbiddenIntervals(P, 1.7)).toEqual([]);
   expect(eventCommand(P, 1.7, [0.01, 0.02], MID.kcc)).toEqual({ target: 0, seeding: false });
@@ -257,8 +309,10 @@ test('D-056 seeding backup (labelled test-only stress copy: plate peaks ×6): re
 });
 
 test('D-056 the stepper: the live view and the headless run are the same steps (loop switched on at t_0 without the pre-ramp)', () => {
-  const st = new EventStepper(IN, MID, { loop: true });
-  const run = runEvent(IN, MID, true, false);
+  // STRESS copy (2 MW/m²): the loop has something to do, so the steps are not all trivial.
+  const smid = midpointBand(SIN.p);
+  const st = new EventStepper(SIN, smid, { loop: true });
+  const run = runEvent(SIN, smid, true, false);
   for (let n = 0; n < 40; n++) {
     const x = st.sample();
     expect(x.t).toBe(run.t[n]);
@@ -268,4 +322,24 @@ test('D-056 the stepper: the live view and the headless run are the same steps (
   }
   // Without the pre-ramp the edge tile of D1 is over its rating at t_0 (1.170) while the coil ramps.
   expect(run.ratio[0]![0]![0]!).toBeGreaterThan(1);
+});
+
+test('D-057 computed(): true for finite runs, false as soon as any run holds a NaN (time, current, strike line, I_cc, gap or load)', () => {
+  const run = runEvent(IN, MID, false);
+  expect(computed(run, mid().runs.loop)).toBe(true);
+  const clone = () => ({ ...run, t: run.t.slice(), itor: run.itor.slice(), icc: run.icc.map((a) => a.slice()), s: run.s.map((a) => a.slice()),
+    gap: run.gap.map((a) => a.slice()), ratio: run.ratio.map((z) => z.map((a) => a.slice())) });
+  const spoil: ((r: ReturnType<typeof clone>) => void)[] = [
+    (r) => { r.t[3] = Number.NaN; },
+    (r) => { r.itor[0] = Number.NaN; },
+    (r) => { r.icc[2]![5] = Number.NaN; },
+    (r) => { r.s[1]![7] = Number.POSITIVE_INFINITY; },
+    (r) => { r.gap[0]![9] = Number.NaN; },
+    (r) => { r.ratio[3]![1]![11] = Number.NaN; },
+  ];
+  for (const f of spoil) {
+    const r = clone();
+    f(r);
+    expect(computed(run, r)).toBe(false);
+  }
 });

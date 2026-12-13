@@ -255,7 +255,7 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
     ? 'tile check (version 12): ' + [...(active.length ? ['illustrative AC sweep on ' + active.map(k => 'D' + k).join(' · ')] : []), ...(seeding ? ['seeding'] : [])].join(' + ')
     : '';
   const watching = icc !== null
-    ? `Watching the forecast edge-tile, top-end and main-area heat flux against rating · I_cc in force ${icc}`
+    ? `Watching the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force ${icc}`
     : '';
   const status = [watching, tileCheck].filter(Boolean).join(' · ');
   return <div className="auto-feedback">

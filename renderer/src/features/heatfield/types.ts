@@ -331,7 +331,8 @@ export interface EventReport {
     };
   };
   corners: EventCorner[];
-  required: { coilsOffOverRating: true; loopWithinRating: true; pass: true };
+  /** D-057: `pass` = the event could be computed; whether a zone is over its rating is reported, not required. */
+  required: { coilsOffOverRating: boolean; loopWithinRating: boolean; pass: true };
   /** Claimed vs computed (the shared fixture shape). */
   fixtures: DetachmentFixture[];
   priorFixtures: { id: string; status: 'stillValid' | 'notApplicable'; reason: string }[];
@@ -549,15 +550,16 @@ export function checkHeatfield(a: HeatfieldArtifact): string | null {
 const isFour = (a: unknown): boolean => Array.isArray(a) && a.length === 4 && a.every(isNum);
 
 /**
- * Version 14 (D-056): the structure of model.event the view reads. The contract pins `required` to true (the build
- * stops otherwise); here a missing or false flag, a zone list other than edge/topEnd/main, a corner count other than 8,
+ * Version 14 (D-056): the structure of model.event the view reads. D-057: `required.pass` means the event could be
+ * computed (the build stops otherwise); the coils-off overload and the loop's result are reported, not required. Here a
+ * missing flag, a false `pass`, a zone list other than edge/topEnd/main, a corner count other than 8,
  * per-divertor arrays not of four, series of unequal length, or a malformed fixture or limitation is refused.
  */
 export function checkEvent(e: EventReport | undefined): string | null {
   if (!e || typeof e !== 'object') return 'model.event is missing (version 14, D-056)';
   const r = e.required;
-  if (!r || r.coilsOffOverRating !== true || r.loopWithinRating !== true || r.pass !== true) {
-    return 'model.event.required must be true throughout (D-056: coils off some zone over its rating, with the loop every zone within it)';
+  if (!r || typeof r.coilsOffOverRating !== 'boolean' || typeof r.loopWithinRating !== 'boolean' || r.pass !== true) {
+    return 'model.event.required needs boolean coilsOffOverRating and loopWithinRating and pass true (D-057: the event could be computed)';
   }
   const sc = e.scenario;
   if (!sc || ![sc.t0, sc.tEnd, sc.itorStart, sc.itorEnd, sc.step].every(isNum) || !(sc.step > 0) || !(sc.tEnd > sc.t0)) {

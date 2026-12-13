@@ -53,14 +53,18 @@ test('ΔB/B_VMEC is zero with the coils off, peaks at the switched coil, stays w
   card.profile.forEach((p, jj) => expect(now[jj * m.nTheta + i]).toBeCloseTo(p.change, 6));
 });
 
-test('D-056 the event\'s DC control-coil current changes the field: ε·(I_cc/0.6 kA)·h_k, zero with the coils off, and the card shows it', async () => {
+test('D-056 the event\'s DC control-coil current (STRESS copy) changes the field: ε·(I_cc/0.6 kA)·h_k, zero with the coils off, and the card shows it', async () => {
   const { EventSim } = await import('../heatfield/sim');
   const { eventInputs } = await import('../heatfield/event');
   const { createModel } = await import('../heatfield/model');
   const { Simulation } = await import('../heatfield/sim');
-  const model = createModel(saved);
+  // D-057: at the artifact's 5 MW/m² end-tile rating the loop sets no current, so the coil response is exercised on a
+  // test-only copy at the D-056 rating of 2 MW/m² (the gap-side tile's).
+  const stress = JSON.parse(JSON.stringify(saved)) as HeatfieldArtifact;
+  stress.model.parameters.ratingEdge.value = 2;
+  const model = createModel(stress);
   const sim = new Simulation(model, model.initialState());
-  const ev = sim.attachEvent(new EventSim(eventInputs(saved)));
+  const ev = sim.attachEvent(new EventSim(eventInputs(stress)));
   expect(Math.max(...Array.from(fieldChangeCells(sim), Math.abs))).toBe(0);
   expect(sampleFieldChange(sim).peaks).toHaveLength(0);
   ev.setLoop(true);

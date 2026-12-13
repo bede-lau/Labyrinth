@@ -286,7 +286,7 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 14 (D-0
     "strikeShift": (0.0027, "m/kA"), "strikeShiftLow": (0.0014, "m/kA"), "strikeShiftHigh": (0.004, "m/kA"),
     "coilShift": (0.117, "m/kA"), "coilShiftHigh": (0.17, "m/kA"), "footprintWidth": (0.1, "m"),
     "elementLength": (0.594, "m"), "edgeTileLength": (0.02582609, "m"), "targetCells": (299.0, "–"),
-    "ratingEdge": (2.0, "MW/m²"), "qualificationEdge": (3.0, "MW/m²"), "ratingTopEnd": (5.0, "MW/m²"),
+    "ratingEdge": (5.0, "MW/m²"), "qualificationEdge": (3.0, "MW/m²"), "ratingTopEnd": (5.0, "MW/m²"),
     "ratingMain": (10.0, "MW/m²"), "coilCurrentMax": (2.5, "kA"), "coilRampRate": (1.0, "kA/s"),
     "loopMargin": (0.9, "–"), "loopHorizon": (10.0, "s"), "eventStep": (0.1, "s"), "eventEndTau": (5.0, "–"),
 }
@@ -894,7 +894,7 @@ def test_H6_artifact_is_schema_valid_and_byte_identical_on_rebuild():
                 # version 14 (D-056): the event, its parameters, fixtures and limitations list
                 lambda x: x["model"].pop("event"), lambda x: x["model"]["parameters"].pop("coilShift"),
                 lambda x: x["model"]["parameters"].pop("ratingEdge"),
-                lambda x: x["model"]["event"]["required"].update(loopWithinRating=False),
+                lambda x: x["model"]["event"]["required"].update({"pass": False}),
                 lambda x: x["model"]["event"]["zones"].pop(),
                 lambda x: x["model"]["event"]["corners"].pop(),
                 lambda x: x["model"]["event"]["corners"][0].pop("failureReason"),
@@ -1732,7 +1732,7 @@ def test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown()
     assert (model.HEATING_CAPABILITY_MW, model.ATTACH_RANGE, model.ATTACH_BISECTIONS) == (16.0, (1.0, 60.0), 30)
 
 
-# ---- version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles, the control coils as the fix --
+# ---- version 14 (D-056, ratings corrected by D-057): the toroidal-current strike-line shift and the control coils ----
 @lru_cache(maxsize=1)
 def event_record() -> dict:
     return built()["model"]["event"]
@@ -1759,6 +1759,11 @@ def test_H21_version_14_parameters_are_sourced_or_labelled_estimates():
     for key in ("ratingEdge", "ratingTopEnd", "ratingMain", "elementLength", "edgeTileLength"):
         assert "Boscary et al., WPS1-CP(16)16491" in d[key], key
     assert "Hölbe et al., WPS1-PR(16)16074" in d["qualificationEdge"] and "Not used for pass/fail" in d["qualificationEdge"]
+    # D-057: the end tile's top surface is rated 5 MW/m² (Boscary §3); the 2 MW/m² is the side facing the gap
+    assert "designed to withstand a heat flux of 5 MW/m²" in d["ratingEdge"] and "§3" in d["ratingEdge"]
+    assert "pure.mpg.de item 2142866" in d["ratingEdge"] and "mainly radiation and neutral particles" in d["ratingEdge"]
+    assert "D-057" in d["ratingEdge"] and "BELOW the design value" in d["qualificationEdge"]
+    assert "ESTIMATE" in d["ratingTopEnd"] and "2 MW" not in d["ratingTopEnd"]
     assert "2500 A" in d["coilCurrentMax"] and "Füllenbach" in d["coilCurrentMax"]
     # estimates are labelled, with their basis
     assert "ESTIMATE" in d["edgeTileLength"] and "594 mm / 23" in d["edgeTileLength"]
@@ -1773,7 +1778,7 @@ def test_H21_version_14_parameters_are_sourced_or_labelled_estimates():
         0.03, 0.07, 0.0014, 0.004, 0.17)
     assert p["edgeTileLength"] == pytest.approx(0.594 / 23, rel=1e-6)
     assert (p["ratingEdge"], p["ratingTopEnd"], p["ratingMain"], p["qualificationEdge"], p["coilCurrentMax"]) == (
-        2.0, 5.0, 10.0, 3.0, 2.5)
+        5.0, 5.0, 10.0, 3.0, 2.5)
     # the sweep: corrected record, not the protection
     assert "NOT the measurement" in d["sweepAmplitude"] and "14 cm peak to peak" in d["sweepAmplitude"]
     assert "NOT the protection" in d["sweepAmplitude"] and "up to 20 cm" in d["sweepAmplitude"]
@@ -1805,7 +1810,8 @@ def test_H22_the_target_footprint_conserves_power_and_gives_zone_peaks_and_the_g
     grid = event.target_grid(p)
     assert len(grid) == 300 and grid[0] == 0 and grid[-1] == pytest.approx(0.594)
     assert grid[13] == pytest.approx(p["edgeTileLength"], rel=1e-6) and grid[26] == pytest.approx(2 * p["edgeTileLength"], rel=1e-6)
-    assert [z["id"] for z in ev["zones"]] == ["edge", "topEnd", "main"] and [z["rating"] for z in ev["zones"]] == [2, 5, 10]
+    assert [z["id"] for z in ev["zones"]] == ["edge", "topEnd", "main"] and [z["rating"] for z in ev["zones"]] == [5, 5, 10]
+    assert [z["label"] for z in ev["zones"]] == ["end tile", "top-end tile", "main area"]  # D-057: "edge tile" renamed
     for s_k in (-0.02, 0.01, 0.04, 0.2):
         peaks = event.zone_peaks(p, 2.0, s_k)
         prof = event.footprint(p, 2.0, s_k, grid)
@@ -1834,58 +1840,61 @@ def test_H23_the_toroidal_current_moves_the_strike_line_towards_the_gap():
     assert times[i0] == pytest.approx(t0) and times[0] >= 0 and times[-1] <= 200.0 + 1e-9
 
 
-def test_H24_coils_off_the_edge_tile_is_over_its_rating():
-    """H24 (required, midpoint): with every coil off, from the window start, some zone exceeds its rating: the edge tile
-    of D1 and D4 (2 MW/m²); D2 and D3 stay below. Reported: when each zone first exceeds its rating and at which I_tor,
-    whether the 43 kA end state is over rating (it is not, at the midpoint: 0.988 of the rating), and the gap fraction."""
+def test_H24_coils_off_no_zone_is_over_its_rating():
+    """H24 (reported, D-057): with every coil off, from the window start, the event is computed and NO zone exceeds its
+    rating: the hottest end tile (D1) peaks at ≈ 0.47 of 5 MW/m² (plate peak ≈ 2.37 MW/m²). Reported: per zone the
+    max load/rating, the 43 kA end state, the run end, and the gap fraction."""
     ev = event_record()
     off = ev["midpoint"]["coilsOff"]
-    assert ev["required"]["coilsOffOverRating"] is True and off["anyOverRating"] is True
-    over = off["overRating"]
-    for k in (0, 3):
-        assert over[k]["edge"]["firstItor"] == pytest.approx(22.0) and over[k]["edge"]["firstT"] == pytest.approx(28.667, abs=1e-3)
-        assert over[k]["topEnd"] is None and over[k]["main"] is None
-    assert all(over[k][z] is None for k in (1, 2) for z in ("edge", "topEnd", "main"))
-    assert off["maxLoadRatio"][0]["edge"] == pytest.approx(1.187, abs=5e-4)
-    assert off["end43"]["overRating"] is False and off["end43"]["loadRatio"][0]["edge"] == pytest.approx(0.988, abs=5e-4)
-    assert off["runEnd"]["loadRatio"][0]["edge"] == pytest.approx(0.9994, abs=5e-5)
+    assert ev["required"]["coilsOffOverRating"] is False and off["anyOverRating"] is False
+    assert all(o[z] is None for o in off["overRating"] for z in ("edge", "topEnd", "main"))
+    q = ev["footprint"]["platePeak"]
+    assert q[0] == pytest.approx(2.374, abs=5e-4)
+    assert off["maxLoadRatio"][0]["edge"] == pytest.approx(0.4748, abs=5e-5)
+    assert off["maxLoadRatio"][0]["edge"] == pytest.approx(q[0] / 5.0, rel=1e-6)  # the peak sits on the end tile
+    assert max(max(d.values()) for d in off["maxLoadRatio"]) == pytest.approx(0.4748, abs=5e-5)
+    assert [round(d["edge"], 3) for d in off["maxLoadRatio"]] == [0.475, 0.359, 0.353, 0.471]
+    assert off["end43"]["overRating"] is False and off["end43"]["loadRatio"][0]["edge"] == pytest.approx(0.395, abs=5e-4)
     assert off["gapFraction"]["atStart"] == pytest.approx(0.567, abs=5e-4)
     assert [r["itor"] for r in off["summary"]] == [22, 27, 32, 37, 42]
     # the coils-off run is just the closed form at each I_tor
     p = _p()
-    q = np.array(ev["footprint"]["platePeak"])
-    st = event.steady(p, event.midpoint_band(p), q, 27.0)
+    qa = np.array(q)
+    st = event.steady(p, event.midpoint_band(p), qa, 27.0)
     assert off["summary"][1]["loadRatio"][0]["edge"] == pytest.approx(float(st["ratio"][0, 0]), rel=2e-6)
 
 
 def test_H25_the_loop_keeps_every_zone_within_rating_with_the_coils():
-    """H25 (required, midpoint): the loop forecasts the zone loads along I_tor(t), commands negative I_cc (rate limited,
-    capped at 2.5 kA) just enough to keep every zone within the margin, and every zone stays within its rating; seeding
-    is not needed. It releases when the forecast clears (a corner where it does), and seeding takes over only when the
-    coils at the cap cannot hold (a labelled stress test)."""
+    """H25 (reported, D-057): at the model's load every zone is within the loop's margin, so the loop never energises
+    a coil and its loads equal the coils-off ones. The loop itself is still checked on labelled synthetic loads: it
+    commands negative I_cc (rate limited, capped at 2.5 kA) just enough to keep every zone within the margin, releases
+    when the forecast clears, and hands over to seeding only when the coils at the cap cannot hold."""
     p, ev = _p(), event_record()
     lp = ev["midpoint"]["loop"]
+    off = ev["midpoint"]["coilsOff"]
     assert ev["required"]["loopWithinRating"] is True and lp["withinRating"] is True and ev["required"]["pass"] is True
-    assert lp["maxLoadRatio"] == pytest.approx(p["loopMargin"], abs=1e-9)  # held at the margin, not below it
-    assert lp["iccMin"] == pytest.approx(-0.532, abs=5e-4) and -p["coilCurrentMax"] <= lp["iccMin"] < 0
-    assert lp["timeAtCap"] == 0 and lp["seedingUsed"] is False
-    assert [d["iccMin"] for d in lp["perDivertor"]][1:3] == [0.0, 0.0]  # D2, D3 never need the coils
-    # rate limit and cap on a fresh run
+    assert lp["iccMin"] == 0.0 and all(d["iccMin"] == 0.0 for d in lp["perDivertor"])  # never energised
+    assert lp["timeAtCap"] == 0 and lp["seedingUsed"] is False and lp["timeOverRating"] == 0
+    assert [d["maxLoadRatio"] for d in lp["perDivertor"]] == off["maxLoadRatio"]
+    assert ev["midpoint"]["series"]["edgeRatioLoop"] == ev["midpoint"]["series"]["edgeRatioOff"]
     q_of_f = event.plate_peaks(model.Model(written_inputs()))
-    run = event.run_event(p, event.midpoint_band(p), q_of_f, loop=True)
+    assert not event.run_event(p, event.midpoint_band(p), q_of_f, loop=True)["seeding"].any()
+    # synthetic load (labelled; not the scenario): 4.8 MW/m² on every divertor exceeds 0.9 x 5 MW/m² on the end tiles
+    synth = lambda f: np.full(4, 4.8 * (1 - f) / (1 - p["fRad"]))  # noqa: E731
+    run = event.run_event(p, event.midpoint_band(p), synth, loop=True)
     assert np.all(np.abs(np.diff(run["icc"], axis=1)) <= p["coilRampRate"] * p["eventStep"] + 1e-12)
-    assert np.all(run["icc"] <= 0) and np.all(run["icc"] >= -p["coilCurrentMax"])
+    assert np.all(run["icc"] <= 0) and np.all(run["icc"] >= -p["coilCurrentMax"]) and run["icc"].min() < 0
     assert np.all(run["loads"] / run["ratings"] <= p["loopMargin"] + 1e-9)
-    # just enough: at the window start the edge-zone load of D1 sits exactly at the margin
-    assert run["loads"][0, 0, 0] / 2.0 == pytest.approx(p["loopMargin"], abs=1e-9)
-    # release when the forecast clears (s_43 7 cm, k_I 0.14 cm/kA: the 43 kA end is well within the margin)
-    c = event.case(p, {"s43": 0.07, "kI": 0.0014, "kcc": 0.117}, q_of_f)
+    assert float((run["loads"] / run["ratings"]).max()) == pytest.approx(p["loopMargin"], abs=1e-9)  # just enough
+    # release when the forecast clears (s_43 7 cm, k_I 0.14 cm/kA: the strike line leaves the forbidden band)
+    c = event.case(p, {"s43": 0.07, "kI": 0.0014, "kcc": 0.117}, synth)
     d1 = c["loop"]["perDivertor"][0]
     assert d1["iccMin"] < 0 and d1["releasedAt"] is not None and d1["iccAtEnd"] == 0.0
     # the reference command never puts the strike line into a forbidden zone now when the cap could avoid it
-    bad = event.forbidden_intervals(p, 2.37)
+    bad = event.forbidden_intervals(p, 4.8)
+    assert bad and event.forbidden_intervals(p, 2.374) == []  # the model's load forbids nothing
     s0w = np.linspace(-0.04, -0.02, 50)
-    target, short = event.command(p, 2.37, s0w, 0.117)
+    target, short = event.command(p, 4.8, s0w, 0.117)
     s_now = s0w[0] - 0.117 * target
     assert not short and not any(lo + 1e-12 < s_now < hi - 1e-12 for lo, hi in bad)
     # stress test (labelled; not the scenario): an unseeded peak of 12 MW/m² that the main area (10 MW/m²) cannot take
@@ -1896,56 +1905,74 @@ def test_H25_the_loop_keeps_every_zone_within_rating_with_the_coils():
     assert sr["seeding"].all() and sr["f"][0] == pytest.approx(p["fRadMax"], abs=1e-9)
     assert np.all(sr["loads"] / sr["ratings"] <= p["loopMargin"] + 1e-9)
     assert event.command(p, 12.0, np.array([0.0]), 0.117) == (-p["coilCurrentMax"], True)
-    # with the base-case load the backup is never requested
-    assert not event.run_event(p, event.midpoint_band(p), q_of_f, loop=True)["seeding"].any()
 
 
-def test_H26_the_build_stops_if_the_required_event_fails():
-    """H26: the build checks the required event (midpoint: coils off some zone over rating, with the loop every zone
-    within rating) and raises if either fails; the contract pins both to true."""
+def test_H26_the_build_stops_only_if_the_event_cannot_be_computed():
+    """H26 (D-057, retiring D-056's required overload): check_required accepts the real event although no zone is over
+    its rating, accepts a weaker model too, and raises only when a field is missing or a number is not finite."""
     ev = event_record()
-    event.check_required(ev)
-    for broken in ({"coilsOffOverRating": False, "loopWithinRating": True, "pass": False},
-                   {"coilsOffOverRating": True, "loopWithinRating": False, "pass": False}):
-        with pytest.raises(ValueError, match="version-14 event not produced"):
-            event.check_required({**ev, "required": broken})
-    # a model whose plate peak stays under the edge rating (lower power) produces no overload: the build would stop
+    assert ev["required"]["coilsOffOverRating"] is False
+    event.check_required(ev)  # no overload: the build does not stop
     weak = model.Model(written_inputs().with_params(Pheat=4.0))
-    rep = event.event_report(weak)
-    assert rep["required"]["coilsOffOverRating"] is False
-    with pytest.raises(ValueError, match="nothing is tuned"):
-        event.check_required(rep)
+    event.check_required(event.event_report(weak))
+    broken = copy.deepcopy(ev)
+    broken.pop("midpoint")
+    with pytest.raises(ValueError, match="could not be computed"):
+        event.check_required(broken)
+    broken = copy.deepcopy(ev)
+    broken["required"].pop("pass")
+    with pytest.raises(ValueError, match="could not be computed"):
+        event.check_required(broken)
+    broken = copy.deepcopy(ev)
+    broken["midpoint"]["loop"]["maxLoadRatio"] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        event.check_required(broken)
+    broken = copy.deepcopy(ev)
+    broken["corners"][3]["coilsOffMaxLoadRatio"] = float("inf")
+    with pytest.raises(ValueError, match=r"corners\[3\]"):
+        event.check_required(broken)
+    # numpy values are checked too (a NaN in an array or a numpy scalar), and an unknown type is refused, not skipped
+    for bad_value, where in ((np.float32("nan"), "maxLoadRatio"), (np.array([1.0, np.nan]), "maxLoadRatio"),
+                             (object(), "unexpected value")):
+        broken = copy.deepcopy(ev)
+        broken["midpoint"]["loop"]["maxLoadRatio"] = bad_value
+        with pytest.raises(ValueError, match=where):
+            event.check_required(broken)
+    assert event._finite_numbers({"a": np.float64(1.0), "b": np.array([[1.0, 2.0]]), "c": np.bool_(True)}) == []
+    # "pass" means computed: a run with a non-finite load is not computed
+    p = _p()
+    nan_q = lambda f: np.full(4, float("nan"))  # noqa: E731
+    assert event.case(p, event.midpoint_band(p), nan_q)["pass"] is False
 
 
-def test_H27_the_band_corners_are_reported_with_failures_kept():
+def test_H27_the_band_corners_are_reported():
     """H27: (a) and (b) at the 8 corners of the sourced band (s_43 3/7 cm, k_I 0.14/0.40 cm/kA, k_cc 11.7/17 cm/kA),
-    reported, not required. Coils off every corner overloads the edge tile; with the loop 6 pass and the two corners
-    with s_43 3 cm and k_I 0.40 cm/kA fail (the strike line starts 5.4 cm into the gap and must cross the edge tile in
-    the window): kept, with the reason."""
+    reported. At the model's load no corner is over its rating coils off, the loop never fails, every corner is
+    computed (pass) with no failure reason; the strike line still starts 5.4 cm into the gap at s_43 3 cm, k_I 0.40."""
     corners = event_record()["corners"]
     assert len(corners) == 8
     assert {(c["band"]["s43"], c["band"]["kI"], c["band"]["kcc"]) for c in corners} == {
         (s, k, c) for s in (0.03, 0.07) for k in (0.0014, 0.004) for c in (0.117, 0.17)}
-    assert all(c["coilsOffOverRating"] for c in corners)
-    failing = [c for c in corners if not c["pass"]]
-    assert {(c["band"]["s43"], c["band"]["kI"]) for c in failing} == {(0.03, 0.004)} and len(failing) == 2
-    for c in failing:
-        assert c["loopWithinRating"] is False and c["startS"] == pytest.approx(-0.054)
-        assert "starts in the pumping gap" in c["failureReason"] and c["loopTimeOverRating"] > 0
     for c in corners:
-        assert (c["failureReason"] is None) == c["pass"]
-        assert c["end43OverRating"] == (c["band"]["s43"] == 0.03)  # the 3 cm corners stay overloaded at 43 kA
+        assert c["coilsOffOverRating"] is False and c["end43OverRating"] is False and c["edgeFirstOverItor"] is None
+        assert c["loopWithinRating"] is True and c["loopTimeOverRating"] == 0 and c["iccMin"] == 0.0
+        assert c["pass"] is True and c["failureReason"] is None
+        assert c["coilsOffMaxLoadRatio"] == pytest.approx(0.4748, abs=5e-5)
+        assert c["loopMaxLoadRatio"] == pytest.approx(c["coilsOffMaxLoadRatio"], rel=1e-9)
+    deep = [c for c in corners if (c["band"]["s43"], c["band"]["kI"]) == (0.03, 0.004)]
+    assert len(deep) == 2 and all(c["startS"] == pytest.approx(-0.054) for c in deep)
 
 
 def test_H28_event_fixtures_claimed_against_computed():
-    """H28: Hölbe/Lore (overloaded at 22–32 kA, acceptable at 43 kA: computed, matches at the midpoint, against D-056's
-    expected mismatch), Lore's two shift statements (1–2 cm per 5 kA matches; 2–3 cm per 13–14 kA does not) and
-    Śleczka's 14 cm peak to peak (matches); the three shift fixtures are labelled consistency checks."""
+    """H28: Hölbe/Lore (overloaded at 22–32 kA, acceptable at 43 kA) computed against the 5 MW/m² design value: NOT
+    reproduced, a displayed mismatch (D-057); Lore's two shift statements (1–2 cm per 5 kA matches; 2–3 cm per 13–14 kA
+    does not) and Śleczka's 14 cm peak to peak (matches); the three shift fixtures are labelled consistency checks."""
     fx = {f["id"]: f for f in event_record()["fixtures"]}
     assert list(fx) == ["holbe-lore-edge-overload", "lore-shift-5kA", "lore-shift-transform", "sleczka-peak-to-peak"]
     h = fx["holbe-lore-edge-overload"]
     assert h["claimed"] == "overloaded at 22–32 kA, acceptable at 43 kA" and h["comparison"] == "state"
-    assert h["computed"] == h["claimed"] and h["matches"] is True and "D-056 expected a mismatch" in h["description"]
+    assert h["computed"] == "not overloaded at 22–32 kA, acceptable at 43 kA" and h["matches"] is False
+    assert "MISMATCH" in h["description"] and "5 MW/m²" in h["description"] and "D-057" in h["description"]
     assert fx["lore-shift-5kA"]["computed"] == pytest.approx(1.35) and fx["lore-shift-5kA"]["matches"] is True
     t = fx["lore-shift-transform"]
     assert t["computed"] == pytest.approx(3.645) and t["matches"] is False and (t["claimed"], t["claimedMax"]) == (2, 3)
@@ -1955,10 +1982,40 @@ def test_H28_event_fixtures_claimed_against_computed():
         assert "CONSISTENCY CHECK" in fx[fid]["description"], fid
     for f in fx.values():
         assert f["status"] == "computed" and f["source"]
-    # the state is computed, not written: at the 3 cm corner the 43 kA end is overloaded
+    # the state is computed, not written: a synthetic 6 MW/m² peak (labelled; not the scenario) overloads the end tile
     p = _p()
-    q = np.array(event_record()["footprint"]["platePeak"])
-    assert event.overload_state(p, {"s43": 0.03, "kI": 0.0027, "kcc": 0.117}, q).endswith("overloaded at 43 kA")
+    q6 = np.full(4, 6.0)
+    assert event.overload_state(p, event.midpoint_band(p), q6).startswith("overloaded at 22–32 kA")
+    assert event.overload_state(p, {"s43": 0.03, "kI": 0.0027, "kcc": 0.117}, q6).endswith("overloaded at 43 kA")
+
+
+def test_H28b_event_texts_follow_the_computed_result():
+    """H28b (D-057 review): the fixture's and the limitations' verdicts are derived from the computed result, not
+    written. At the written ratings: mismatch, qualification not exceeded, loop never energised. On a labelled copy at
+    D-056's 2 MW/m² and a 1.5 MW/m² qualification (not the scenario): the state matches, the qualification is
+    exceeded, and the loop energises D1 and D4 — the texts say so."""
+    ev = event_record()
+    h = next(f for f in ev["fixtures"] if f["id"] == "holbe-lore-edge-overload")
+    lim = {x["id"]: x["text"] for x in ev["limitations"]}
+    assert "NOT reproduced: a MISMATCH" in h["description"] and "qualification is not exceeded" in h["description"]
+    assert "against it, too, the end tile is never over" in lim["heat-flux-not-temperature"]
+    assert "BELOW it" in lim["heat-flux-not-temperature"]
+    assert "it is not needed (it never energises a coil)" in lim["scraper"]
+    alt = event.event_report(model.Model(written_inputs().with_params(ratingEdge=2.0, qualificationEdge=1.5)))
+    ha = next(f for f in alt["fixtures"] if f["id"] == "holbe-lore-edge-overload")
+    la = {x["id"]: x["text"] for x in alt["limitations"]}
+    assert ha["matches"] is True and "is reproduced" in ha["description"] and "MISMATCH" not in ha["description"]
+    assert "qualification is exceeded" in ha["description"]
+    assert "coils off the end tile exceeds it" in la["heat-flux-not-temperature"] and "never over" not in la[
+        "heat-flux-not-temperature"]
+    assert "energises D1, D4" in la["scraper"] and "not needed" not in la["scraper"]
+    assert "some zone is over its rating" in la["plate-load"]
+    # the qualification and the power are read from the parameters, not written
+    assert "The 1.5 MW/m² qualification" in la["heat-flux-not-temperature"] and "3 MW/m²" not in la["heat-flux-not-temperature"]
+    assert "The 3 MW/m² qualification" in lim["heat-flux-not-temperature"]
+    assert "at W7-X's 7 MW" in lim["plate-load"]
+    assert "Hölbe's 1.5 MW/m² qualification is exceeded" in ha["description"]
+    event.check_required(alt)
 
 
 def test_H29_event_limitations_and_prior_fixtures_are_stated():
@@ -1973,7 +2030,11 @@ def test_H29_event_limitations_and_prior_fixtures_are_stated():
                         ("heat-flux-not-temperature", "not a temperature"), ("eccd", "insufficient"),
                         ("scraper", "designed answer"), ("plate-load", "3.5 MW/m²"), ("preramp", "not modelled"),
                         ("gap", "0.2 MW/m²"), ("gap", "no gap constraint"), ("sweep", "not the protection"),
-                        ("horizontal-sign", "OPPOSITE direction")):
+                        ("horizontal-sign", "OPPOSITE direction"),
+                        ("rating-corrected", "designed to withstand a heat flux of 5 MW/m²"),
+                        ("rating-corrected", "mainly radiation and neutral particles"), ("rating-corrected", "2000 °C"),
+                        ("plate-load", "no zone is over its rating"), ("gap", "never energises a coil"),
+                        ("heat-flux-not-temperature", "BELOW it")):
         assert phrase in lim[key], (key, phrase)
     prior = {x["id"]: x for x in ev["priorFixtures"]}
     assert prior["shareFixtures"]["status"] == "stillValid"

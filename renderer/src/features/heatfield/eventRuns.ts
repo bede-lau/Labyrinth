@@ -1,7 +1,8 @@
 // Version 14 (D-056): the comparison of the predicted toroidal-current event, computed in the browser with the TS port
 // of event.py (not replayed): every coil off, and the reference loop (on from the pulse start, so it pre-sets I_cc in
-// the limited phase before t_0, which the model does not cover). Edge-tile heat flux of the hottest divertor against
-// time in the pulse, with the 2 MW/m² rating and the 3 MW/m² qualification as lines, and I_tor on a second axis. The
+// the limited phase before t_0, which the model does not cover). End-tile heat flux of the hottest divertor against
+// time in the pulse, with the end-tile rating (ratingEdge) and the qualification (qualificationEdge) as lines, and I_tor
+// on a second axis. D-057: the y range covers both lines and the peak, so the rating line is always on the chart. The
 // build's event report (artifacts/heatfield.json) is compared at its printed precision beside the chart; a difference
 // is displayed, never hidden. The build's series is the reference of the tests only: it is never plotted.
 import { axisTitle, formatNumber, plotLayout, themes, typeScale, type PlotLayout, type PlotShape, type ThemeName } from '../../design';
@@ -19,7 +20,7 @@ export function computeComparison(inputs: Pick<EventInputs, 'p' | 'qOfF'>): Comp
   return { off: runEvent(inputs, band, false), loop: runEvent(inputs, band, true) };
 }
 
-/** The hottest divertor's edge-tile load/rating at each window sample. */
+/** The hottest divertor's end-tile load/rating at each window sample (zone id "edge"). */
 export function hottestEdgeRatio(run: EventRun): Float64Array {
   const N = run.t.length;
   const out = new Float64Array(N).fill(-Infinity);
@@ -63,11 +64,11 @@ export function comparisonRows(ev: EventReport, inputs: Pick<EventInputs, 'p' | 
     return span ? formatNumber(span.lastT, 2) : 'never over';
   };
   return [
-    { id: 'off-peak', quantity: 'Coils off: highest edge-tile load/rating', build: formatNumber(peak(b.coilsOff.maxLoadRatio), 3), browser: formatNumber(peak(off.maxLoadRatio), 3) },
-    { id: 'off-d1-last', quantity: 'Coils off: D1 edge tile last over its rating at (s in the pulse)', build: last(0, b.coilsOff.overRating), browser: last(0, off.overRating) },
-    { id: 'off-d4-last', quantity: 'Coils off: D4 edge tile last over its rating at (s in the pulse)', build: last(3, b.coilsOff.overRating), browser: last(3, off.overRating) },
+    { id: 'off-peak', quantity: 'Coils off: highest end-tile load/rating', build: formatNumber(peak(b.coilsOff.maxLoadRatio), 3), browser: formatNumber(peak(off.maxLoadRatio), 3) },
+    { id: 'off-d1-last', quantity: 'Coils off: D1 end tile last over its rating at (s in the pulse)', build: last(0, b.coilsOff.overRating), browser: last(0, off.overRating) },
+    { id: 'off-d4-last', quantity: 'Coils off: D4 end tile last over its rating at (s in the pulse)', build: last(3, b.coilsOff.overRating), browser: last(3, off.overRating) },
     { id: 'off-gap', quantity: 'Coils off: gap fraction at t₀ (22 kA)', build: formatNumber(b.coilsOff.gapFraction.atStart, 3), browser: formatNumber(off.gapFraction.atStart, 3) },
-    { id: 'off-end43', quantity: 'Coils off: D1 edge load/rating at 43 kA (steady)', build: formatNumber(b.coilsOff.end43.loadRatio[0]!.edge, 3), browser: formatNumber(off.end43.loadRatio[0]!.edge, 3) },
+    { id: 'off-end43', quantity: 'Coils off: D1 end-tile load/rating at 43 kA (steady)', build: formatNumber(b.coilsOff.end43.loadRatio[0]!.edge, 3), browser: formatNumber(off.end43.loadRatio[0]!.edge, 3) },
     { id: 'loop-max', quantity: 'Loop: highest load/rating of any zone', build: formatNumber(b.loop.maxLoadRatio, 3), browser: formatNumber(lp.maxLoadRatio, 3) },
     { id: 'loop-over', quantity: 'Loop: time over a rating (s)', build: formatNumber(b.loop.timeOverRating, 1), browser: formatNumber(lp.timeOverRating, 1) },
     { id: 'loop-d1', quantity: 'Loop: D1 I_cc at t₀, set before the window (kA)', build: formatNumber(b.loop.perDivertor[0]!.iccAtStart, 3), browser: formatNumber(lp.perDivertor[0]!.iccAtStart, 3) },
@@ -80,7 +81,7 @@ export function comparisonRows(ev: EventReport, inputs: Pick<EventInputs, 'p' | 
 export const OFF_WORDS = 'every coil off';
 export const LOOP_WORDS = 'the loop (DC control coils)';
 
-/** The chart's Plotly spec: hottest edge-tile heat flux vs time in the pulse, both runs, the rating lines, I_tor on y2. */
+/** The chart's Plotly spec: hottest end-tile heat flux vs time in the pulse, both runs, the rating lines, I_tor on y2. */
 export function comparisonSpec(runs: ComparisonRuns, p: EventInputs['p'], theme: ThemeName, narrow?: boolean):
   { data: Record<string, unknown>[]; layout: PlotLayout; ariaLabel: string; summary: string } {
   const t = themes[theme];
@@ -106,15 +107,15 @@ export function comparisonSpec(runs: ComparisonRuns, p: EventInputs['p'], theme:
     margin: { l: 64, r: 64, t: 36, b: 48 },
     hovermode: 'closest',
     xaxis: { title: { text: axisTitle('Time in the pulse', 's') }, range: [runs.off.t[0]!, runs.off.t[runs.off.t.length - 1]!] },
-    yaxis: { title: { text: axisTitle('Edge-tile heat flux, hottest divertor', 'MW/m²') }, range: [0, 1.15 * qual], tickformat: '.1f' },
+    yaxis: { title: { text: axisTitle('End-tile heat flux, hottest divertor', 'MW/m²') }, range: [0, 1.15 * Math.max(rating, qual, ...a.y, ...b.y)], tickformat: '.1f' },
     yaxis2: { title: { text: axisTitle('Net toroidal current I_tor', 'kA') }, overlaying: 'y', side: 'right', range: [0, 1.1 * p.currentInf], showgrid: false },
     shapes: [
-      hline(rating, t.status.failed.fg, 'solid', `${formatNumber(rating, 0)} MW/m² edge-tile rating (Boscary)`),
+      hline(rating, t.status.failed.fg, 'solid', `${formatNumber(rating, 0)} MW/m² end-tile rating (Boscary)`),
       hline(qual, t.callout.warn.fg, 'dash', `${formatNumber(qual, 0)} MW/m² qualification (Hölbe; not used for pass/fail)`),
     ],
   }, narrow === undefined ? {} : { narrow });
   const summary = comparisonSummary(runs, p);
-  return { data, layout, ariaLabel: 'Edge-tile heat flux vs time in the pulse: every coil off and the loop, with I_tor (computed in your browser from the model)', summary };
+  return { data, layout, ariaLabel: 'End-tile heat flux vs time in the pulse: every coil off and the loop, with I_tor (computed in your browser from the model)', summary };
 }
 
 /**
@@ -136,7 +137,7 @@ export function comparisonSummary(runs: ComparisonRuns, p: EventInputs['p']): st
   const qualWords = reach.length === 0
     ? `Neither run reaches the ${formatNumber(qual, 0)} MW/m² qualification.`
     : `${reach.join(' and ')} reach${reach.length === 1 ? 'es' : ''} the ${formatNumber(qual, 0)} MW/m² qualification.`;
-  return `Edge-tile heat flux of the hottest divertor against time in the pulse, computed in your browser from the model (a predicted ` +
+  return `End-tile heat flux of the hottest divertor against time in the pulse, computed in your browser from the model (a predicted ` +
     `W7-X scenario, never measured as an event). Every coil off: ${off.text}; with the loop: ${loop.text} ` +
     `(margin ${formatNumber(p.loopMargin, 1)} × the rating). ${qualWords.charAt(0).toUpperCase() + qualWords.slice(1)} ` +
     `The dotted line is the prescribed I_tor, from ${formatNumber(p.currentWindowStart, 0)} kA at t₀ toward ${formatNumber(p.currentInf, 0)} kA.`;

@@ -204,7 +204,7 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                    "version-12 operating point every divertor is detached: on the reduced detached closure, which holds "
                    "T_t at T* = 4.29 eV by design, below this threshold (\"outside the attached model\" marks only an "
                    "attached divertor below it; there is none there, D-053)"),
-    # version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles and the DC control coils as the fix.
+    # version 14 (D-056, ratings corrected by D-057): the toroidal-current strike-line shift on the target and the DC control coils.
     # The event lives in the target coordinate s (event.py); every value is sourced or labelled an estimate.
     "currentInf": (43.0, "kA", "I_∞", "steady-state net toroidal (bootstrap) current of the predicted scenario, "
                    "I_tor(t) = I_∞(1 − e^(−t/τ)): \"The final bootstrap current increases with an L/R-time of about 40s "
@@ -251,21 +251,28 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                        "edge-dependent width, so the footprint carries exactly the divertor's plate power"),
     "elementLength": (0.594, "m", "L_el", "length of a target element along s: type 1S, 594 mm (Boscary et al., "
                       "WPS1-CP(16)16491, Table 1); load beyond it (s > L_el) is reported, not modelled"),
-    "edgeTileLength": (0.02582609, "m", "L_tile", "length along s of the edge tile and of the next (top-end) tile: "
+    "edgeTileLength": (0.02582609, "m", "L_tile", "length along s of the end tile and of the next (top-end) tile: "
                        "594 mm / 23 top tiles ≈ 2.6 cm (Boscary et al., WPS1-CP(16)16491, Table 1, type 1S; an "
                        "ESTIMATE: the tile length is not given, only the element length and the tile count)"),
     "targetCells": (299.0, "–", "N_s", "cells of the 1-D target grid from the gap (s = 0) to L_el: ds = L_el/N_s ≈ 1.99 "
                     "mm, 13 cells per tile, so the zone edges are grid nodes (display grid; the zone peaks and the "
                     "power fractions are closed forms)"),
-    "ratingEdge": (2.0, "MW/m²", "q_r,edge", "design heat-flux rating of the edge tile facing the pumping gap: \"2 "
-                   "MW/m² at the edge tile facing the pumping gap\" (Boscary et al., WPS1-CP(16)16491). Pass/fail is "
-                   "this heat flux, not a temperature (no published edge-tile temperature limit)"),
-    "qualificationEdge": (3.0, "MW/m²", "q_q,edge", "qualification of the element ends, shown beside the 2 MW/m² design "
+    "ratingEdge": (5.0, "MW/m²", "q_r,edge", "design heat-flux rating of the end tile's top surface (the end top tile "
+                   "next to the pumping gap), which takes the convective strike-line load: \"The end of the top part of "
+                   "the element is designed to withstand a heat flux of 5 MW/m²\" (Boscary et al., WPS1-CP(16)16491, "
+                   "\"Power load limits of the W7-X target elements\", pure.mpg.de item 2142866, §3). The "
+                   "2 MW/m² of the same paper is the side (\"gap tile\") facing the pumping gap, which \"will be loaded "
+                   "with mainly radiation and neutral particles fluxes\" and takes no strike-line load in the model "
+                   "(D-057; D-056 applied 2 MW/m² here, which was wrong). Pass/fail is this heat flux, not a "
+                   "temperature (no published end-tile temperature limit)"),
+    "qualificationEdge": (3.0, "MW/m²", "q_q,edge", "qualification of the element ends, shown beside the 5 MW/m² design "
                           "value and not resolved: \"The target element ends have been successfully qualified for up to "
-                          "3 MW/m2\" (Hölbe et al., WPS1-PR(16)16074). Not used for pass/fail"),
-    "ratingTopEnd": (5.0, "MW/m²", "q_r,top", "rating of the top end adjacent to the pumping gap (the tile after the "
-                     "edge tile; its length is the same estimate): \"5 MW/m² at the top end adjacent to the pumping "
-                     "gap\" (Boscary et al., WPS1-CP(16)16491)"),
+                          "3 MW/m2\" (Hölbe et al., WPS1-PR(16)16074). It is BELOW the design value it accompanies "
+                          "(stated, not resolved; D-057). Not used for pass/fail"),
+    "ratingTopEnd": (5.0, "MW/m²", "q_r,top", "rating of the next tile after the end tile, still the end of the top part "
+                     "of the element (an ESTIMATE that the 5 MW/m² end-of-top-part rating extends over a second tile; its "
+                     "length is the same estimate): \"The end of the top part of the element is designed to withstand a "
+                     "heat flux of 5 MW/m²\" (Boscary et al., WPS1-CP(16)16491, pure.mpg.de item 2142866, §3)"),
     "ratingMain": (10.0, "MW/m²", "q_r,main", "rating of the main area: \"a stationary heat flux of 10 MW/m² on its main "
                    "area\" (Boscary et al., WPS1-CP(16)16491)"),
     "coilCurrentMax": (2.5, "kA", "I_cc,max", "largest DC control-coil current: \"DC current of up to 2500 A\" (Śleczka et "

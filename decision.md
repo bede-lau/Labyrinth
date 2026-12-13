@@ -1240,3 +1240,61 @@ current moves the load off it. The owner: "do that".
 - **Pre-ramp.** The loop passes only by pre-setting I_cc before the window, in the limited phase the model does not cover. Started from 0 at 22 kA, the edge is over rating for 0.5 s. Stated in the view.
 - **Band corners.** Two corners of the sourced band (s43 = 3 cm with k_I = 0.40 cm/kA, at either k_cc) fail with the loop. Shown, not hidden.
 - **Sign assumption.** The sign of the coil shift comes from the vertical target, applied to the horizontal one. This is a stated limitation.
+
+## D-057 · The v14 edge rating corrected; the error-field demo brought forward (maintainer, on the owner's decision, 2026-12-12)
+
+**Context.** The owner wants to see a W7-X divertor take too much heat and a magnetic field change from the coils share
+it with the other divertors. Re-reading D-056's rating source in full text (Boscary et al., "Power load limits of the
+W7-X target elements", pure.mpg.de item 2142866, §3) showed that D-056 applied the wrong rating:
+- "The end of the top part of the element is designed to withstand a heat flux of 5 MW/m²"; "the side facing the pumping
+  gap is designed for 2 MW/m²", and that side "will be loaded with mainly radiation and neutral particles fluxes".
+- So the convective strike-line load on the top surface of the last tile is rated **5 MW/m²**, not 2. The 2 MW/m² gap
+  tile (the side face) takes no strike-line load in the model.
+- Against 5 MW/m² the v14 coils-off peak (~2.37 MW/m², load/rating ≈ 0.47) is never over: **v14 shows no real
+  overload at W7-X power.** The "edge flux 1.17–1.19× ⚠" the view showed (D-056 display, 2026-12-09) was false.
+- The same paper (Fig. 8, GLADIS, inlet at room temperature, 8 m/s, 1 MPa) measured the side of the end top tile at
+  about 2000 °C for 7.5 MW/m², where the interlayer partly melted and ~3 mm de-bonded. That is the damage point, not a
+  rating, and is recorded, not modelled.
+
+**Decision.**
+1. **Ratings (model version 14, values only; parameter names kept; the contract change is in the amendment below).** `ratingEdge` = 5 MW/m², now
+   "the end top tile's top surface" (Boscary §3); `ratingTopEnd` = 5 MW/m², "the next tile, still the end of the top
+   part" (estimate, as before); `ratingMain` = 10. `qualificationEdge` (3 MW/m², Hölbe 2016) stays shown beside it, now
+   below the design value it accompanies (stated, not resolved). The zone label "edge tile" becomes "end tile".
+2. **Build requirement.** D-056's required report (coils off some zone over its rating, with the loop every zone within
+   it) is retired: requiring an overload would mean choosing the rating to produce one. The event is still computed and
+   reported (load/rating per zone, coils off and with the loop); the build stops only if the event cannot be computed.
+   The Hölbe/Lore fixture ("over at 22–32 kA") becomes a displayed **mismatch** against the 5 MW/m² design value.
+3. **View.** No edge-tile warning unless a zone is computed over its rating. Labels read "end tile X.XX× of 5 MW/m²";
+   the status line says the end tiles are within their rating at W7-X power, and why the earlier warning was removed.
+4. **The demo the owner asked for is D-051's error field, brought forward (display only, no physics change).**
+   - The error-field correction switch moves next to Start and the Control loop switch.
+   - Each divertor label adds its share of the edge power (MW) beside its temperature.
+   - A status line names the hottest and coolest divertor (MW, MW/m² plate load, °C), the Rstd of the shares, and the
+     trim/control coil currents of the setting in force (0 / 109 A / 109 A + 480 A).
+   - Stated: the correction is a per-discharge DC setting on W7-X (Lazerson 2018, Gao 2026); it is switched here while
+     the model runs for illustration and is not part of the control loop. No source read shows it changed within a
+     discharge, so the loop does not actuate it.
+   - Model numbers (headless, t = 60 s, coils off): uncorrected 74–231 °C (plate 0.66–2.87 MW/m²), trim only
+     114–254 °C, trim + control 150–194 °C. Everything is far inside 10 MW/m² and 1200 °C; the view says "uneven,
+     within rating", never "overheating".
+   - Measured fixtures (claimed vs computed, mismatch shown): Lazerson et al. PPCF 60 (2018) 124002, hottest/coldest
+     thermocouple rise "almost 4" uncorrected, "below 2" corrected; Gao 2026 Rstd 0.27 trim only, 0.067 trim + control
+     (already in D-051's shareFixtures).
+5. **Not done.** No sourced W7-X case puts one divertor over its rating through the error field at the model's load;
+   W7-X's highest measured peak (up to 8 MW/m², Pedersen et al. 2019) times the measured asymmetry would, but whether
+   that peak already includes the error field is unknown (Naujoks et al. 2026 could not be read).
+
+**D-057 amendment (build result, 2026-12-12).**
+- The view's simulation is the five-target scenario (`fiveTargetScenario`), so its error-field shares cover five
+  divertors; the headless numbers above were the base artifact's four. The status line and labels use all five; D5 has
+  no end-tile reading (the event models four).
+- Live in the app (~30 s after Start, varying with the heating scenario): **none** 52–269 °C (hottest D2, 1.54–1.59 MW,
+  3.64 MW/m²; coolest D5, 0.36 MW), Rstd 0.36; **full** 136–151 °C, 0.94–0.97 MW each, Rstd 0.01. All within rating.
+- With the 5 MW/m² end-tile rating the v14 loop never energises (I_cc stays 0 at the midpoint and every corner). The
+  backend tests exercise the loop on labelled synthetic plate loads (4.8 and 12 MW/m²; 6 MW/m² for the overload state)
+  and the computed texts on a labelled 2 MW/m² copy (H28b);
+  the renderer tests that show the loop acting use a labelled STRESS copy of the artifact with `ratingEdge` = 2 MW/m².
+  No test reproduces the D-056 numbers (−0.53 kA pre-ramp, failing corners, the "equal" Hölbe/Lore row): history only.
+- Contract: `event.required.coilsOffOverRating`/`loopWithinRating` are computed booleans; `pass` (const true) means
+  computed (maintainer edit of contracts/heatfield.schema.json).

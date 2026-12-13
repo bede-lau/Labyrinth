@@ -18,6 +18,8 @@ import { HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, heatedRange
 import type { ParticleTracks } from './particleTracks';
 import { CoreSlice } from './CoreSlice';
 import { ControlCoilsNote, EdgeTileEvent, EdgeTileStatus, EventNotes } from './EdgeTileEvent';
+import { ErrorFieldControl } from './ErrorFieldControl';
+import { DivertorBalanceStatus } from './DivertorBalanceStatus';
 import { EventComparison } from '../heatfield/EventComparison';
 import type { SceneModel } from './model';
 import { HEAT_STOPS, mountPlasmaLayers, toggleLayer, type Layers } from './plasmaLayers';
@@ -155,6 +157,9 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
   }, [sim, model, temperaturesVisible]);
   useEffect(() => { if (reduced) playback.setPlaying(false); }, [reduced, playback.setPlaying]);
   const deg = Math.round(360 * slice / model.nPhi);
+  const plateIds = useMemo(() => art.diverters.items.map((d) => d.id), [art]);
+  // Whether the build's loop (midpoint band) ever sets a coil current: the heat story's wording follows it (D-057).
+  const loopIdle = art.model.event.midpoint.loop.perDivertor.every((d) => d.iccMin === 0);
   const heatGradient = 'linear-gradient(to right,' + HEAT_STOPS.join(',') + ')';
   return <div className="plasma-explorer" data-feedback={feedback}>
     <div className="plasma-layers" role="group" aria-label="Scene layers">
@@ -182,7 +187,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <span className="heat-story__icon" style={storyIcons.field} aria-hidden="true" />
         Field change (model; coil field estimated from its current, D-046): where a divertor's magnet (control coil) carries current, the
         edge field gets a little weaker (purple) or stronger (orange) than the equilibrium's, typically by under a tenth of a percent (up to
-        about 0.3 % at the 2.5 kA cap); grey means no change. It shows the DC control-coil current of the edge-tile event (version 14: the
+        about 0.3 % at the 2.5 kA cap); grey means no change. It shows the DC control-coil current of the end-tile event (version 14: the
         loop's I<sub>cc</sub>, on the same estimate, ε stated at 600 A and scaled linearly with the current; the sign is a convention,
         positive I<sub>cc</sub> strengthening |B| at the coil, not sourced; the event runs on the artifact's four divertors and is drawn at the
         view's D1–D4) and the version-12 illustrative AC sweep, whose patches pulse.
@@ -193,7 +198,9 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <li><span className="heat-story__icon" style={storyIcons.core} aria-hidden="true" />The middle of the plasma is the hottest part (red). The edge is the coolest (blue).</li>
         <li><span className="heat-story__icon heat-story__icon--comet" style={storyIcons.comet} aria-hidden="true" />Glowing dots are plasma ions carrying heat. Heat that leaks out of the hot middle reaches the thin layer just outside the edge. There the plasma streams along the magnetic field lines (the faint lines), from both sides, into the nearest of the {art.diverters.items.length} catchers, {art.diverters.items[0]!.id} to {art.diverters.items.at(-1)!.id} (the divertors). It starts at rest halfway between two catchers and speeds up to the speed of sound at the plate, so the dots crowd in the slow middle and race into the plate. Each dot glows with the heat it brings. Shown in slow motion: along the model's ~200 m connection length the trip takes a few milliseconds.</li>
         <li><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />A catcher glows brighter when it catches more heat.</li>
-        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />As the plasma's own toroidal current grows during the pulse, the heat stripe creeps toward the gap at the end of each catcher's plate and loads its first tile, which is built for less heat (a predicted W7-X scenario, never measured as an event). The control loop answers with a steady (DC) current in that catcher's magnet: negative current pulls the stripe back from the gap, off the weak tile (its magnet lights up), on the vertical target (Śleczka 2018); assumed for the horizontal target, see limitations. The old back-and-forth swing of the stripe (±1.5 cm, five times a second) is kept only as an illustration: it is not what W7-X measured (14 cm peak to peak at 600 A) and it is not the protection. The tile-temperature check behind it stays idle at this power.</li>
+        <li><span className="heat-story__icon heat-story__icon--push" style={storyIcons.push} aria-hidden="true" />As the plasma's own toroidal current grows during the pulse, the heat stripe creeps toward the gap at the end of each catcher's plate, onto its end tile (a predicted W7-X scenario, never measured as an event). {loopIdle
+          ? <>At W7-X's power that tile stays within its rating in this model, so the loop's coil current stays at zero. Were the tile's load to near its rating, the loop would answer with a steady (DC) current in that catcher's magnet: </>
+          : <>The control loop answers with a steady (DC) current in that catcher's magnet: </>}negative current pulls the stripe back from the gap, off the end tile (its magnet lights up), on the vertical target (Śleczka 2018); assumed for the horizontal target, see limitations. The old back-and-forth swing of the stripe (±1.5 cm, five times a second) is kept only as an illustration: it is not what W7-X measured (14 cm peak to peak at 600 A) and it is not the protection. The tile-temperature check behind it stays idle at this power.</li>
         <li data-testid="error-field-story"><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />What does move heat from one catcher to another is a tiny error in W7-X's own magnetic field, about {Math.round(1 / model.params.errorFieldB1).toLocaleString('en-GB')} times weaker than the field itself. Left uncorrected (Error-field correction: None or Trim only), it makes the plasma edge deliver more heat to some catchers and less to others: those catchers glow brighter or dimmer, and the power panel shows how much moved. The heat travels through the plasma edge, never from one plate to another. W7-X cancels the error with extra coils, set once per discharge; the model's default is that full correction.</li>
         <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" /><span>When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. In this model the catchers are already <b>detached</b> at normal power, before any gas is puffed (model, a reduced closure): the heat is spread over the wetted area W7-X measured, so the plasma at the catchers cools to about {formatNumber((1000 * model.params.ionisationCost) / model.params.sheathGamma, 1)} eV, where knocking loose and ionising the gas costs about half the energy each ion brings (some of it comes back as the ions recombine on the plate). Their glowing dots are faint, and with the gas the stream of ions dwindles further to a trickle. The model is still detached with no gas at all (f = 0), when only about {Math.round(100 * totalRadiatedFraction(0, model.params))} % of the heat is radiated (counting the energy spent ionising at the catchers, which W7-X's bolometers also count); W7-X stays attached until about half the heat is radiated (f<sub>rad</sub> ≈ 0.5) and detaches fully at about 80–90 %: the model detaches where W7-X does not, a stated mismatch (the likely cause is the cross-field transport in the islands, which the model leaves out). Detached, W7-X's edge cools while the edge density stays about the same, whereas the model lets the edge density fall instead.</span></li>
       </ol>
@@ -218,6 +225,12 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       }} sim={sim} horizonS={0.25} playing={playback.playing}
         // The switch may be set before the start (D-056 pre-ramp); it starts the run only once the plasma is on.
         play={() => { if (powered) playback.setPlaying(true); }} showRadiation={false} />
+      {/* D-057: the error-field correction (a per-discharge DC setting on W7-X, switched here for illustration, not by
+          the loop) beside Start and the Control loop switch, with the divertor balance it produces. */}
+      <div className="reactor-controls__correction" data-testid="correction-controls">
+        <ErrorFieldControl sim={sim} />
+        <DivertorBalanceStatus sim={sim} started={powered} ids={plateIds} />
+      </div>
     </div>
     <EdgeTileStatus sim={sim} />
     <p className="plasma-scenario" data-testid="heating-scenario">
@@ -230,7 +243,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       the error field uncorrected, about W7-X's full heating capability (~{HEATING_CAPABILITY_MW} MW, a sum of system figures, not a published
       total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power;
       with full correction the five share it more evenly and stay below. The coils' AC sweep of the θ-strip model (±1.5 cm, D-046) is illustrative only: it is not the measurement (Śleczka et al. 2018:
-      14 cm peak to peak on the vertical target at 600 A) and not the protection, which is the DC control-coil current of the edge-tile event
+      14 cm peak to peak on the vertical target at 600 A) and not the protection, which is the DC control-coil current of the end-tile event
       (version 14, D-056) shown below; it lowers the peaks by only a few percent. Impurity seeding (D-047) lowers them further: the model's radiated fraction
       f (without the ionisation loss at the targets) follows its target from {model.params.fRad} up to {model.params.fRadMax} with a lag τ<sub>rad</sub> = {model.params.tauRad} s.
       Every divertor is already detached at the intrinsic fraction (a reduced closure holds the target at E<sub>ion</sub>/γ and lets the

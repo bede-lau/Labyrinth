@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { fieldColor, heatColor, sceneTheme, themes, typeScale } from '../../design';
 import { contrastRatio, deltaE2000, hexToLab } from '../../design/color';
 import { parseCss, rulesFor } from '../../design/cssRules';
-import { DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, pickCell, type FrameInput } from './HeatScene';
+import { DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, pickCell, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
 import { modelFor, spunUpState } from './model';
 import {
   ARROWS,
@@ -34,6 +34,7 @@ import {
   placePlateLabel,
   srgbToLinear,
   surfaceTriangles,
+  layoutSceneLabels,
   type HeatSceneGeometry,
   type Projector,
 } from './scene';
@@ -965,4 +966,56 @@ test('H9 when WebGL cannot start, the scene says so and points at the text equiv
   expect(note).toHaveTextContent('WebGL context could not be created');
   expect(note).toHaveTextContent('The text summary, the cross-section, the diverter table and the |B| chart carry the same information.');
   expect(gl.frames).toHaveLength(0);
+});
+
+test('D-057 target labels: "D1 194°C · 1.22 MW · end 0.47×"; the ⚠ only when the end tile is computed over its rating', () => {
+  expect(targetReading('D1', { temperatureC: 194.04, shareMW: 1.2249, endRatio: 0.4712 })).toBe('D1 194°C · 1.22 MW · end 0.47×');
+  // Within rating, even near it: no warning sign, and the old "edge flux" wording is gone.
+  const near = targetReading('D1', { temperatureC: 194, shareMW: 1.22, endRatio: 0.999 });
+  expect(near).not.toContain('⚠');
+  expect(near).not.toMatch(/edge/);
+  // Over its rating (ratio > 1): the warning sign.
+  expect(targetReading('D4', { temperatureC: 210, shareMW: 1.3, endRatio: 1.187 })).toBe('D4 210°C · 1.30 MW · end 1.19× ⚠');
+  // Before the plasma is started (no event reading) and for the fifth target (no event divertor): no end-tile part.
+  expect(targetReading('D5', { temperatureC: 88.6, shareMW: 0.684 })).toBe('D5 89°C · 0.68 MW');
+  // No share from the model: no MW, never a made-up value.
+  expect(targetReading('D5', { temperatureC: 88.6, shareMW: undefined })).toBe('D5 89°C');
+  expect(targetReading('D5', { temperatureC: 88.6, shareMW: Number.NaN })).toBe('D5 89°C');
+  // Temperature labels off: the readings (°C and MW) go, the end-tile load stays.
+  expect(targetReading('D1', { showTemperatures: false, temperatureC: 194, shareMW: 1.22, endRatio: 0.47 })).toBe('D1 · end 0.47×');
+  // The box grows with what it carries, and holds its longest text at ~7 px per character of 12 px bold (+2 px border).
+  expect(targetLabelBox(true, false).width).toBeGreaterThan(targetLabelBox(false, false).width);
+  expect(targetLabelBox(true, true).width).toBeGreaterThan(targetLabelBox(true, false).width);
+  const longest = targetReading('D4', { temperatureC: 1199, shareMW: 9.99, endRatio: 9.99 });
+  expect(longest.length * 7 + 2).toBeLessThanOrEqual(targetLabelBox(true, true).width + 7); // the ⚠ glyph is about one character
+  expect(targetLabelBox(true, true).width).toBeLessThanOrEqual(240);
+});
+
+test('D-057 the wide target labels never overlap each other at the inspection view: five targets, plasma started, desktop pane and phone', () => {
+  const five = { ...ART, diverters: { ...ART.diverters, items: ['D1', 'D2', 'D3', 'D4', 'D5'].map((id, k) => ({ id, label: id,
+    phi: (2 * Math.PI * Math.round((k * ART.grid.nPhi) / 5)) / ART.grid.nPhi })) } } as HeatfieldArtifact;
+  const m5 = modelFor(five);
+  const g5 = buildSceneGeometry(five, m5, m5.heatFlow(spunUpState(m5), [0, 0, 0, 0, 0]));
+  const size = targetLabelBox(true, true);
+  // The W7-X Model view's initial orbit (PlasmaExplorer), and the default one.
+  for (const orbit of [{ azimuth: -1.08, elevation: 0.52, distance: 3.4 }, DEFAULT_ORBIT]) {
+    for (const [w, h] of [[800, 480], [760, 480], [1100, 600], [330, 340]] as const) {
+      const cam = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, 0.1, 200);
+      cam.position.set(...cameraPosition(orbit, g5.extent, w / h));
+      cam.up.set(0, 0, 1);
+      cam.lookAt(0, 0, 0);
+      cam.updateMatrixWorld();
+      const project = projectorFor(cam, w, h);
+      const labels = layoutSceneLabels(g5.plates, g5.plates.map(() => false), [], project, { width: w, height: h }, size);
+      const shown = labels.plates.filter((p) => p.visible);
+      expect(shown.length, `${w}×${h}`).toBeGreaterThanOrEqual(3);
+      for (let a = 0; a < shown.length; a++) {
+        const A = shown[a]!.box;
+        expect(A.x0 >= -1e-6 && A.y0 >= -1e-6 && A.x1 <= w + 1e-6 && A.y1 <= h + 1e-6, `${w}×${h}: inside the scene`).toBe(true);
+        for (let b = a + 1; b < shown.length; b++) {
+          expect(overlap(A, shown[b]!.box), `${w}×${h} orbit ${orbit.azimuth}: labels ${a} and ${b} overlap`).toBe(false);
+        }
+      }
+    }
+  }
 });

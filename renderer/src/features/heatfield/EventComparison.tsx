@@ -72,7 +72,7 @@ export function EventComparison({ event, inputs, theme }: Props) {
   return (
     <section className="hf-details hf-details--note" aria-labelledby="event-comparison-title" data-testid="event-comparison">
       <h3 id="event-comparison-title">
-        Edge tiles: coils off vs the loop <StatusPill status="model">Model · {COMPUTED_WORDS}</StatusPill>
+        End tiles: coils off vs the loop <StatusPill status="model">Model · {COMPUTED_WORDS}</StatusPill>
       </h3>
       <p>
         The predicted W7-X scenario (never measured as an event) from the window start, t₀ = {formatNumber(g.t0, 1)} s in the pulse

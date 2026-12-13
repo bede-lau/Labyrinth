@@ -1,4 +1,4 @@
-# Edge heat model, version 14: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles, and W7-X's predicted toroidal-current overload of the edge tiles with the control coils as the fix (D-027, D-031–D-036, D-041, D-047, D-051, D-052, D-053, D-056; coil parameters D-044–D-046)
+# Edge heat model, version 14: two-point scrape-off layer with an ionisation-cost target closure and detachment, an edge-dependent footprint width, a radiative edge actuator and the error field's power sharing between divertors, energy conserved, conducting CFC tiles, and W7-X's predicted toroidal-current strike-line shift towards the pumping gap with DC control coils to move it back (no overload at the corrected 5 MW/m² end-tile rating, D-057) (D-027, D-031–D-036, D-041, D-047, D-051, D-052, D-053, D-056, D-057; coil parameters D-044–D-046)
 
 **What this is.** A reduced model of the owner's loop (heat map → predicted heat load → change the magnetic field →
 new heat map) on the **real** W7-X geometry and |B| of `wout_w7x_kjm.nc`. Version 3 (D-032) replaces version 2's 2D
@@ -28,7 +28,7 @@ tile nears the limit (below; until version 11 the operating point was a high-pow
 each one here carries about 2.5 times the power of a real one) and its "control coils" are not a validated coil
 response (PRD: that remains a later milestone). Every number it produces is labelled `model`. Version 14 (D-056,
 "Version 14" at the end) sets P_heat to 7 MW (re-deriving T_λ and Tcore0) and adds, on a 1-D target coordinate, W7-X's
-predicted toroidal-current overload of the edge tiles and a control loop of DC control-coil current that prevents it;
+predicted toroidal-current strike-line shift towards the pumping gap and a control loop of DC control-coil current that would move it back (since D-057 no zone is over its rating, so the loop does not act);
 nothing else in steps 1–13 changes.
 
 **Where it runs.** `main/labyrinth_main/features/heatfield/model.py` is the reference implementation; it writes
@@ -550,7 +550,19 @@ folds in f. Two guards would otherwise go vacuous, so version 12 changes them:
 
 Every golden is regenerated at the version-12 set, relativeTolerance 2e-6. The renderer reproduces them.
 
-## Version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles, and the control coils as the fix
+## Version 14 (D-056, corrected by D-057): W7-X's predicted toroidal-current strike-line shift towards the pumping gap, and the control coils to move it back
+
+> **Corrected by D-057 (2026-12-12).** D-056 applied Boscary's 2 MW/m² — the rating of the *side* tile facing the pumping
+> gap, which takes mainly radiation — to the strike-line load on the top of the last tile. That surface is rated
+> 5 MW/m² ("the end of the top part … 5 MW/m²", Boscary §3). With `ratingEdge` = 5 MW/m² no zone is ever over its
+> rating at W7-X power (max load/rating 0.475, D1 end tile), the loop never energises (I_cc = 0 at the midpoint and at
+> every corner), the build requires only that the event is computed, and the Hölbe/Lore fixture is a mismatch. The
+> zone "edge tile" is now called "end tile" (id `edge` kept). The overload results below (edge tile over from t_0, the
+> −0.53 kA pre-ramp, the failing corners, the "equal" Hölbe/Lore row) were computed under the misapplied 2 MW/m²
+> rating and are kept only as the record of D-056; **no backend test reproduces them**. The backend tests exercise the loop
+> on labelled synthetic plate loads (4.8 and 12 MW/m²; 6 MW/m² for the overload state) and the texts on a labelled
+> 2 MW/m² copy (H28b); the renderer tests that show
+> the loop acting use a labelled STRESS copy of the artifact with `ratingEdge` = 2 MW/m².
 
 **Owner decision (2026-12-08):** "do that". The view should show a divertor overheating and a change of the magnetic
 field that prevents it, while staying W7-X in look and physics. The mechanism is W7-X's own field-driven overload. The
@@ -581,7 +593,7 @@ P_heat 7 MW, which re-derives T_λ and Tcore0. The event is computed on its own 
     D1 3.750, D2 4.957, D3 5.048 and D4 3.783 m (the compressed D1/D4 are narrower).
   - λ_int is the same for every divertor and every I_cc, as D-056 states it. Compression and the edge-dependent width
     enter through L_wet,k, not through σ_s.
-- **Zones:** edge tile [0, L], top-end tile [L, 2L], main area [2L, L_el], with L = edgeTileLength.
+- **Zones:** end tile [0, L] (id `edge`), top-end tile [L, 2L], main area [2L, L_el], with L = edgeTileLength.
   - Zone load: q_z = q_plate,k·exp(−d²/(2σ_s²)), d being the distance from s_k to the zone (0 inside it).
   - Load/rating is q_z/q_r,z. **Pass/fail is heat flux against rating.** No edge-tile temperature limit is published.
     The θ-strip tile temperature (step 11) is still computed for the main area.
@@ -607,11 +619,12 @@ P_heat 7 MW, which re-derives T_λ and Tcore0. The event is computed on its own 
      f falls back. f follows the target with step 13's lag over Δt_ev.
   - Before t_0 only window times are forecast, so the loop pre-sets I_cc during the unmodelled limited phase.
   - Only window samples (t ≥ t_0) are reported.
-- **Event report (build, required):** at the midpoint band, (a) coils off must put some zone over its rating, and (b) the
-  loop must keep every zone within its rating at every window sample. If either fails, `event.check_required` raises
-  and the build stops. The contract pins `event.required` to true.
+- **Event report (build):** computed and reported at the midpoint band and the 8 corners; whether a zone is over its
+  rating, coils off or with the loop, is reported, never required (D-057). `event.check_required` stops the build only
+  if a field is missing or a value is not finite. The contract pins `event.required.pass` (computed) to true;
+  `coilsOffOverRating`/`loopWithinRating` are computed booleans.
 - **The band:** (a) and (b) are also run at the 8 corners, s_43 ∈ {3, 7} cm, k_I ∈ {0.14, 0.40} cm/kA,
-  k_cc ∈ {11.7, 17} cm/kA. Corners are reported, not required, and a failing corner keeps its reason.
+  k_cc ∈ {11.7, 17} cm/kA. Corners are reported, not required; a corner where the loop fails keeps its reason.
 
 ### Parameters added or changed (artifact `model.parameters`, each with its source string)
 
@@ -633,7 +646,7 @@ P_heat 7 MW, which re-derives T_λ and Tcore0. The event is computed on its own 
 | elementLength | L_el | 0.594 | m | Boscary et al., WPS1-CP(16)16491, Table 1 (type 1S) |
 | edgeTileLength | L | 0.02582609 | m | 594 mm / 23 top tiles (Boscary Table 1): **an estimate** (the tile length is not given) |
 | targetCells | N_s | 299 | – | display grid, 13 cells per tile |
-| ratingEdge / ratingTopEnd / ratingMain | q_r | 2 / 5 / 10 | MW/m² | Boscary et al., WPS1-CP(16)16491 |
+| ratingEdge / ratingTopEnd / ratingMain | q_r | 5 / 5 / 10 | MW/m² | Boscary et al., WPS1-CP(16)16491, §3: "The end of the top part of the element is designed to withstand a heat flux of 5 MW/m²" (the end tile's top surface, which takes the strike line); the 2 MW/m² there is the side facing the pumping gap, loaded mainly by radiation, not modelled (D-057). ratingTopEnd (the next tile) is **an estimate**; main area 10 |
 | qualificationEdge | q_q,edge | 3 | MW/m² | Hölbe et al. 2016: element ends "qualified for up to 3 MW/m2". Shown beside the design value; not used for pass/fail |
 | coilCurrentMax | I_cc,max | 2.5 | kA | Śleczka 2018: "DC current of up to 2500 A"; Füllenbach et al., SOFE 2017 |
 | coilRampRate | İ_cc | 1 | kA/s | **estimate**: the supplies drive 625 A AC at up to 20 Hz (Śleczka 2018), a slew of ≈ 79 kA/s. A DC full-current ramp is taken nearly two orders slower. The cap is reached in 2.5 s ≪ τ |
@@ -642,7 +655,18 @@ P_heat 7 MW, which re-derives T_λ and Tcore0. The event is computed on its own 
 | eventStep | Δt_ev | 0.1 | s | event and loop step (I_tor changes < 0.06 kA per step) |
 | eventEndTau | t_end/τ | 5 | – | run to 5τ |
 
-### Measured at the version-14 set (the build reproduces each one; `test_H21`–`test_H29`)
+### Measured at the version-14 set after D-057 (the build reproduces each one; `test_H21`–`test_H29`)
+
+- Plate peaks D1–D4: 2.374 / 1.796 / 1.763 / 2.353 MW/m² (every divertor detached); conducted 3.27/2.47/2.43/3.24.
+- Coils off, max load/rating (end / top-end / main): D1 0.475/0.475/0.237, D2 0.359/0.359/0.179, D3 0.353/0.353/0.176,
+  D4 0.471/0.471/0.235. No zone is over its rating; at 43 kA the D1 end tile is 0.395.
+- With the loop: identical; I_cc stays 0, no seeding, no time over (also without the pre-ramp).
+- Corners: coils off = loop max 0.4748 in every corner; nothing over; at s_43 3 cm, k_I 0.40 cm/kA the strike line still
+  starts 5.4 cm into the gap.
+- Fixtures: Hölbe/Lore "overloaded at 22–32 kA, acceptable at 43 kA" → computed "not overloaded …": **mismatch**;
+  Lore 1–2 cm per ~5 kA → 1.35 (match); Lore 2–3 cm per ~13–14 kA → 3.645 (mismatch); Śleczka 14 cm → 14.04 (match).
+
+### D-056 record (computed with the misapplied 2 MW/m² end-tile rating; history, not reproduced by tests)
 
 **Footprint.**
 - Plate peaks: D1 2.374, D2 1.796, D3 1.763, D4 2.353 MW/m². Every divertor is detached.

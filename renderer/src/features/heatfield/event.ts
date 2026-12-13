@@ -22,7 +22,7 @@ import type { HeatfieldArtifact } from './types';
 
 /** The zones in order from the gap, with their rating parameter (event.ZONES). */
 export const ZONES = [
-  { id: 'edge', label: 'edge tile', rating: 'ratingEdge' },
+  { id: 'edge', label: 'end tile', rating: 'ratingEdge' },
   { id: 'topEnd', label: 'top-end tile', rating: 'ratingTopEnd' },
   { id: 'main', label: 'main area', rating: 'ratingMain' },
 ] as const;
@@ -534,9 +534,16 @@ export function eventCase(inputs: Pick<EventInputs, 'p' | 'qOfF'>, band: Band) {
     coilsOff: off,
     loop,
     entryWithoutPreramp: overRatingTime(p, entryRun),
-    pass: off.anyOverRating && loop.withinRating,
+    // D-057 (event.computed): "pass" means the event could be computed; an overload is reported, never required.
+    pass: computed(offRun, loopRun, entryRun),
     runs: { off: offRun, loop: loopRun },
   };
+}
+
+/** event.computed: every run's time, current, strike line, coil current, gap fraction and zone load/rating is finite. */
+export function computed(...runs: EventRun[]): boolean {
+  const fin = (a: ArrayLike<number>) => Array.prototype.every.call(a, Number.isFinite) as boolean;
+  return runs.every((r) => fin(r.t) && fin(r.itor) && [...r.icc, ...r.s, ...r.gap, ...r.ratio.flat()].every(fin));
 }
 
 /** A corner's summary (event.corner_summary), without the failure wording (the build's is shown). */

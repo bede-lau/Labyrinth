@@ -423,17 +423,40 @@ function disposeGroup(g: Group) {
   });
 }
 
-const thermalLabel = { ...LABEL, width: 104, height: 22 };
+/**
+ * D-057: "D1 194°C · 1.22 MW" (18 characters of 12 px bold, about 7 px each, plus the border): the temperature and the
+ * divertor's share of the edge power. Kept tight: the placement (scene.ts placeLabel) clears the other labels and the
+ * plates with this box, so a wider box than the text pushes the labels apart for nothing.
+ */
+const thermalLabel = { ...LABEL, width: 128, height: 22 };
 const compactTargetLabel = { ...thermalLabel, width: 42 };
-/** Version 14 (D-056): whether the target labels carry the event's edge-tile load/rating (an event, plasma started). */
+/** Version 14 (D-056): whether the target labels carry the event's end-tile load/rating (an event, plasma started). */
 export const eventLabels = (sim: Simulation) => !!sim.event?.started;
 /**
  * Version 14 (D-056): the target label box, wider whenever an event is attached (the box is laid out and styled from
- * the same flag, kept for the whole view so it does not jump when the plasma starts and the edge reading appears).
+ * the same flag, kept for the whole view so it does not jump when the plasma starts and the end-tile reading appears).
  */
 export function targetLabelBox(showTemperatures: boolean | undefined, event: boolean) {
   const base = showTemperatures === false ? compactTargetLabel : thermalLabel;
-  return event ? { ...base, width: base.width + 96 } : base;
+  // " · end 0.47× ⚠" (the ⚠ only over rating): about 14 characters.
+  return event ? { ...base, width: base.width + 100 } : base;
+}
+
+/**
+ * D-057: the text of a target label in the inspection view, e.g. "D1 194°C · 1.22 MW · end 0.47×" (end: the end tile's
+ * heat flux against its rating, ×; the full words are in the status line and the control-coils note). The °C is the
+ * whole-target tile temperature (Simulation.peakTileC, rounded to whole degrees: the balance status prints the same
+ * number), the MW the divertor's share of the edge power (EdgeSolution.shares; omitted when the model gives none), both
+ * shown with the temperature labels. The end-tile part is the event's end-tile heat flux against its rating (a load
+ * ratio, not a temperature), only for an event divertor once the plasma is started; " ⚠" only when it is over its
+ * rating (ratio > 1).
+ */
+export function targetReading(id: string, opts: { showTemperatures?: boolean; temperatureC: number; shareMW?: number; endRatio?: number }) {
+  const { showTemperatures, temperatureC, shareMW, endRatio } = opts;
+  const readings = showTemperatures === false ? '' : ' ' + temperatureC.toFixed(0) + '°C'
+    + (shareMW === undefined || !Number.isFinite(shareMW) ? '' : ' · ' + shareMW.toFixed(2) + ' MW');
+  const end = endRatio === undefined || !Number.isFinite(endRatio) ? '' : ' · end ' + endRatio.toFixed(2) + '×' + (endRatio > 1 ? ' ⚠' : '');
+  return id + readings + end;
 }
 
 export interface HoverPoint {
@@ -609,15 +632,17 @@ export function HeatScene(props: HeatSceneProps) {
     // The D1…D4 labels: beyond each plate's outer end, never over the plate, with a leader line back to it (DZ-2);
     // hidden while the plate is behind the torus, where it is not drawn (HF3-2). "Slice φ …" (DZ3-1): placed the same
     // way, beyond a visible point of the ring, clear of the D labels and plates. All inside the scene box (DZ4-1).
-    // Version 14 (D-056): once the plasma is started, D1–D4 also carry the edge-tile event's edge-tile heat flux against
-    // its rating (a load ratio, not a temperature); over 1 the label takes the warning style (but, unlike an overheated
-    // tile, does not keep a label behind the torus visible). The °C is the whole-target temperature model's.
-    const edge = eventLabels(p.sim) ? p.sim.event!.sample.ratio : undefined;
+    // Version 14 (D-056), D-057: once the plasma is started, D1–D4 also carry the event's end-tile heat flux against
+    // its rating (a load ratio, not a temperature); only over 1 does the label take the warning style (but, unlike an
+    // overheated tile, it does not keep a label behind the torus visible). The °C is the whole-target temperature model's,
+    // the MW each divertor's share of the edge power (targetReading).
+    const endTile = eventLabels(p.sim) ? p.sim.event!.sample.ratio : undefined;
+    const shares = p.inspection ? p.sim.edge().shares : undefined;
     const roles = p.inspection ? p.geom.plates.map((_,k) => {
       const temperature = p.sim.peakTileC(k);
-      const edgeRatio = edge?.[k]?.[0];
+      const endRatio = endTile?.[k]?.[0];
       const overheated = temperature >= model.params.tileLimit;
-      return {temperature, edgeRatio, overheated, hot: overheated || (edgeRatio ?? 0) > 1};
+      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1};
     }) : [];
     const labels = layoutSceneLabels(
       p.geom.plates,
@@ -629,14 +654,13 @@ export function HeatScene(props: HeatSceneProps) {
     );
     if (p.inspection) labelRefs.current.forEach((el,k) => {
       if (!el) return;
-      const {temperature, edgeRatio, hot} = roles[k]!;
+      const {temperature, share, endRatio, hot} = roles[k]!;
       for (const node of [el, leaderRefs.current[k]]) {
         if (!node) continue;
         node.dataset.hot = String(hot);
         node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
       }
-      const reading = p.geom.plates[k]!.id + (p.showTemperatures === false ? '' : ' · ' + temperature.toFixed(1) + '°C')
-        + (edgeRatio === undefined ? '' : ' · edge flux ' + edgeRatio.toFixed(2) + '×' + (edgeRatio > 1 ? ' ⚠' : ''));
+      const reading = targetReading(p.geom.plates[k]!.id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
       if (el.textContent !== reading) el.textContent = reading;
     });
     labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], p.visiblePlates?.[k] === false ? null : place));

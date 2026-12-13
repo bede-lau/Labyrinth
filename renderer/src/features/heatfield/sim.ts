@@ -277,7 +277,14 @@ export class EventSim {
   }
 
   private preRampedAtStart = false;
+  /** The I_cc,k the pre-ramp left at t_0 (empty without a pre-ramp): latched, so later loop action does not rewrite it. */
+  private presetIcc: readonly number[] = [];
   private startedRun = false;
+
+  /** The I_cc,k (kA) the pre-ramp had set at t_0, latched at the start (empty without a pre-ramp). */
+  get presetAtStart(): readonly number[] {
+    return this.presetIcc;
+  }
 
   /**
    * Whether the plasma has been started since the last reset. Before it, the event's sample is only the coils-off state
@@ -314,6 +321,7 @@ export class EventSim {
     while (st.n < 0) st.step();
     this.stepper = st;
     this.preRampedAtStart = true;
+    this.presetIcc = Array.from(st.sample().icc);
     this.now = st.sample();
     this.changed();
     return true;
@@ -341,6 +349,7 @@ export class EventSim {
   reset(): void {
     this.stepper = new EventStepper(this.inputs, this.band, { loop: this.stepper.loop });
     this.preRampedAtStart = false;
+    this.presetIcc = [];
     this.startedRun = false;
     this.now = this.stepper.sample();
     this.changed();

@@ -1,5 +1,9 @@
-"""Heat model version 14 (D-056): W7-X's predicted toroidal-current overload of the edge tiles, and the DC control coils
-as the fix (tasks/10-heat-field/MODEL.md, "Version 14").
+"""Heat model version 14 (D-056, ratings corrected by D-057): W7-X's predicted toroidal-current shift of the strike line
+towards the pumping gap, and the DC control coils that move it back (tasks/10-heat-field/MODEL.md, "Version 14").
+D-056 predicted an overload of the end tile against a 2 MW/m^2 rating; that rating belongs to the side face of the gap
+tile, not to the top surface that takes the strike line, which is rated 5 MW/m^2 (Boscary et al., "Power load limits of
+the W7-X target elements", §3; D-057). At W7-X's 7 MW plate load no zone is over its rating: the event is computed and
+reported, and the build stops only if it cannot be computed.
 
 A PREDICTED scenario, never measured as an event. The net toroidal (bootstrap) current grows on the L/R time,
 I_tor(t) = I_inf (1 - exp(-t/tau)) (Geiger et al., IAEA FEC 2010 THC/P2-02: 43 kA, 40 s at 7 MW), and moves the strike
@@ -10,7 +14,7 @@ lambda_int (sigma_s = lambda_int / sqrt(2 pi)) centred at
     s_k(t) = s_43 - k_I (I_inf - I_tor(t)) - k_cc I_cc,k(t)
 
 with its peak the version-12 plate load q_plate,k of divertor k (coils off, full correction, the state's f), power
-conserved over a toroidal wetted length L_wet,k = A_wet w_k / (b_k lambda_int). Each zone of the element (edge tile,
+conserved over a toroidal wetted length L_wet,k = A_wet w_k / (b_k lambda_int). Each zone of the element (end tile,
 top-end tile, main area) is compared with its rating: pass/fail is heat flux, not temperature. The part of the
 footprint at s < 0 enters the pumping gap and is reported as a fraction of the divertor's plate power.
 
@@ -35,7 +39,7 @@ from . import model as hm
 
 N_DIV = hm.N_DIVERTERS
 ZONES: tuple[tuple[str, str, str], ...] = (  # id, label, rating parameter (in order from the gap)
-    ("edge", "edge tile", "ratingEdge"),
+    ("edge", "end tile", "ratingEdge"),  # id "edge" kept (contract key); the end top tile, D-057
     ("topEnd", "top-end tile", "ratingTopEnd"),
     ("main", "main area", "ratingMain"),
 )
@@ -65,7 +69,7 @@ def sigma_s(p: Mapping[str, float]) -> float:
 
 
 def zone_bounds(p: Mapping[str, float]) -> list[tuple[float, float]]:
-    """[a, b] of each zone along s (m): the edge tile [0, L], the top-end tile [L, 2L], the main area [2L, L_el]."""
+    """[a, b] of each zone along s (m): the end tile [0, L], the top-end tile [L, 2L], the main area [2L, L_el]."""
     t = p["edgeTileLength"]
     return [(0.0, t), (t, 2 * t), (2 * t, p["elementLength"])]
 
@@ -359,7 +363,8 @@ def loop_report(p: Mapping[str, float], run: dict) -> dict:
 
 
 def case(p: Mapping[str, float], band: Mapping[str, float], q_of_f: Callable[[float], np.ndarray]) -> dict:
-    """(a) and (b) for one band point, plus the no-pre-ramp entry (reported, not required)."""
+    """(a) and (b) for one band point, plus the no-pre-ramp entry (reported). "pass" means COMPUTED (every load
+    ratio, current and position finite; D-057): it no longer requires an overload."""
     q0 = q_of_f(p["fRad"])
     off_run = run_event(p, band, q_of_f, loop=False)
     loop_run = run_event(p, band, q_of_f, loop=True)
@@ -371,11 +376,18 @@ def case(p: Mapping[str, float], band: Mapping[str, float], q_of_f: Callable[[fl
              "timeOverRating": float((entry_ratio > 1).any(axis=(0, 2)).sum() * p["eventStep"])}
     return {"band": {k: float(v) for k, v in band.items()}, "startS": float(off_run["s"][0, 0]),
             "coilsOff": off, "loop": lp, "entryWithoutPreramp": entry,
-            "pass": bool(off["anyOverRating"] and lp["withinRating"]), "_runs": (off_run, loop_run)}
+            "pass": computed(off_run, loop_run, entry_run), "_runs": (off_run, loop_run)}
+
+
+def computed(*runs: dict) -> bool:
+    """True when every run's time, current, strike line, coil current and zone loads are finite (D-057: the event
+    could be computed; whether any zone is over its rating is reported, not required)."""
+    keys = ("t", "itor", "s", "icc", "loads", "gap")
+    return bool(all(np.isfinite(np.asarray(r[k], dtype=float)).all() for r in runs for k in keys))
 
 
 def _last_edge_over(off: dict) -> dict | None:
-    """The latest edge-tile over-rating span among the divertors (coils off), or None."""
+    """The latest end-tile over-rating span among the divertors (coils off), or None."""
     spans = [o["edge"] for o in off["overRating"] if o["edge"]]
     return max(spans, key=lambda s: s["lastT"]) if spans else None
 
@@ -393,8 +405,8 @@ def corner_summary(c: dict, p: Mapping[str, float] | None = None,
     reason = None
     if not lp["withinRating"]:
         reason = (f"the coils-off strike line starts in the pumping gap (s = {100 * start:.1f} cm at 22 kA) and later "
-                  "crosses the edge tile; I_cc <= 0 can only move it away from the gap, so in this run it crosses the "
-                  "edge tile inside the window, and while it crosses at the ramp rate the footprint's peak sits on the edge tile "
+                  "crosses the end tile; I_cc <= 0 can only move it away from the gap, so in this run it crosses the "
+                  "end tile inside the window, and while it crosses at the ramp rate the footprint's peak sits on the end tile "
                   f"({lp['timeOverRating']:.1f} s over the rating); seeding is not triggered because the cap could hold "
                   "the zone at every instant")
         if p is not None and q_of_f is not None:
@@ -424,7 +436,7 @@ def corner_summary(c: dict, p: Mapping[str, float] | None = None,
 
 def series(c: dict) -> dict:
     """The midpoint run sampled every SERIES_EVERY steps (1 s), for the renderer's comparison chart and as its
-    reference: t, I_tor, and per divertor the coils-off and loop edge-tile load/rating, I_cc and the strike line."""
+    reference: t, I_tor, and per divertor the coils-off and loop end-tile load/rating, I_cc and the strike line."""
     off, lp = c["_runs"]
     sl = slice(0, None, SERIES_EVERY)
     r_off, r_lp = _ratio(off), _ratio(lp)
@@ -465,8 +477,8 @@ STATE_CLAIM = "overloaded at 22–32 kA, acceptable at 43 kA"
 
 
 def overload_state(p: Mapping[str, float], band: Mapping[str, float], q: np.ndarray) -> str:
-    """The coils-off state as Hölbe/Lore state it: the edge tile (any divertor) over its 2 MW/m^2 rating at every kA
-    of 22-32 kA, and every zone of every divertor within its rating at I_inf."""
+    """The coils-off state as Hölbe/Lore state it: the end tile (any divertor) over its rating (ratingEdge, 5 MW/m^2
+    since D-057) at every kA of 22-32 kA, and every zone of every divertor within its rating at I_inf."""
     over = [bool((steady(p, band, q, i)["ratio"][:, 0] > 1).any()) for i in FIXTURE_CURRENTS]
     first = ("overloaded at 22–32 kA" if all(over) else "not overloaded at 22–32 kA" if not any(over)
              else "partly overloaded at 22–32 kA")
@@ -481,26 +493,32 @@ def event_fixtures(p: Mapping[str, float], q: np.ndarray, last_over: dict | None
     sweep = 100 * float(strike_position(p, band, p["currentInf"], -0.6) - strike_position(p, band, p["currentInf"], 0.6))
     out = []
     state = overload_state(p, band, q)
-    margin43 = 100 * (1 - float(steady(p, band, q, p["currentInf"])["ratio"].max()))
-    over_text = "with the coils off the model stays over rating for essentially the whole modelled window" + (
-        "" if last_over is None else
-        f" (the last sample over rating is at {last_over['lastT']:.2f} s, I_tor {last_over['lastItor']:.1f} kA, of a "
-        f"window from {window_start(p):.2f} to {event_end(p):g} s, i.e. {event_end(p) - window_start(p):.0f} s long)")
+    edge_max = max(float(steady(p, band, q, i)["ratio"][:, 0].max()) for i in FIXTURE_CURRENTS)
+    edge_load = edge_max * p["ratingEdge"]  # MW/m^2: the highest end-tile load in 22-32 kA
+    if state == STATE_CLAIM:
+        verdict = " The claimed state is reproduced (a match at this rating)."
+    else:
+        verdict = (" The claimed state is NOT reproduced: a MISMATCH, displayed and not tuned."
+                   + (" Lore states the overload against a 5 MW/m² rating, so the sources predict a peak above "
+                      "5 MW/m² at the end tile that the model's reduced footprint (one 10 cm Gaussian carrying the "
+                      "detached version-12 plate load) does not give." if edge_load <= 5.0 else ""))
+    qual = (f" Hölbe's {p['qualificationEdge']:g} MW/m² qualification is "
+            + ("exceeded" if edge_load > p["qualificationEdge"] else "not exceeded")
+            + f" (highest end-tile load {edge_load:.2f} MW/m²).")
+    over_text = ("" if last_over is None else
+                 f" With the coils off the end tile is over its rating until {last_over['lastT']:.2f} s (I_tor "
+                 f"{last_over['lastItor']:.1f} kA).")
     out.append({"id": "holbe-lore-edge-overload",
                 "description": ("Hölbe et al. 2016 / Lore et al. 2019 (EMC3-EIRENE, field-line diffusion): the target "
                                 "edge is overloaded in the 22–32 kA transitional phase and acceptable once the current "
                                 "has relaxed to 43 kA; Lore: by 32 kA the island chain has its proper position and the "
                                 "stripe lies 3–7 cm from the gap. Computed: the model with every coil off at the "
-                                "midpoint band, the edge tile of any divertor against its 2 MW/m² design rating at every "
-                                "kA of 22–32 kA, and every zone of every divertor at I_tor = I_∞ (steady). The two-part "
-                                "state compares as equal, but this is NOT a clean match: "
-                                f"{over_text}. \"Acceptable at 43 kA\" holds only at the steady asymptote I_tor = I_∞, "
-                                f"which the run never reaches, with a margin of {margin43:.1f} %; Lore's recovery by "
-                                "~32 kA is NOT reproduced (the model is still over rating at 32 kA and far beyond). Lore "
-                                "states the overload against a 5 MW/m² rating and Hölbe quotes a 3 MW/m² qualification; "
-                                "the model's plate peak (≈ 2.4 MW/m²) exceeds neither, so the outcome depends on the "
-                                "2 MW/m² design value. D-056 expected a mismatch here (its probe used the conducted "
-                                "3.5 MW/m² at 7.5 MW)"),
+                                f"midpoint band, the end tile of any divertor against its {p['ratingEdge']:g} MW/m² design "
+                                "rating (the end of the top part of the element, Boscary et al. §3; D-057) at every kA of "
+                                "22–32 kA, and every zone of every divertor at I_tor = I_∞ (steady). The highest end-tile "
+                                f"load in 22–32 kA is {edge_max:.3f} of the rating (plate peak ≈ {float(max(q)):.2f} "
+                                f"MW/m² at {p['Pheat']:g} MW).{over_text}{verdict}{qual} D-056 matched this fixture only against the "
+                                "2 MW/m² of the gap tile's side face, which takes no strike-line load (D-057)"),
                 "claimed": STATE_CLAIM, "computed": state, "comparison": "state", "printedDecimals": 0,
                 "matches": state == STATE_CLAIM, "status": "computed", "sourceKey": "holbe-lore"})
     s5 = shift(5.0)
@@ -550,23 +568,37 @@ def prior_fixtures() -> list[dict]:
 
 
 def limitations(p: Mapping[str, float], mid: dict) -> list[dict]:
-    """The view's list (D-056 §"Stated in the view" plus what the build found)."""
+    """The view's list (D-056 §"Stated in the view", D-057, plus what the build found)."""
     off = mid["coilsOff"]
+    lp = mid["loop"]
     q = mid["platePeaks"]
+    off_max = max(max(d.values()) for d in off["maxLoadRatio"])
+    energised = [f"D{k + 1}" for k, d in enumerate(lp["perDivertor"]) if d["iccMin"] < 0]
+    over_off = off["anyOverRating"]
+    edge_peak = max(d["edge"] for d in off["maxLoadRatio"]) * p["ratingEdge"]  # MW/m^2, coils off, any divertor
+    qual_over = edge_peak > p["qualificationEdge"]
     return [
         {"id": "predicted", "text": "A predicted W7-X scenario (Geiger et al. 2010: 43 kA on a 40 s L/R time at 7 MW), "
          "never measured as an event. The toroidal current is prescribed, not computed, and does not respond to the "
          "coils or to seeding."},
+        {"id": "rating-corrected", "text": "D-056 compared the end tile with 2 MW/m²; that is the rating of the side "
+         "(\"gap tile\") facing the pumping gap, which \"will be loaded with mainly radiation and neutral particles "
+         "fluxes\" and takes no strike-line load here. The top surface of the end tile, which the strike line reaches, is "
+         "\"designed to withstand a heat flux of 5 MW/m²\" (Boscary et al., \"Power load limits of the W7-X target "
+         "elements\", §3; D-057). The earlier end-tile warning (1.17–1.19× of 2 MW/m²) was therefore false and is "
+         "removed. The same paper measured the side of the end top tile at about 2000 °C for 7.5 MW/m² in GLADIS (inlet "
+         "at room temperature), where the interlayer partly melted and ~3 mm de-bonded: a damage point, recorded, not "
+         "modelled."},
         {"id": "naujoks-2026", "text": "W7-X's measured OP2 overloads at 4–5 MW (middle divertor, the first finger of "
          "TM7h, baffles) were not fixed by the control coils, the trim coils or ECCD; only heavy impurity seeding "
-         "reduced them (Naujoks et al., Contrib. Plasma Phys. 2026, doi:10.1002/ctpp.70122). The coil fix shown here "
-         "is for the predicted edge-tile overload only."},
+         "reduced them (Naujoks et al., Contrib. Plasma Phys. 2026, doi:10.1002/ctpp.70122). The coil loop shown here "
+         "acts on the predicted toroidal-current shift of the strike line only."},
         {"id": "baffles", "text": "Moving the strike line with negative I_cc raised the simulated baffle load from 0.6 to "
          "1.5 MW/m² for I_cc +1 → −1 kA, both above the 0.5 MW/m² baffle rating (high-mirror configuration; Gao et al., "
          "Nucl. Fusion 63 (2023) 026031, doi:10.1088/1741-4326/acaf0e). The model has no baffles, so it cannot show "
          "this side effect."},
         {"id": "geometry", "text": "The footprint is one Gaussian of integral width 10 cm (σ ≈ 4 cm) against a geometry "
-         "of a few cm (a 2.6 cm edge tile, itself an estimate from Table 1 of Boscary et al.); the real profile has "
+         "of a few cm (a 2.6 cm end tile, itself an estimate from Table 1 of Boscary et al.); the real profile has "
          "structure (islands, leading edges, the x-point region) that this does not resolve. The same width is used "
          "for every divertor and every I_cc (Gao et al. 2023: the integral load stays about the same as the strike "
          "line moves)."},
@@ -574,38 +606,48 @@ def limitations(p: Mapping[str, float], mid: dict) -> list[dict]:
          "control-coil current (k_cc): an estimate. k_cc was measured at ±600 A with 5 Hz AC on one module and is "
          "extrapolated to DC and to the 2.5 kA cap; the error field made the movement up to two times larger on some "
          "divertors (Śleczka et al. 2018). The ramp rate of the DC coil current is an estimate."},
-        {"id": "heat-flux-not-temperature", "text": "Pass/fail is the zone heat flux against its rating (2, 5 and 10 "
-         "MW/m², Boscary et al.), not a temperature: no edge-tile temperature limit is published. The 3 MW/m² "
-         "qualification of the element ends (Hölbe et al.) is shown beside the 2 MW/m² design value, not resolved; "
-         "against it the edge tile is never over. The tile temperature (θ-strip model) is computed for the main area "
-         "only."},
+        {"id": "heat-flux-not-temperature", "text": "Pass/fail is the zone heat flux against its rating "
+         f"({p['ratingEdge']:g}, {p['ratingTopEnd']:g} and {p['ratingMain']:g} MW/m², Boscary et al.), not a "
+         "temperature: no end-tile temperature limit is published. The "
+         f"{p['qualificationEdge']:g} MW/m² qualification of the element ends "
+         f"(Hölbe et al.) is shown beside the {p['ratingEdge']:g} MW/m² design value and is "
+         + ("BELOW" if p["qualificationEdge"] < p["ratingEdge"] else "not below")
+         + " it (stated, not resolved); "
+         + (f"coils off the end tile exceeds it (peak {edge_peak:.2f} MW/m²)." if qual_over else
+            f"against it, too, the end tile is never over (peak {edge_peak:.2f} MW/m²).")
+         + " The tile temperature (θ-strip model) is computed for the main area only."},
         {"id": "plate-load", "text": f"The footprint's peak is the version-12 plate load, {max(q):.2f} MW/m² at the "
-         "hottest divertor (every divertor detached in the reduced closure; D2 and D3 peak at "
-         f"{q[1]:.2f} and {q[2]:.2f} MW/m², below the 2 MW/m² rating, so they never overload). D-056's probe used "
-         "the conducted 3.5 MW/m² at 7.5 MW, so its margins do not carry over: the overload here is marginal "
-         f"(coils off, the hottest edge tile reaches {max(max(d.values()) for d in off['maxLoadRatio']):.3f} of its "
-         "rating)."},
+         f"hottest divertor (every divertor detached in the reduced closure; D2 and D3 peak at {q[1]:.2f} and "
+         f"{q[2]:.2f} MW/m²). Coils off, the highest zone load is {off_max:.3f} of its rating, so "
+         + ("some zone is over its rating. " if over_off else f"no zone is over its rating at W7-X's {p['Pheat']:g} "
+            "MW: the model shows no overload (D-057). ")
+         + "D-056's probe used the conducted 3.5 MW/m² at 7.5 MW, and D-056 itself the 2 MW/m² side-face rating; "
+         "neither carries over."},
         {"id": "eccd", "text": "ECCD is not offered: at n_e0 = 1.5·10²⁰ m⁻³ the O2 heating scheme is required and "
          "\"current drive capabilities are insufficient\" (Geiger et al. 2010)."},
-        {"id": "scraper", "text": "The scraper element was W7-X's designed answer to this overload (Lore et al. 2019; "
-         "Hölbe et al. 2016): a passive component that intercepts the flux headed for the target edges. The coil loop "
-         "shown here is the model's alternative, not W7-X's chosen protection."},
+        {"id": "scraper", "text": "The scraper element was W7-X's designed answer to the predicted overload (Lore et al. "
+         "2019; Hölbe et al. 2016): a passive component that intercepts the flux headed for the target edges. The coil "
+         "loop shown here is the model's alternative, not W7-X's chosen protection; "
+         + ("at the model's plate load it is not needed (it never energises a coil)." if not energised else
+            f"at the model's plate load it energises {', '.join(energised)}.")},
         {"id": "preramp", "text": "The configuration is limited below ~22 kA and is not modelled there. The loop forecasts "
-         "the window from the start of the pulse and sets I_cc before t_0; switched on only at t_0 with I_cc = 0, the "
-         f"edge tile is over its rating for {mid['entryWithoutPreramp']['timeOverRating']:.1f} s while the coil ramps "
-         f"(peak {mid['entryWithoutPreramp']['maxLoadRatio']:.3f} of the rating; reported, not required)."},
+         "the window from the start of the pulse and may set I_cc before t_0; switched on only at t_0 with I_cc = 0, "
+         + (f"the end tile is over its rating for {mid['entryWithoutPreramp']['timeOverRating']:.1f} s"
+            if mid["entryWithoutPreramp"]["timeOverRating"] > 0 else "no zone is ever over its rating")
+         + f" (peak {mid['entryWithoutPreramp']['maxLoadRatio']:.3f} of the rating; reported, not required)."},
         {"id": "gap", "text": "Load at s < 0 enters the pumping gap (stainless-steel gap panels rated 0.2 MW/m² and "
          "200 °C, Puig Sitjes et al., JINST 2019, arXiv:1910.04270; Lore et al. 2019 report melted components in the "
          "gap); it is reported as a fraction of the divertor's power, not modelled as a load, and the loop has no gap "
          f"constraint. At t_0 coils off every divertor sends {off['gapFraction']['atStart']:.2f} of its power into the "
          "gap; with the loop D1…D4 send "
          + ", ".join(f"{v:.2f}" for v in mid["_runs"][1]["gap"][:, 0])
-         + " (D2 and D3 are never energised, because their edge tiles stay within rating)."},
+         + (" (the loop never energises a coil, because every zone stays within the margin of its rating)."
+            if not energised else f" (energised: {', '.join(energised)}).")},
         {"id": "horizontal-sign", "text": "The sources mix the two targets. The predicted overload, the 3–7 cm stripe "
          "and the shift per kA (Lore et al. 2019) are on the HORIZONTAL target; k_cc and its sign (more current, strike "
          "line towards the gap) are from the VERTICAL target (Śleczka et al. 2018, Gao et al. 2023). Śleczka's measured "
          "±600 A sweep moved the horizontal strike line in the OPPOSITE direction to the vertical one (his ±2000 A "
-         "simulation of the symmetric case moves both towards the gap). On the target that overloads, the sources "
+         "simulation of the symmetric case moves both towards the gap). On the horizontal target, the sources "
          "therefore do not settle whether negative I_cc moves the strike line away from the gap; the model assumes it "
          "does (D-056)."},
         {"id": "sweep", "text": "The AC θ-strip sweep of version 12 is illustrative only: its amplitude (±1.5 cm) is not "
@@ -615,7 +657,8 @@ def limitations(p: Mapping[str, float], mid: dict) -> list[dict]:
 
 
 def event_report(m: hm.Model) -> dict:
-    """The version-14 event report (build, required at the midpoint band; the corners are reported)."""
+    """The version-14 event report (midpoint band and the 8 corners; computed and reported, D-057: no overload is
+    required, the build stops only if the event cannot be computed)."""
     p = m.inp.params
     q_of_f = plate_peaks(m)
     q0 = q_of_f(p["fRad"])
@@ -649,11 +692,43 @@ def event_report(m: hm.Model) -> dict:
     return rep
 
 
+REQUIRED_KEYS = ("scenario", "footprint", "targetGrid", "zones", "midpoint", "corners", "required", "fixtures",
+                 "priorFixtures", "limitations")
+
+
+def _finite_numbers(x, path: str = "") -> list[str]:
+    """Paths of every non-finite number inside x (bools, None and strings are skipped; numpy arrays and scalars are
+    converted; any other type raises TypeError, so nothing passes unchecked)."""
+    if isinstance(x, np.ndarray):
+        x = x.tolist()
+    elif isinstance(x, np.bool_):
+        return []
+    elif isinstance(x, np.generic):
+        x = float(x)
+    if isinstance(x, bool) or x is None or isinstance(x, str):
+        return []
+    if isinstance(x, (int, float)):
+        return [] if math.isfinite(x) else [path]
+    if isinstance(x, dict):
+        return [b for k, v in x.items() if not str(k).startswith("_") for b in _finite_numbers(v, f"{path}.{k}")]
+    if isinstance(x, (list, tuple)):
+        return [b for i, v in enumerate(x) for b in _finite_numbers(v, f"{path}[{i}]")]
+    raise TypeError(f"version-14 event: unexpected value of type {type(x).__name__} at {path or '<root>'}")
+
+
 def check_required(rep: dict) -> None:
-    """D-056: from the window start, coils off, some zone must exceed its rating; with the loop every zone must stay
-    within rating. Computed, not tuned: if either fails, the build stops."""
-    r = rep["required"]
-    if not (r["coilsOffOverRating"] and r["loopWithinRating"]):
-        raise ValueError("version-14 event not produced at the midpoint band (D-056; the build stops, nothing is tuned): "
-                         f"coils off over rating {r['coilsOffOverRating']}, loop within rating {r['loopWithinRating']} "
-                         f"(max load/rating {rep['midpoint']['loop']['maxLoadRatio']:.4f})")
+    """D-057 (retires D-056's required overload): the build stops only if the event could not be computed, i.e. a
+    field is missing or a number is not finite. Whether a zone is over its rating, coils off or with the loop, is
+    reported and never required (requiring it would mean choosing the rating to produce it)."""
+    missing = [k for k in REQUIRED_KEYS if k not in rep]
+    missing += [f"required.{k}" for k in ("coilsOffOverRating", "loopWithinRating", "pass")
+                if k not in rep.get("required", {})]
+    try:
+        bad = [] if missing else _finite_numbers({k: rep[k] for k in ("scenario", "footprint", "targetGrid", "zones",
+                                                                      "midpoint", "corners")})
+    except TypeError as e:
+        raise ValueError(f"version-14 event could not be computed (D-057; the build stops, nothing is tuned): {e}") from e
+    if missing or bad or not rep["required"]["pass"]:
+        raise ValueError("version-14 event could not be computed (D-057; the build stops, nothing is tuned): "
+                         f"missing {missing or 'none'}, non-finite {bad[:5] or 'none'}"
+                         f"{'' if missing else ', computed ' + str(rep['required']['pass'])}")
