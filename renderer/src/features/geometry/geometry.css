@@ -497,3 +497,8 @@ p.heat-story { display: grid; grid-template-columns: 1.4rem 1fr; align-items: ce
 .geo-limits__sources { margin: var(--lab-space-1) 0 0; padding-left: var(--lab-space-4); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
 .geo-limits__sources li + li { margin-top: var(--lab-space-1); }
 .geo-limits + .geo-limits, .geo-limits + .hf-details, .hf-details + .geo-limits { margin-top: var(--lab-space-2); }
+/* D-059: TM5h, W7-X's middle target, as a layer on the model: live line, lever table and notes. */
+.geo-tm5h { display: grid; gap: var(--lab-space-1); max-width: 70ch; }
+.geo-tm5h__table td[data-over=true] { color: var(--lab-status-mismatch-fg); background: var(--lab-status-mismatch-bg); font-weight: 650; }
+.geo-tm5h__over { font-weight: 400; font-size: .72rem; }
+.geo-tm5h__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }

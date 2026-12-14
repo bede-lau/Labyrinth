@@ -7,6 +7,16 @@
 
 ## Current state
 
+### 2026-12-14: D-059 built — W7-X's weak spot, the middle target TM5h (owner chose (c))
+- TM5h's share is sourced, not fitted: Naujoks Fig. 5 (EMC3-Lite, standard config, 10 MW): 22.54 kW and 3.0 MW/m² peak
+  on TM5h per ~1 MW divertor unit. Steady T from the 650 °C / < 1 MW/m² rating. Renderer-only layer (task 01 G12).
+- Computed at W7-X today (7.7 MW mean), hottest TM5h: none 1365 / trim 1375 / full 1042 °C; seeded at f_rad 0.6:
+  793 / 799 / 608 °C (608 is under 650 only within the 2.5–3.5 MW/m² reading: 512–705 °C). Onset 3.5–4.8 MW vs
+  Naujoks' ~4–5 MW ECRH. So: changing the field helps but is not enough; neither is seeding alone (as on W7-X).
+- Reviewer approved after one round of changes (steady-value wording "would overheat if this power were sustained",
+  both-ways uncertainty, config mismatch EIM vs KJM, main-target scoping). Open minor: the TM5h aria-live span still
+  carries °C values (announces often under modulation).
+
 ### 2026-12-14: Naujoks 2026 read in full — W7-X's real overloads were not fixed by coils (owner decision pending)
 - W7-X components reach their limits at ~4–5 MW ECRH: above all the middle target TM5h (650 °C, < 1 MW/m²), at times
   TM7h first-element hot spots > 1200 °C, baffles; they persisted "despite considerable efforts" with the control and

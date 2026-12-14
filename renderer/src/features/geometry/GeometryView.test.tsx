@@ -317,9 +317,9 @@ test('the plasma explorer states its heating scenario: power, range, factor over
   const text = line.textContent!.replace(/\s+/g, ' ');
   // The peaks are SCENARIO_PEAKS_C, which scenarioRegime.test.ts recomputes from the simulation (claimed vs computed).
   expect(SCENARIO_PEAKS_C).toEqual({ full: [179, 190], noneHottest: 284 });
-  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7 MW, over 5 schematic divertors. With the coils off, between 4 and 12 s each divertor's hottest tile peaks at 179–190 °C with the error field fully corrected (at most 284 °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no tile nears the 1200 °C limit at this power, so the control loop is a safety net that stays idle.`);
+  expect(text).toContain(`Heating scenario (model): ${h.mean.toFixed(1)} MW mean, ${h.lo.toFixed(1)}–${h.hi.toFixed(1)} MW to the edge, 1.1× the model's Pheat of 7 MW, over 5 schematic divertors. With the coils off, between 4 and 12 s each divertor's hottest main-target tile peaks at 179–190 °C with the error field fully corrected (at most 284 °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no main-target tile nears the 1200 °C limit at this power, so the control loop, which watches those tiles, is a safety net that stays idle.`);
   // Overload: the artifact's power envelope (limitations), rounded in the view; W7-X's capability is a sum, not a total.
-  expect(text).toContain("In the model's power envelope (its four divertors, every coil off, the hottest tile after 10 s) overload needs a heating power of about 16 MW with the error field uncorrected, about W7-X's full heating capability (~16 MW, a sum of system figures, not a published total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power; with full correction the five share it more evenly and stay below.");
+  expect(text).toContain("In the model's power envelope (its four divertors, every coil off, the hottest tile after 10 s) overload needs a heating power of about 16 MW with the error field uncorrected, about W7-X's full heating capability (~16 MW, a sum of system figures, not a published total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power; with full correction the five share it more evenly and stay below. These are the main targets only: W7-X's own weak spot, the middle target TM5h (650 °C limit), is a separate layer in the TM5h section, where at this power its steady value without seeding is over that limit with every correction setting.");
   const lim = saved.model.limitations;
   expect(lim).toContain(`≈ ${OVERLOAD_PHEAT_MW.full.toFixed(1)} MW with full correction and ≈ ${OVERLOAD_PHEAT_MW.none.toFixed(1)} MW with none`);
   expect(lim).toContain(`about ${HEATING_CAPABILITY_MW} MW`);
@@ -351,7 +351,7 @@ test('the heat story says the loop stays idle at this power, and that the catche
   expect(story).toHaveTextContent(/At W7-X's power that tile stays within its rating in this model, so the loop's coil current stays at zero\./);
   expect(story).toHaveTextContent(/Were the tile's load to near its rating, the loop would answer with a steady \(DC\) current in that catcher's magnet: negative current pulls the stripe back from the gap, off the end tile/);
   expect(story).not.toHaveTextContent(/weak tile|built for less heat/);
-  expect(story).toHaveTextContent(/kept only as an illustration: it is not what W7-X measured \(14 cm peak to peak at 600 A\) and it is not the protection\. The tile-temperature check behind it stays idle at this power\./);
+  expect(story).toHaveTextContent(/kept only as an illustration: it is not what W7-X measured \(14 cm peak to peak at 600 A\) and it is not the protection\. The tile-temperature check behind it \(on the 1200 °C main tiles; it does not watch TM5h\) stays idle at this power\./);
   expect(story).not.toHaveTextContent(/as on W7-X\. The same heat lands/);
   expect(story).not.toHaveTextContent(/stay too hot/);
   const item = screen.getByTestId('seeding-story');
@@ -511,7 +511,11 @@ test('G11 under Full heating the paragraph states 17 MW steady, the capability a
   expect(text).toContain("The end-tile event below stays computed at the artifact's 7 MW on four divertors.");
   // The mismatch with W7-X's measured overloads (Naujoks et al. 2026, read in full 2026-12-14) is stated, not fitted.
   const mismatch = screen.getByTestId('full-heating-mismatch').textContent!.replace(/\s+/g, ' ');
-  expect(mismatch).toBe('Mismatch with W7-X (stated, not fitted): on W7-X components already reach their limits at about 4–5 MW of ECRH, above all the middle target TM5h (limit 650 °C, under 1 MW/m²) and, at times, hot spots above 1200 °C on the first element of TM7h; they stayed near or above their limits despite considerable efforts with the control coils, the trim coils and ECCD, and only heavy impurity seeding considerably reduced them (Naujoks et al., Contrib. Plasma Phys. 2026). This model has none of those weak spots (one target per divertor, one 1200 °C limit; its end tiles are not recomputed at this heating), so in this view its route to overheating is the error field\'s imbalance between divertors, at 16–17 MW. That imbalance is what W7-X\'s correction coils do even out (Gao et al., Nucl. Fusion 66 (2026) 076015: the relative spread of power between divertor units, Rstd, about 0.75 at the worst trim-coil phase, 0.067 with trim and control coils, the claimed values of the power panel\'s fixtures).');
+  expect(mismatch).toBe('Mismatch with W7-X (stated, not fitted): on W7-X components already reach their limits at about 4–5 MW of ECRH, above all the middle target TM5h (limit 650 °C, under 1 MW/m²) and, at times, hot spots above 1200 °C on the first element of TM7h; they stayed near or above their limits despite considerable efforts with the control coils, the trim coils and ECCD, and only heavy impurity seeding considerably reduced them (Naujoks et al., Contrib. Plasma Phys. 2026). This model\'s main targets have none of those weak spots (one target per divertor, one 1200 °C limit; its end tiles are not recomputed at this heating), so on them its route to overheating is the error field\'s imbalance between divertors, at 16–17 MW; W7-X\'s own weak spot, TM5h, is added as a layer in the TM5h section. That imbalance is what W7-X\'s correction coils do even out (Gao et al., Nucl. Fusion 66 (2026) 076015: the relative spread of power between divertor units, Rstd, about 0.75 at the worst trim-coil phase, 0.067 with trim and control coils, the claimed values of the power panel\'s fixtures).');
+  // D-059 (G12): the TM5h section is mounted and follows the heating choice (the table at 17 MW, pinned in middleTarget.ts).
+  expect(screen.getByTestId('middle-target')).toBeInTheDocument();
+  expect(screen.getByTestId('tm5h-none-base').textContent).toBe('2977 over 650 °C');
+  expect(screen.getByTestId('tm5h-status')).toHaveAttribute('data-state', 'idle');
   // Today's numbers and the "loop stays idle" claim are not shown under Full heating.
   expect(text).not.toMatch(/7\.7 MW|179–190|284 °C|stays idle|Every divertor is already detached/);
   expect(text).toContain("(version 14, D-056) shown below; at W7-X today's heating it lowers the peaks by only a few percent; at this run's heating its effect is shown live, as computed, not claimed. Impurity seeding");
@@ -535,4 +539,19 @@ test('G11 at W7-X today the end-tile status carries no 7 MW note (it is the scen
   await screen.findByTestId('edge-tile-status');
   expect(screen.queryByTestId('edge-tile-heating-note')).toBeNull();
   expect(screen.queryByTestId('story-event-heating')).toBeNull();
+});
+
+test('G12 at W7-X today the TM5h section is mounted in the view with today\'s lever table, idle before Start and live after it', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const section = await screen.findByTestId('middle-target');
+  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'today');
+  expect(within(section).getByRole('table', { name: /Hottest TM5h \(°C, steady\) at this scenario's 7\.7 MW mean/ })).toBeInTheDocument();
+  expect(screen.getByTestId('tm5h-none-base').textContent).toBe('1365 over 650 °C');
+  expect(screen.getByTestId('tm5h-full-seeded').textContent).toBe('608');
+  expect(screen.getByTestId('tm5h-status')).toHaveAttribute('data-state', 'idle');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(screen.getByTestId('tm5h-status')).not.toHaveAttribute('data-state', 'idle');
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
 });

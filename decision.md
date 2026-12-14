@@ -1356,3 +1356,54 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   protection would contradict Naujoks. Left to the owner.
 - Live check, loop on, Full heating, correction None: the coils switch on and the illustrative AC sweep holds D2 at
   ≈ 1170 °C (47 s); the balance line never latched a crossing. Not claimed in the view beyond "shown live, as computed".
+
+## D-059 · W7-X's weak spot in the W7-X view: the middle target TM5h (650 °C, < 1 MW/m²), loaded from a sourced EMC3-Lite share, so TM5h goes over its limit at W7-X's own power (maintainer, on the owner's decision "(c) Model weak spot", 2026-12-14)
+- Why: D-058's overheating (error-field imbalance at 16–17 MW on uniform 1200 °C targets) is not how W7-X overheats
+  (D-058 amendment). Naujoks et al., Contrib. Plasma Phys. 2026, e70122 (doi:10.1002/ctpp.70122): TM5h, the
+  baffle-like middle target, has limited cooling, a heat-load capability "of less than 1 MW/m2" and a 650 °C limit, and
+  "is loaded to the limit in almost all plasma discharges"; components reach their limits at about 4–5 MW of ECRH.
+- Source of TM5h's share (read from the figure, not fitted): Naujoks Fig. 5, EMC3-Lite, standard configuration
+  (β = 2 %, I_tor = 0), heating 10 MW, one of the 10 divertor units (load symmetry assumed), current geometry: TM5h
+  22.54 kW, max. load 3.0 MW/m²; the listed components sum to 997.6 kW (no radiation in EMC3-Lite). EMC3-Lite here has fixed transport coefficients, so loads scale linearly with the unit's power. The
+  max. loads are printed to whole MW/m² (7.0, 18.0, 3.0 …): 3.0 is read as 2.5–3.5. The uncertainties pull both ways:
+  Naujoks l.153 says the EMC3-Lite parameter set "was chosen because it is conservative" (the figure may be high),
+  while transport into the target-shadowed regions was higher than predicted and loads the start of TM5h more (it may
+  be low). Fig. 5 is the standard configuration (EIM000+2520); this view's equilibrium is high-mirror (KJM), where
+  Naujoks also finds TM5h loaded by the strike-line extension; the share is not recomputed for it (stated in the view).
+  Normalised by the listed modules' sum (0.9976 MW; 1 MW = 10 MW/10 differs by 0.24 %).
+- Model (renderer-only layer in features/geometry, as D-058; no model.ts/model.py/contract change, so task 10's
+  artifact and parity are untouched): each modelled divertor k's TM5h is loaded as a W7-X unit carrying that divertor's
+  relative share of the machine's convective power: P_unit,k = (Σ_j P_j / 10)·(P_k / mean_j P_j), P_k the divertor's
+  convective power (EdgeSolution.shares: after the radiated fraction, before the target closure; Naujoks' P_SOL =
+  P_heat − P_rad); q_5,k = 3.0 MW/m² × P_unit,k / 0.9976 MW. Temperature: steady, linear, T_5,k = T_cool + q_5,k·R_5
+  with R_5 = (650 − 30) °C / 1 MW/m² = 6.2e-4 m²K/W, from the two sourced specs (limit reached at the rated load). The
+  capability is "less than" 1 MW/m², so R_5 is a lower bound (T_5 is not: the load reading pulls both ways). No
+  thermal inertia and no invented time constant: the view gives T_5 as the steady value at the current power and says
+  a TM5h "would overheat if this power were sustained", never that it is overheating at that instant (review, D-059);
+  above the rating the linear response is an extrapolation.
+- Deliberately not used: the model's target closure. The model is detached at 4–8 MW (D-053) while W7-X's TM5h
+  overloads are attached-plasma results; TM5h follows the convective power, so the model's detachment does not relieve
+  it. Stated in the view as a mismatch.
+- What the levers can do in this layer: TM5h depends only on each divertor's total convective power, and the sweep
+  moves the footprint without changing it (the artifact's share shift η is 0), so in the model the sweep cannot
+  relieve TM5h (structural, stated). The error-field correction redistributes power between divertors (changes P_k / mean P);
+  seeding raises f_rad (lowers Σ P). The control loop is unchanged: it acts on the 1200 °C tiles and does not watch
+  TM5h (stated).
+- Expected (probe, mean power, f_rad 0.3 / fRadMax 0.6 as D-047, not changed; the build's tests pin the exact values):
+  onset of q_5 = 1 MW/m² at P_heat ≈ 4.75 MW for the mean unit (≈ 3.6 MW for the hottest uncorrected, ≈ 4.7 MW
+  full-corrected), against Naujoks' "about 4–5 MW" (ECRH, not P_SOL): consistent, computed. At W7-X today (7.7 MW):
+  hottest TM5h ≈ 1365 °C uncorrected, ≈ 1040 °C fully corrected, ≈ 790 °C uncorrected with seeding at 0.6, ≈ 607 °C
+  corrected and seeded — under 650 °C only inside the input uncertainty (3.0 read as 2.5–3.5 MW/m² spans the limit), so
+  the view must not call it prevented; it says what each lever does and that the combination reaches the limit's
+  neighbourhood. Naujoks l.32: radiation begins to creep into the confined region above f_rad ≈ 0.6.
+- Words: a TM5h "would overheat if this power were sustained" only when its computed steady T_5 ≥ 650 °C; the 1200 °C wording of D-058 is kept
+  for the main tiles. Tests: task 01 G12.
+- Built (2026-12-14), computed (meanPowerModel, coils off; pinned by middleTarget.test G12): W7-X today, hottest TM5h
+  none 1365 / trim 1375 / full 1042 °C without seeding, 793 / 799 / 608 °C at f_rad 0.6; full + seeded across the
+  2.5–3.5 MW/m² reading: 512–705 °C (straddles 650). Full heating (17 MW): 2977 / 3000 / 2264 and 1714 / 1727 / 1307 °C,
+  band 1094–1519 °C (wholly over). Onset of 1 MW/m² (P_heat): none 3.6, trim 3.5, full 4.7, mean unit 4.8 MW.
+  Amendments to the expectation above: trim alone moves the hot spot (D2 → D4) and raises it slightly, so only full
+  correction lowers the hottest TM5h; the "limit's neighbourhood, not a margin" sentence is printed only when the
+  computed band straddles 650 °C, otherwise "still over the limit across the input uncertainty"; cells far above the
+  rating are linear extrapolation and the view says they measure how far over the load is, not a temperature the part
+  would reach; the artifact's shareShift η is 0, so the sweep leaves TM5h exactly unchanged (asserted).

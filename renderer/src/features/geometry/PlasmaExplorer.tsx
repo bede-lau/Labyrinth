@@ -21,6 +21,8 @@ import { CoreSlice } from './CoreSlice';
 import { ControlCoilsNote, EdgeTileEvent, EdgeTileStatus, EventNotes } from './EdgeTileEvent';
 import { ErrorFieldControl } from './ErrorFieldControl';
 import { DivertorBalanceStatus } from './DivertorBalanceStatus';
+import { MiddleTargetStatus } from './MiddleTargetStatus';
+import { CORRECTIONS, TM5H_LIMIT_C, middleTargetLevers, tm5hOverLimit } from './middleTarget';
 import { EventComparison } from '../heatfield/EventComparison';
 import type { SceneModel } from './model';
 import { HEAT_STOPS, mountPlasmaLayers, toggleLayer, type Layers } from './plasmaLayers';
@@ -144,10 +146,10 @@ function FullHeatingIntro({ heating, art, model, eventMW }: { heating: ReturnTyp
     limits at about 4–5 MW of ECRH, above all the middle target TM5h (limit 650 °C, under 1 MW/m²) and, at times, hot spots above
     1200 °C on the first element of TM7h; they stayed near or above their limits despite considerable efforts with the control
     coils, the trim coils and ECCD, and only heavy impurity seeding considerably reduced them (Naujoks et al., Contrib. Plasma Phys.
-    2026). This model has none of those weak spots (one target per divertor, one{' '}
-    {formatNumber(p.tileLimit, 0)} °C limit; its end tiles are not recomputed at this heating), so in this view its route to
+    2026). This model's main targets have none of those weak spots (one target per divertor, one{' '}
+    {formatNumber(p.tileLimit, 0)} °C limit; its end tiles are not recomputed at this heating), so on them its route to
     overheating is the error field's imbalance between divertors, at{' '}
-    {HEATING_CAPABILITY_MW}–{mw} MW. That imbalance is what W7-X's correction coils do even out (Gao et al., Nucl. Fusion 66 (2026)
+    {HEATING_CAPABILITY_MW}–{mw} MW; W7-X's own weak spot, TM5h, is added as a layer in the TM5h section. That imbalance is what W7-X's correction coils do even out (Gao et al., Nucl. Fusion 66 (2026)
     076015: the relative spread of power between divertor units, Rstd, about 0.75 at the worst trim-coil phase, 0.067 with trim and
     control coils, the claimed values of the power panel's fixtures).</span>
   </span>;
@@ -161,6 +163,8 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
   const eventMW = sim.event ? formatNumber(sim.event.p.Pheat, 0) : null;
   const anchorMismatch = art.model.detachmentFixtures.find((f) => f.id === 'anchor-attached' && f.status === 'computed' && f.matches === false);
   const idle = useMemo(() => meanPowerModel(art, scenario), [art, scenario]);
+  // D-059: whether every unseeded TM5h cell of the scenario's lever table is over its limit (computed, middleTarget.ts).
+  const tm5hAllOver = useMemo(() => { const l = middleTargetLevers(art, scenario); return CORRECTIONS.every((c) => tm5hOverLimit(l.hottest[c][0])); }, [art, scenario]);
   const openPredictor = useCallback(() => {
     const worker = new Worker(new URL('./thermalForecast.worker.ts', import.meta.url), {type: 'module'});
     worker.postMessage({art, scenario});
@@ -252,7 +256,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
           ? <>At {fullHeating && eventMW ? `the event's ${eventMW} MW` : "W7-X's power"} that tile stays within its rating in this model, so the loop's coil current stays at zero. Were the tile's load to near its rating, the loop would answer with a steady (DC) current in that catcher's magnet: </>
           : <>The control loop answers with a steady (DC) current in that catcher's magnet: </>}negative current pulls the stripe back from the gap, off the end tile (its magnet lights up), on the vertical target (Śleczka 2018); assumed for the horizontal target, see limitations. The old back-and-forth swing of the stripe (±1.5 cm, five times a second) is kept only as an illustration: it is not what W7-X measured (14 cm peak to peak at 600 A) and it is not the protection. {fullHeating
           ? <>At this run's heating the tile-temperature check behind it may act (coils, then gas): what it does is shown live, as computed.</>
-          : <>The tile-temperature check behind it stays idle at this power.</>}</span></li>
+          : <>The tile-temperature check behind it (on the {model.params.tileLimit} °C main tiles; it does not watch TM5h) stays idle at this power.</>}</span></li>
         <li data-testid="error-field-story"><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />What does move heat from one catcher to another is a tiny error in W7-X's own magnetic field, about {Math.round(1 / model.params.errorFieldB1).toLocaleString('en-GB')} times weaker than the field itself. Left uncorrected (Error-field correction: None or Trim only), it makes the plasma edge deliver more heat to some catchers and less to others: those catchers glow brighter or dimmer, and the power panel shows how much moved. The heat travels through the plasma edge, never from one plate to another. W7-X cancels the error with extra coils, set once per discharge; the model's default is that full correction.</li>
         <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" /><span>When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. In this model the catchers are already <b>detached</b> at normal power, before any gas is puffed (model, a reduced closure): the heat is spread over the wetted area W7-X measured, so the plasma at the catchers cools to about {formatNumber((1000 * model.params.ionisationCost) / model.params.sheathGamma, 1)} eV, where knocking loose and ionising the gas costs about half the energy each ion brings (some of it comes back as the ions recombine on the plate). Their glowing dots are faint, and with the gas the stream of ions dwindles further to a trickle. The model is still detached with no gas at all (f = 0), when only about {Math.round(100 * totalRadiatedFraction(0, model.params))} % of the heat is radiated (counting the energy spent ionising at the catchers, which W7-X's bolometers also count); W7-X stays attached until about half the heat is radiated (f<sub>rad</sub> ≈ 0.5) and detaches fully at about 80–90 %: the model detaches where W7-X does not, a stated mismatch (the likely cause is the cross-field transport in the islands, which the model leaves out). Detached, W7-X's edge cools while the edge density stays about the same, whereas the model lets the edge density fall instead.{fullHeating && <> At this run's full heating ({formatNumber(heating.mean, 0)} MW), once steady, with every coil off and no seeding (model), the catchers are attached (uncorrected, {fullHeatingDetached()}, which the error field starves, stays detached).</>}</span></li>
       </ol>
@@ -285,18 +289,23 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         <DivertorBalanceStatus sim={sim} started={powered} ids={plateIds} />
       </div>
     </div>
+    {/* D-059: W7-X's weak spot, the middle target TM5h (650 °C, < 1 MW/m²), as a layer on the model's convective power. */}
+    <MiddleTargetStatus sim={sim} started={powered} ids={plateIds} art={art} scenario={scenario} />
     <EdgeTileStatus sim={sim} runHeatingMW={fullHeating ? heating.mean : undefined} />
     <p className="plasma-scenario" data-testid="heating-scenario" data-scenario={scenario}>
       {fullHeating ? <FullHeatingIntro heating={heating} art={art} model={model} eventMW={eventMW} /> : <>
       Heating scenario (model): {heating.mean.toFixed(1)} MW mean, {heating.lo.toFixed(1)}–{heating.hi.toFixed(1)} MW to the edge,
       {' '}{heating.factor}× the model's P<sub>heat</sub> of {model.params.Pheat} MW, over {art.diverters.items.length} schematic
-      divertors. With the coils off, between 4 and 12 s each divertor's hottest tile peaks at {SCENARIO_PEAKS_C.full[0]}–{SCENARIO_PEAKS_C.full[1]} °C with the error
-      field fully corrected (at most {SCENARIO_PEAKS_C.noneHottest} °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no tile nears
-      the {model.params.tileLimit} °C limit at this power, so the control loop is a safety net that stays idle. In the model's power envelope (its
+      divertors. With the coils off, between 4 and 12 s each divertor's hottest main-target tile peaks at {SCENARIO_PEAKS_C.full[0]}–{SCENARIO_PEAKS_C.full[1]} °C with the error
+      field fully corrected (at most {SCENARIO_PEAKS_C.noneHottest} °C uncorrected): with W7-X's measured wetted area (version 12, D-053) no main-target tile nears
+      the {model.params.tileLimit} °C limit at this power, so the control loop, which watches those tiles, is a safety net that stays idle. In the model's power envelope (its
       four divertors, every coil off, the hottest tile after 10 s) overload needs a heating power of about {Math.round(OVERLOAD_PHEAT_MW.none)} MW with
       the error field uncorrected, about W7-X's full heating capability (~{HEATING_CAPABILITY_MW} MW, a sum of system figures, not a published
       total). In this view too, uncorrected, the hottest of the five schematic targets passes the limit at a mean heating of about that power;
-      with full correction the five share it more evenly and stay below.</>} The coils' AC sweep of the θ-strip model (±1.5 cm, D-046) is illustrative only: it is not the measurement (Śleczka et al. 2018:
+      with full correction the five share it more evenly and stay below. These are the main targets only: W7-X's own weak spot, the middle
+      target TM5h ({TM5H_LIMIT_C} °C limit), is a separate layer in the TM5h section{tm5hAllOver
+        ? ', where at this power its steady value without seeding is over that limit with every correction setting.'
+        : '.'}</>} The coils' AC sweep of the θ-strip model (±1.5 cm, D-046) is illustrative only: it is not the measurement (Śleczka et al. 2018:
       14 cm peak to peak on the vertical target at 600 A) and not the protection, which is the DC control-coil current of the end-tile event
       (version 14, D-056) shown below; {fullHeating
         ? <span data-testid="sweep-full-heating">at W7-X today's heating it lowers the peaks by only a few percent; at this run's heating its effect is shown live, as computed, not claimed.</span>
