@@ -1515,3 +1515,51 @@ Both docs errors were the expected stale-run complaints that this run answers; t
 - The TM5h numbers are a reduced-model layer with a stated 2.5-3.5 MW/m2 reading uncertainty; the view says so and does not call the combined case prevented.
 
 Verdict: PASS
+
+## Run 19 — whole task
+Verifier run: 2026-12-14, commit 2cd535d
+Tree state: `git status --short` empty at 2cd535d (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, WSL unavailable); its parts were run directly. Since Run 18 (eb18665) the change adds the manual seeding lever (SeedingControl.tsx and test, D-060, TASK.md G13) and the TM5h live-region change. Nothing under main/, artifacts/ or contracts/ changed, so G1 to G6 are unchanged; their tests were re-run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | pytest test_geometry.py re-run, 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest geometry and validation: 22 files, 127 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | same; source unchanged | PASS |
+| G11 | Heating choice, Full heating limits and result, balance line, stated mismatch | scenarioRegime.test.ts, GeometryView.test.tsx, DivertorBalanceStatus.test.tsx | all G11 tests passed in the 127; source unchanged | PASS |
+| G12 | TM5h middle-target layer | middleTarget.test.ts, MiddleTargetStatus.test.tsx, GeometryView.test.tsx G12 | hand recomputation in Run 18 (formulas unchanged); no "overheating"/"prevent" wording assertions still pass | PASS |
+| G13 | Manual seeding lever: disabled with loop on, mid-run seeding lowers live TM5h with lag, tau_rad printed from parameter, resets to Off, TM5h live region has no °C readings | SeedingControl.test.tsx (4 G13 tests), GeometryView.test.tsx G13 test, MiddleTargetStatus.test.tsx G13 aria test | test source read; SeedingControl.tsx read (see G13 reading) | PASS |
+
+### G13 reading
+- Loop on disables the lever: SeedingControl.tsx sets `disabled: loopOn` on both radios (lines 29 and 34); the test at SeedingControl.test.tsx:37 checks the disabled state and the loop note, and :101 clicks At the ceiling with the loop on and asserts sim.seeding stays at fRad and Off stays checked. GeometryView.test.tsx:559 checks enabled with loop off, disabled with loop on, and reset to Off on restart.
+- Seeding lowers live TM5h: SeedingControl.test.tsx:53 clicks At the ceiling mid-run, asserts sim.seeding equals fRadMax, asserts f after one tau_rad equals fRadMax − (fRadMax − fRad)·exp(−n·dt/tau_rad) to 9 places and is neither at once nor complete, then compares against an unseeded twin simulation at the same time and phase: hottest TM5h 1004 °C before and 586 °C after (below the unseeded twin and below 650), Off returns the target, reset restores Off. The twin makes it non-tautological.
+- tau_rad from the parameter: the component reads `tauRad` from sim.model.params (SeedingControl.tsx:27) and prints formatNumber(tauRad, 2) and 3·tau_rad (line 48); the test pins "0.09 s (95 % of the step in 3τrad ≈ 0.3 s)", consistent with artifact.py:616 (10–90 % rise 2.2·tau_rad = 200 ms).
+- No °C in the status region: MiddleTargetStatus.test.tsx:123 asserts the role=status element is tm5h-state with aria-live polite, that its text is exactly "D2 … TM5h would overheat if this power were sustained, over its 650 °C limit" (ids and the constant limit only) or "steady values under the 650 °C limit", and that it does not contain the tm5h-readings element, which holds the per-divertor °C values outside the region. The 650 °C limit is a constant, not a changing reading.
+
+### Real output
+```
+$ git status --short      (empty)   HEAD 2cd535d
+$ python -X utf8 -m pytest -q main/tests/test_geometry.py     (scratchpad venv, PYTHONUTF8=1)
+18 passed in 5.00s
+$ python -X utf8 scripts/check_boundaries.py
+boundary: OK (280 files scanned)
+$ npm --prefix renderer run -s typecheck
+(no output)  exit 0
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  22 passed (22)
+      Tests  127 passed (127)
+   Duration  64.12s
+```
+check_docs.py result is recorded in the report to the caller after this file was written.
+
+### Findings
+- No defect found. Not checked: `verify.sh all` (WSL unavailable), the full renderer suite, a browser or screen reader, mutation probes (no isolated copy made). The tau_rad value 0.09 was confirmed only through the test and artifact.py's description, not by parsing artifacts/heatfield.json.
+
+Verdict: PASS

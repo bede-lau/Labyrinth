@@ -12,7 +12,7 @@
   0.09 s), disabled while the control loop is on (the loop owns seeding; switching the loop off returns it to Off).
 - Live (W7-X today, full correction): hottest TM5h 922–1140 °C over a heating cycle unseeded, ≈540–677 °C seeded:
   around the 650 °C limit, over it for part of each cycle (D-059's "not a margin").
-- Reviewer approved. Open minors: aria-describedby on the wrapper div of the three segmented controls should go to the
+- Reviewer approved; verified (task 01 Run 19, PASS at 2cd535d). Open minors: aria-describedby on the wrapper div of the three segmented controls should go to the
   radiogroup (needs a SegmentedControl prop, design-lead); no test drives the real loop switch from the ceiling to Off.
 
 ### 2026-12-14: D-059 built — W7-X's weak spot, the middle target TM5h (owner chose (c))
