@@ -1,11 +1,22 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-13 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-14 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-14: Naujoks 2026 read in full — W7-X's real overloads were not fixed by coils (owner decision pending)
+- W7-X components reach their limits at ~4–5 MW ECRH: above all the middle target TM5h (650 °C, < 1 MW/m²), at times
+  TM7h first-element hot spots > 1200 °C, baffles; they persisted "despite considerable efforts" with the control and
+  trim coils and ECCD; "only heavy impurity seeding considerably reduced" them (Naujoks et al. 2026, §5).
+- In this view the model overheats through the error-field imbalance at 16–17 MW. The Full heating paragraph now states the
+  mismatch (GeometryView G11 pins it). The planned loop-driven control-coil correction (D-059) was NOT built: no source
+  shows it as in-discharge protection, and Naujoks reports the real overloads persisted despite the coils. Owner to choose:
+  (a) keep the 17 MW demo as a labelled what-if; (b) build the loop-driven correction labelled illustrative;
+  (c) model the real weak spot (a 650 °C / < 1 MW/m² middle target) so overheating appears at W7-X power.
+- Live, loop on, Full heating, None: D2 held at ≈1170 °C by the illustrative sweep; no crossing latched.
 
 ### 2026-12-13: D-058 built — Full heating (17 MW): the uncorrected error field overheats a divertor, the coils prevent it
 - **View (renderer only, no physics or contract change):** a "Heating (model)" choice beside Start: *W7-X today* (7.7 MW
@@ -62,8 +73,9 @@ Sources read in full text (pypdf on the fetched PDFs) unless marked:
   standard. Rstd 0.27 with trim coils alone (−109 A at −18°), 0.067 with trim + control coils (480 A). Deliberately
   mis-phased fields concentrate the load: Rstd ~0.75 (forward), ~1.36 reversed with >500 kW on units 5u and 1l vs
   ~50 kW on the others [summary].
-- **Naujoks et al., CPP 2026 (doi:10.1002/ctpp.70122): not readable (Wiley 403).** Search snippet only: OP2.2/2.3
-  attached operation brought TM5h/TM7h surface temperatures close to technical limits despite trim/control coils.
+- **Naujoks et al., CPP 2026 (doi:10.1002/ctpp.70122): read in full on 2026-12-14 (see D-058 amendment).** OP2.2/2.3
+  attached operation brought TM5h/TM7h surface temperatures approaching their limits at ~4–5 MW ECRH despite
+  trim/control coils and ECCD; only heavy seeding considerably reduced the loads.
 **Consequence for the model (computed with the model's own tile conduction, `steadySurface`):** Rstd 0.31 with one hot
 divertor ⇒ hot share ≈ 1.62× the mean (std = a/2 for one unit at 1+a). At v12/v14 W7-X loads (2.37 MW/m² deposited,
 3.5 conducted) the hot divertor gets 3.8–5.7 MW/m² ⇒ 305–455 °C: below the 10 MW/m² rating and the 1200 °C limit.

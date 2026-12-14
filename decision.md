@@ -1283,7 +1283,8 @@ W7-X target elements", pure.mpg.de item 2142866, §3) showed that D-056 applied 
      (already in D-051's shareFixtures).
 5. **Not done.** No sourced W7-X case puts one divertor over its rating through the error field at the model's load;
    W7-X's highest measured peak (up to 8 MW/m², Pedersen et al. 2019) times the measured asymmetry would, but whether
-   that peak already includes the error field is unknown (Naujoks et al. 2026 could not be read).
+   that peak already includes the error field is unknown (Naujoks et al. 2026, read in full on 2026-12-14, does not
+   settle it: its criticality analysis leaves out the control- and trim-coil settings).
 
 **D-057 amendment (build result, 2026-12-12).**
 - The view's simulation is the five-target scenario (`fiveTargetScenario`), so its error-field shares cover five
@@ -1328,3 +1329,30 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
    divertor balance line names the divertor over the limit and its temperature, live.
 5. **Not changed:** the v14 end-tile event stays computed at the artifact's 7 MW and is labelled so under Full heating;
    the control loop and seeding behave as before (whatever they do at 17 MW is shown as computed, not claimed).
+
+**D-058 amendment (2026-12-14): Naujoks et al. 2026 read in full; the mismatch is shown.**
+- Naujoks et al., Contrib. Plasma Phys. 2026, e70122 (doi:10.1002/ctpp.70122), full text: in OP2.2/2.3 components
+  reached their limits at about 4–5 MW of ECRH: above all the middle target TM5h (limited cooling, < 1 MW/m², 650 °C
+  limit; "loaded to the limit in almost all plasma discharges" in the standard configuration; TM6h's high readings are
+  likely partly TM7h emission mis-assigned by the IR mapping) and, where TM6h read critical, hot spots above 1200 °C on
+  the first element of TM7h (incidence 7–8°), plus baffles (specified 0.5 MW/m²). Section 5: TM5h and TM7h "were
+  affected … despite considerable efforts to mitigate the loads by using the control and trim coils, as well as
+  adjusting the plasma toroidal current via ECCD"; "only heavy impurity seeding considerably reduced the convective
+  loads". (ECCD did counter the current-driven strike-line drift, enabling a ~300 s attached discharge, §1.) The
+  abstract: substantial mitigation under attached conditions needs design changes.
+  OP2.4/2.5 aim at 15 MW combined heating. Its criticality analysis leaves out coil settings, so the 8 MW/m² question
+  of D-057 stays open.
+- Consequence: the model's overheating (error-field imbalance at 16–17 MW on uniform 1200 °C targets) is not the way
+  W7-X overheats; the correction coils do even out the divertors (Gao et al., NF 66 (2026) 076015, the share
+  fixtures: Rstd ≈ 0.75 at the worst trim phase, 0.067 with trim + control), but W7-X's real overloads are local and
+  persisted despite the coils. Discrepancy, not resolved: the IAEA FEC pre-print of Gao's work (gao.txt, read in full)
+  gives ≈ 0.85 for the largest Rstd and ≈ 0.1 corrected; the NF worst-phase 0.75 came from a summary (status.md), 0.067
+  was read; the view
+  quotes the NF values the fixtures use. The Full heating
+  paragraph now states this as a mismatch (stated, not fitted; GeometryView G11 pins the text).
+- Not built: a loop that applies the control-coil n = 2 correction during the discharge. The actuator can change
+  within a discharge (sweep modes, Naujoks §1; DC, Śleczka 2018), but the correction was set by a phase scan over a
+  sequence of discharges (Gao 2026) and nothing read shows it used as in-discharge protection; presenting it as the
+  protection would contradict Naujoks. Left to the owner.
+- Live check, loop on, Full heating, correction None: the coils switch on and the illustrative AC sweep holds D2 at
+  ≈ 1170 °C (47 s); the balance line never latched a crossing. Not claimed in the view beyond "shown live, as computed".

@@ -757,7 +757,9 @@ Why the two corners fail:
 
 **Limitations (`model.event.limitations`, shown by the view).**
 - A predicted scenario, never measured.
-- Naujoks et al. 2026: the coils did not fix W7-X's measured OP2 overloads.
+- Naujoks et al. 2026: the coils did not fix W7-X's measured OP2 overloads (read in full 2026-12-14: TM5h at its
+  650 °C limit and, at times, TM7h hot spots > 1200 °C at ~4–5 MW ECRH, despite coils and ECCD; only heavy seeding
+  considerably reduced them; see the D-058 amendment).
 - Baffles: Gao 2023 reports 0.6 → 1.5 MW/m² for I_cc +1 → −1 kA. The model has no baffles.
 - The coarse Gaussian against a geometry of a few cm.
 - The linear shifts and the extrapolated k_cc (estimates).

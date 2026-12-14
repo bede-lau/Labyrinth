@@ -139,7 +139,17 @@ function FullHeatingIntro({ heating, art, model, eventMW }: { heating: ReturnTyp
     divertors are attached (uncorrected all but {detached}, which the error field starves; with full correction{' '}
     {FULL_HEATING_REGIMES.full.every((g) => g === 'attached') ? 'all five' : 'not all'}), so the control loop and the seeding may
     act: what they do is shown live, as computed, not claimed.{eventMW && <> The end-tile event below stays computed at the artifact's{' '}
-    {eventMW} MW on four divertors.</>}</span>
+    {eventMW} MW on four divertors.</>}</span>{' '}
+    <span data-testid="full-heating-mismatch"><b>Mismatch with W7-X</b> (stated, not fitted): on W7-X components already reach their
+    limits at about 4–5 MW of ECRH, above all the middle target TM5h (limit 650 °C, under 1 MW/m²) and, at times, hot spots above
+    1200 °C on the first element of TM7h; they stayed near or above their limits despite considerable efforts with the control
+    coils, the trim coils and ECCD, and only heavy impurity seeding considerably reduced them (Naujoks et al., Contrib. Plasma Phys.
+    2026). This model has none of those weak spots (one target per divertor, one{' '}
+    {formatNumber(p.tileLimit, 0)} °C limit; its end tiles are not recomputed at this heating), so in this view its route to
+    overheating is the error field's imbalance between divertors, at{' '}
+    {HEATING_CAPABILITY_MW}–{mw} MW. That imbalance is what W7-X's correction coils do even out (Gao et al., Nucl. Fusion 66 (2026)
+    076015: the relative spread of power between divertor units, Rstd, about 0.75 at the worst trim-coil phase, 0.067 with trim and
+    control coils, the claimed values of the power panel's fixtures).</span>
   </span>;
 }
 
