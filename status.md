@@ -13,7 +13,7 @@
 - Computed at W7-X today (7.7 MW mean), hottest TM5h: none 1365 / trim 1375 / full 1042 °C; seeded at f_rad 0.6:
   793 / 799 / 608 °C (608 is under 650 only within the 2.5–3.5 MW/m² reading: 512–705 °C). Onset 3.5–4.8 MW vs
   Naujoks' ~4–5 MW ECRH. So: changing the field helps but is not enough; neither is seeding alone (as on W7-X).
-- Reviewer approved after one round of changes (steady-value wording "would overheat if this power were sustained",
+- Verified (task 01 Run 18, PASS at eb18665). Reviewer approved after one round of changes (steady-value wording "would overheat if this power were sustained",
   both-ways uncertainty, config mismatch EIM vs KJM, main-target scoping). Open minor: the TM5h aria-live span still
   carries °C values (announces often under modulation).
 

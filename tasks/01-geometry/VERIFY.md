@@ -1465,3 +1465,53 @@ The "getContext() not implemented" lines are jsdom canvas notices, not failures.
 - The 17 MW outcomes are model results of the reduced thermal model, as the view says; the mismatch sentence states that they do not reproduce W7-X's measured overloads at 4-5 MW.
 
 Verdict: PASS
+
+## Run 18 — whole task
+Verifier run: 2026-12-14, commit eb18665
+Tree state: `git status --short` empty at eb18665 (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, WSL unavailable); its parts were run directly. Since Run 17 (73edbc0) the diff adds the TM5h layer (D-059): middleTarget.ts, MiddleTargetStatus.tsx, their tests, PlasmaExplorer.tsx, geometry.css, GeometryView.test.tsx, TASK.md G12. Nothing under main/, artifacts/ or contracts/ is part of this change, so G1 to G6 inputs are unchanged; their tests were nevertheless re-run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | pytest test_geometry.py re-run, 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest geometry and validation: 21 files, 121 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | validation dir in the same run passed; source unchanged | PASS |
+| G11 | Heating choice, Full heating limits and result, balance line, stated mismatch with measured overloads | scenarioRegime.test.ts, GeometryView.test.tsx, DivertorBalanceStatus.test.tsx | all G11 tests passed in the 121; G11 source unchanged since Run 17 | PASS |
+| G12 | TM5h middle-target layer: load from Fig. 5 share, steady T from 650 C / 1 MW/m2, live "would overheat if sustained" only at 650 C or more, lever table recomputed, onset vs 4-5 MW, no "prevented" for the combined case, stated mismatches | middleTarget.test.ts (8 G12 tests), MiddleTargetStatus.test.tsx (5 G12 tests), GeometryView.test.tsx G12 test | hand recomputation from the lever table (see G12 reading); text assertions read | PASS |
+
+### G12 reading
+- Hand recomputation (Python, scratchpad hand.py) from the formulas in middleTarget.ts and D-059: mean-unit onset 10*0.9976/(3.0*0.7) = 4.750 MW, matches the pinned 4.8 (4.750 in the source comment). From the pinned 7.7 MW uncorrected hottest 1364.8 C: q = (1364.8-30)/620 = 2.153 MW/m2, P_unit = q*0.9976/3.0 = 0.7159 MW, hence P_k/meanP = 0.7159/0.539 = 1.328 (Sigma P = 7.7*0.7 = 5.39 MW, /10). The seeded no-correction cell 792.7 C at Sigma P = 7.7*0.4 gives the same ratio 1.328 (1.3282 vs 1.3281), as it must since correction fixes the share ratio and f only scales the total. Full heating 2976.9 C vs 1364.8 C gives (2976.9-30)/(1364.8-30) = 2.2077 = 17/7.7 = 2.2078. Hottest-uncorrected onset 7.7/2.153 = 3.577 MW matches the pinned 3.577 and 3.6. The full+seeded band 511.9 to 704.6 C gives q 0.777 and 1.088, ratio 1.3999 vs 3.5/2.5 = 1.4, as the linear peak scaling requires. The pinned table is therefore internally consistent with the stated formulas.
+- Wording: MiddleTargetStatus.tsx contains no "overheating" and no "prevent" (grep). Tests assert not.toHaveTextContent(/overheating/) on the whole section (MiddleTargetStatus.test.tsx:76, :105) and not.toMatch(/prevent/i) on the lever text (:103). Over-limit wording is "would overheat if this power were sustained", produced only when computed T >= 650 (tm5hOverLimit). The combined case reads "608 C, under 650 C only within the input uncertainty (2.5-3.5 MW/m2 gives 512-705 C): it reaches the limit's neighbourhood, not a margin"; under Full heating the sentence switches to "still over the limit" computed from the band. The sentences are whole-string toBe assertions against separate literals, not tautologies.
+- Stated mismatches present and pinned: sweep cannot relieve TM5h (eta 0, asserted by its own test), loop does not watch TM5h, model detachment not used, Fig. 5 is the standard configuration while the view's equilibrium is high-mirror (KJM).
+
+### Real output
+```
+$ git status --short      (empty)   HEAD eb18665
+$ python -X utf8 -m pytest -q main/tests/test_geometry.py     (scratchpad venv, PYTHONUTF8=1)
+18 passed in 6.22s
+$ python -X utf8 scripts/check_boundaries.py
+boundary: OK (278 files scanned)
+$ npm --prefix renderer run -s typecheck
+(no output)  exit 0
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  21 passed (21)
+      Tests  121 passed (121)
+   Duration  58.71s
+$ python -X utf8 scripts/check_docs.py    (run before this run was appended)
+DOCS ERROR: ... VERIFY.md final run has no result row for outcome(s) G12 ...
+DOCS ERROR: ... files owned by the task changed after the verified commit 73edbc0 ...
+```
+Both docs errors were the expected stale-run complaints that this run answers; the final docs gate result is for the caller to confirm after this file is committed.
+
+### Findings
+- No defect found. Not checked: `verify.sh all` (WSL unavailable), the full renderer suite, WebGL in a browser, the Fig. 5 numbers against the paper (taken from nauj.txt via the constants and D-059, not re-read), mutation probes (no isolated copy made; the text assertions are exact matches, and the hand recomputation checked the numbers independently).
+- The TM5h numbers are a reduced-model layer with a stated 2.5-3.5 MW/m2 reading uncertainty; the view says so and does not call the combined case prevented.
+
+Verdict: PASS
