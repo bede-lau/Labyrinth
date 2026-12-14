@@ -1563,3 +1563,50 @@ check_docs.py result is recorded in the report to the caller after this file was
 - No defect found. Not checked: `verify.sh all` (WSL unavailable), the full renderer suite, a browser or screen reader, mutation probes (no isolated copy made). The tau_rad value 0.09 was confirmed only through the test and artifact.py's description, not by parsing artifacts/heatfield.json.
 
 Verdict: PASS
+
+## Run 20 — whole task
+Verifier run: 2026-12-14, commit 6d3656c
+Tree state: `git status --short` empty at 6d3656c (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, WSL unavailable); its parts were run directly. `git diff 2cd535d 6d3656c --stat` lists GeometryView.test.tsx (+7), status.md and VERIFY.md only: the G13 test now drives the real Control loop switch from At the ceiling to Off. No source file changed, so every outcome other than the new assertion is unchanged since Run 19; all tests were re-run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | pytest test_geometry.py re-run, 18 passed | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest geometry and validation: 22 files, 127 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | same; source unchanged | PASS |
+| G11 | Heating choice, Full heating limits and result, balance line, stated mismatch | scenarioRegime.test.ts, GeometryView.test.tsx, DivertorBalanceStatus.test.tsx | same; source unchanged | PASS |
+| G12 | TM5h middle-target layer | middleTarget.test.ts, MiddleTargetStatus.test.tsx, GeometryView.test.tsx G12 | same; source unchanged since Run 18 hand recomputation | PASS |
+| G13 | Manual seeding lever: disabled with loop on, seeding lowers live TM5h with lag, tau_rad printed, loop-off and restart reset to Off, TM5h live region without °C | SeedingControl.test.tsx, GeometryView.test.tsx G13 (now with the loop-off reset), MiddleTargetStatus.test.tsx G13 | reasoned mutation of ControlLoop.tsx (see G13 reading) | PASS |
+
+### G13 reading
+- New assertions (GeometryView.test.tsx:581-587): click At the ceiling and assert aria-checked true; click the real `Control loop` switch twice (on, then off); assert Off is checked.
+- Reasoning about the mutation (not executed; code was not edited): ControlLoop.tsx:266-274 shows the switch handler. Turning the loop on only calls play() and does not touch seeding; turning it off calls `sim.setSeeding()` (no argument, target back to fRad) at line 272. The lever reads its state from sim.seeding (SeedingControl.test.tsx asserts aria-checked follows sim.seeding and sim.seeded). If line 272 were removed, nothing in the on or off path would return sim.seeding to fRad after the lever had set fRadMax, so At the ceiling would stay checked and the final `radio('Off')` aria-checked assertion would fail. The assertion therefore depends on the reset. Residual doubt: if the loop's own decision step overwrote sim.seeding with fRad during the brief on interval, the mutation would pass unnoticed; the click pair runs with no advance of the simulation, which makes that unlikely but this was not proven by an executed mutation.
+- The rest of the test (restart from cold with a new heating choice and Power off) is unchanged from Run 19.
+
+### Real output
+```
+$ git status --short      (empty)   HEAD 6d3656c
+$ python -X utf8 -m pytest -q main/tests/test_geometry.py     (scratchpad venv, PYTHONUTF8=1)
+18 passed in 6.08s
+$ python -X utf8 scripts/check_boundaries.py
+boundary: OK (280 files scanned)
+$ npm --prefix renderer run -s typecheck
+(no output)  exit 0
+$ cd renderer && npx vitest run src/features/geometry src/features/validation
+ Test Files  22 passed (22)
+      Tests  127 passed (127)
+   Duration  62.15s
+```
+check_docs.py is run after this run is appended and reported to the caller.
+
+### Findings
+- No defect found. Not checked: `verify.sh all` (WSL unavailable), the full renderer suite, a browser or screen reader, an executed mutation of ControlLoop.tsx (reasoned only).
+
+Verdict: PASS
