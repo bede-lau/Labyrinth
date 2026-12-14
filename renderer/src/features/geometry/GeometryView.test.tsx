@@ -578,6 +578,13 @@ test('G13 the Seeding (model) lever sits beside the error-field correction: enab
   await user.click(loop);
   within(seeding()).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
   expect(screen.queryByTestId('seeding-loop-note')).toBeNull();
+  // At the ceiling, then the real loop switch on and off: switching the loop off returns seeding to Off
+  // (heatfield/ControlLoop, as the loop-on note says).
+  await user.click(radio(/At the ceiling/));
+  expect(radio(/At the ceiling/)).toHaveAttribute('aria-checked', 'true');
+  await user.click(loop);
+  await user.click(loop);
+  expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
   // At the ceiling, then a new heating choice (a new simulation from cold): Off again.
   await user.click(radio(/At the ceiling/));
   expect(radio(/At the ceiling/)).toHaveAttribute('aria-checked', 'true');
