@@ -1072,3 +1072,66 @@ tc=0
 - Not checked: `verify.sh all`, test_server.py, test_live_gx.py, WebGL in a real browser, the full renderer suite outside the three directories above, mutation probes (none run).
 
 Verdict: PASS
+
+## Run 15 — whole task (docs-only change since c8e7128: MODEL.md Naujoks 2026 line, native Windows checks)
+Verifier run: 2026-12-14, commit 73edbc0
+Environment: native Windows, no WSL (owner skipped verify.sh), so `verify.sh all` was NOT run. `main/tests/test_server.py` and `main/tests/test_live_gx.py` need POSIX and were NOT run. Branch control-loop-hysteresis. `git status` showed only `tasks/01-geometry/VERIFY.md` modified (task 01, not owned by this task); no file owned by task 10 was dirty.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Backend model, artifact, provenance | test_H1_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H2 | Backend model, artifact, provenance | test_H2_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H3 | Backend model, artifact, provenance | test_H3_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H4 | Backend model, artifact, provenance | test_H4_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H5 | Backend model, artifact, provenance | test_H5_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H6 | Backend model, artifact, provenance | test_H6_... in test_heatfield.py | test_heatfield.py 58 passed; validate_artifacts --check-fresh: byte-identical rebuild; main/ and artifacts/ unchanged since c8e7128 | PASS |
+| H7 | Frontend view behaviour | renderer H7 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H8 | Frontend view behaviour | renderer H8 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H9 | Frontend view behaviour | renderer H9 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H10 | Frontend view behaviour | renderer H10 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H11 | Frontend view behaviour | renderer H11 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H12 | Frontend view behaviour | renderer H12 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H13 | Frontend view behaviour | renderer H13 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H14 | Frontend view behaviour | renderer H14 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H15 | Frontend view behaviour | renderer H15 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H16 | Frontend view behaviour | renderer H16 tests | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H17 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H18 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H19 | Actuator, error field, detachment | backend and renderer tests named in TASK.md | vitest heatfield+geometry+validation 32 files 251 tests passed; typecheck exit 0; renderer/src/features/heatfield unchanged since c8e7128 | PASS |
+| H20 | Measured wetted area | test_H20_... | test_heatfield.py 58 passed; artifact and contract unchanged since c8e7128 | PASS |
+| H21 | v14 parameters sourced; D-057 rating 5 MW/m2 | test_H21_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: ratingEdge 5.0 unchanged (diff empty for artifacts/) | PASS |
+| H22 | Target footprint conserves power | test_H22_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: same artifact, unchanged | PASS |
+| H23 | I_tor(t) and strike line | test_H23_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: same artifact, unchanged | PASS |
+| H24 | Coils off: no zone over rating | test_H24_coils_off_no_zone_is_over_its_rating | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: midpoint, zones in event; required.coilsOffOverRating false | PASS |
+| H25 | Loop within rating, synthetic loads exercise action | test_H25_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: required = coilsOffOverRating false, loopWithinRating true, pass true | PASS |
+| H26 | Build requires only computed | test_H26_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: required = coilsOffOverRating false, loopWithinRating true, pass true | PASS |
+| H27 | Eight corners reported | test_H27_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: same artifact, unchanged | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: same artifact, unchanged | PASS |
+| H29 | Limitations and prior fixtures | test_H29_... | test_heatfield.py 58 passed; artifacts/heatfield.json unchanged and re-read: limitation ids include predicted, rating-corrected, naujoks-2026, baffles, plate-load, sweep | PASS |
+### Real output
+```
+$ git diff c8e7128 73edbc0 --stat -- main artifacts contracts renderer/src/features/heatfield scripts
+(empty: nothing changed)
+$ git diff c8e7128 73edbc0 --stat   (whole repo, 19 files)
+ decision.md, status.md, tasks/01-geometry/{TASK,VERIFY}.md, tasks/10-heat-field/{MODEL,VERIFY}.md,
+ and renderer/src/features/geometry/* (DivertorBalanceStatus, EdgeTileEvent, GeometryView, HeatingChoiceControl,
+ PlasmaExplorer, geometry.css, heatedEdge.ts, plasmaLayers.ts, scenarioRegime.test.ts, thermalForecast.worker(.test).ts)
+$ PYTHONUTF8=1 python -m pytest -q main/tests/test_heatfield.py
+58 passed in 146.68s (0:02:26)
+$ python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+$ python scripts/check_boundaries.py
+boundary: OK (274 files scanned)
+$ npx --prefix renderer vitest run --root renderer src/features/heatfield src/features/geometry src/features/validation
+ Test Files  32 passed (32)
+      Tests  251 passed (251)
+exit=0
+$ npm --prefix renderer run -s typecheck
+tc=0
+```
+### Findings
+- No defect found. The only change under task 10 since c8e7128 is the MODEL.md limitations line (decision.md and status.md aside). It was compared with the source text of Naujoks et al. 2026 (nauj.txt, treated as data): TM5h and TM6h limit 650 C and TM5h loaded to the limit in almost all discharges (lines 109, 137); TM7h hot spot above the 1200 C threshold when TM6h was critical (line 120); overheating at P_ECRH about 4-5 MW (line 27); "despite considerable efforts ... control and trim coils ... ECCD. Only heavy impurity seeding considerably reduced the convective loads" (lines 221-223). The MODEL.md wording matches. It is a text-only clarification and no test reads it.
+- The 19-file diff is not docs-only for the repo: renderer/src/features/geometry/* changed (D-058 Full heating scenario, task 01). Task 10 TASK.md H17, H18, H20 name tests in that directory (scenarioRegime.test.ts, GeometryView.test.tsx), so the geometry directory was re-run in full; all 32 files passed. Nothing under main/, artifacts/, contracts/, scripts/ or renderer/src/features/heatfield changed.
+- Not checked: `verify.sh all`, test_server.py, test_live_gx.py, the rest of main/tests beyond test_heatfield.py (the backend suite was 145 passed in Run 14 and main/ is unchanged), WebGL in a real browser, the full renderer suite outside the three directories above, mutation probes (none run). Test counts differ from Run 14 (243 renderer tests then, 251 now) because the D-058 commit added geometry tests.
+
+Verdict: PASS

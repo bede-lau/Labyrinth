@@ -1418,3 +1418,50 @@ flowArrows.test.ts did not time out; no rerun was needed. The "getContext() not 
 - The 17 MW outcomes (1278 degC and so on) are model results of the reduced thermal model, as the view says; they are not W7-X measurements.
 
 Verdict: PASS
+
+## Run 17 — whole task
+Verifier run: 2026-12-14, commit 73edbc0
+Tree state: `git status --short` empty at 73edbc0 (branch control-loop-hysteresis). `verify.sh all` was NOT run (native Windows, owner skipped WSL); its parts were run directly. `git diff 284b512 73edbc0 --stat` lists decision.md, GeometryView.test.tsx (+3), PlasmaExplorer.tsx (+11 -1), status.md, TASK.md (G11 sentence), VERIFY.md, tasks/10-heat-field/MODEL.md. Nothing under main/, artifacts/, contracts/ or renderer/src/features/validation changed, so G1 to G6 and G10 inputs are unchanged since Run 16; their tests were nevertheless re-run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | pytest test_geometry.py re-run, 18 passed; backend diff 284b512..73edbc0 empty | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R in range | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured selected tube, muted other, markers | GeometryView.test.tsx and FluxScene.test.tsx G7 tests | vitest src/features/geometry and validation re-run: 19 files, 107 tests passed | PASS |
+| G8 | Keyboard selector switches scene, plot, inset | GeometryView.test.tsx G8 test | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 tests | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 tests | validation dir in the same run passed; source unchanged | PASS |
+| G11 | Heating choice, Full heating limits and model result, balance line, and the stated mismatch with W7-X measured overloads (Naujoks et al. 2026) | scenarioRegime.test.ts, GeometryView.test.tsx (G11 tests incl. the new full-heating-mismatch assertion at line 512), DivertorBalanceStatus.test.tsx, thermalForecast.worker.test.ts | source-text check of every mismatch claim against nauj.txt (see G11 reading); all G11 tests passed in the 107 | PASS |
+
+### G11 reading
+- New assertion GeometryView.test.tsx:512-514 reads data-testid full-heating-mismatch from the rendered view and checks the whole sentence with toBe (exact, whitespace-normalised). It is not tautological: the text is rendered by PlasmaExplorer.tsx FullHeatingIntro (span at line ~143) and the test holds a separate literal. The tile limit and the 16-17 MW range are interpolated from the model constants and the literal pins them (1200 and 16 to 17).
+- Claims against nauj.txt (treated as data): line 27 gives overheating of components even at about PECRH 4-5 MW, depending on configuration. Line 109 gives TM5h and TM6h in the middle with limited cooling and a 650 C limit, other horizontal and vertical targets 1200 C. Line 137 gives the middle targets a heat-load capability under 1 MW/m2 and 650 C. Line 120 gives the TM7h hot spot in the initial target element exceeding the 1200 C threshold in instances where TM6h was critical (so "at times" and "first element of TM7h" are supported). Lines 221-223 give TM5h and TM7h affected for most configurations despite considerable efforts with the control and trim coils and ECCD, and only heavy impurity seeding considerably reduced the loads. Line 21 gives Contributions to Plasma Physics 2026. All sentence claims about W7-X are supported. One nuance: "above all TM5h" is the paragraph's emphasis on the 650 C middle target; line 223 names TM5h and TM7h together, which is consistent.
+- The model-side clauses (one target per divertor, one limit, end tiles not recomputed, route to overheating is the imbalance at 16-17 MW) describe this model and are covered by the earlier recomputation tests. The Gao et al. Rstd figures (0.75, 0.067) are labelled as claimed fixture values; their source was not part of this check, and the sentence presents them as claimed, not computed.
+- TASK.md G11 now requires the mismatch statement; it is present and pinned.
+
+### Real output
+```
+$ git status --short      (empty)   HEAD 73edbc0
+$ python -m pytest -q main/tests/test_geometry.py     (PYTHONUTF8=1, scratchpad venv)
+18 passed in 6.56s
+$ python scripts/check_boundaries.py
+boundary: OK (274 files scanned)
+$ npm --prefix renderer run -s typecheck
+tc=0
+$ npx --prefix renderer vitest run --root renderer src/features/geometry src/features/validation
+ Test Files  19 passed (19)
+      Tests  107 passed (107)
+   Duration  59.00s
+```
+The "getContext() not implemented" lines are jsdom canvas notices, not failures.
+
+### Findings
+- No defect found. Not checked: `verify.sh all`, the full renderer suite, WebGL in a browser, the live server, the Gao et al. figures against their source, mutation probes (no isolated copy was made; the new assertion is an exact string match, so any wording change fails it by construction).
+- The 17 MW outcomes are model results of the reduced thermal model, as the view says; the mismatch sentence states that they do not reproduce W7-X's measured overloads at 4-5 MW.
+
+Verdict: PASS
