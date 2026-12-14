@@ -25,18 +25,23 @@ const LIMIT = `${whole(TM5H_LIMIT_C)} °C`;
 const range = (r: readonly [number, number], d: number) => `${formatNumber(r[0], d)}–${formatNumber(r[1], d)}`;
 
 /**
- * "D2 TM5h would overheat if this power were sustained: steady 1365 °C, over its 650 °C limit" (several: "D2 and D4 TM5h
- * would overheat if this power were sustained: steady D2 1365 °C, D4 1200 °C, over their 650 °C limit"). Hottest first;
- * empty when every steady value is under the limit.
+ * The live region's words: state and divertor ids only, never a °C value (D-060). "D2 TM5h would overheat if this power
+ * were sustained, over its 650 °C limit" (several: "D2 and D4 TM5h would overheat if this power were sustained, over their
+ * 650 °C limit"). Hottest first; empty when every steady value is under the limit.
  */
 export function tm5hOverLimitWords(readings: readonly Tm5hReading[]): string {
   const over = readings.filter((r) => tm5hOverLimit(r.tempC)).sort((a, b) => b.tempC - a.tempC);
   if (over.length === 0) return '';
-  const lead = 'would overheat if this power were sustained: steady';
-  if (over.length === 1) return `${over[0]!.id} TM5h ${lead} ${whole(over[0]!.tempC)} °C, over its ${LIMIT} limit`;
+  const lead = 'would overheat if this power were sustained';
+  if (over.length === 1) return `${over[0]!.id} TM5h ${lead}, over its ${LIMIT} limit`;
   const names = over.map((r) => r.id);
   const list = names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
-  return `${list} TM5h ${lead} ${over.map((r) => `${r.id} ${whole(r.tempC)} °C`).join(', ')}, over their ${LIMIT} limit`;
+  return `${list} TM5h ${lead}, over their ${LIMIT} limit`;
+}
+
+/** The non-live readings: "D1 612 °C · D2 1365 °C · …" (every divertor, in order; the head says they are steady values). */
+export function tm5hReadingWords(readings: readonly Tm5hReading[]): string {
+  return readings.map((r) => `${r.id} ${whole(r.tempC)} °C`).join(' · ');
 }
 
 /** Each divertor's steady TM5h (°C) at the power of the moment: the convective powers of sim.edge() (coils, f and correction in force). */
@@ -84,15 +89,15 @@ function LiveLine({ sim, started, ids }: { sim: Simulation; started: boolean; id
       {head}: <span data-testid="tm5h-state" role="status" aria-live="polite">no heating has reached the edge yet.</span></p>;
   }
   const words = tm5hOverLimitWords(rows);
-  const hottest = rows.reduce((a, b) => (b.tempC > a.tempC ? b : a));
   // Over the limit is over the rated load: the linear response is extrapolated there.
   const extrapolated = rows.some((r) => r.tempC > TM5H_LIMIT_C);
   return <p className="geo-balance-status lab-num" data-testid="tm5h-status" data-state={words ? 'over' : 'within'} data-over-limit-steady={words !== ''}>
     {head} ·{' '}
     <span data-testid="tm5h-state" role="status" aria-live="polite">{words
       ? <span className="geo-balance-status__overheat" data-testid="tm5h-over-limit">{words}</span>
-      : <span data-testid="tm5h-under">steady values under the {LIMIT} limit (hottest {hottest.id} {whole(hottest.tempC)} °C)</span>}</span> ·{' '}
-    <span data-testid="tm5h-readings">{rows.map((r) => `${r.id} ${whole(r.tempC)} °C`).join(' · ')}</span>
+      : <span data-testid="tm5h-under">steady values under the {LIMIT} limit</span>}</span>:{' '}
+    {/* D-060: the °C values change every tick, so they sit outside the live region (only state words and ids are announced). */}
+    <span data-testid="tm5h-readings">{tm5hReadingWords(rows)}</span>
     {extrapolated && <span data-testid="tm5h-extrapolated"> (extrapolated above the rating)</span>}
   </p>;
 }

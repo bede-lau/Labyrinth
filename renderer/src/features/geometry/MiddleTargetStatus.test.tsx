@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 import { CORRECTIONS, TM5H_LEVERS_C, TM5H_LIMIT_C, middleTargetLevers } from './middleTarget';
-import { MiddleTargetStatus, leverWords, readTm5h, tm5hOverLimitWords } from './MiddleTargetStatus';
+import { MiddleTargetStatus, leverWords, readTm5h, tm5hOverLimitWords, tm5hReadingWords } from './MiddleTargetStatus';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -17,9 +17,11 @@ const IDS = art.diverters.items.map((d) => d.id);
 const text = (id: string) => screen.getByTestId(id).textContent!.replace(/\s+/g, ' ').trim();
 
 test('G12 TM5h over-limit words ("would overheat if this power were sustained") only at or above 650 °C, hottest first; none below', () => {
-  expect(tm5hOverLimitWords([{ id: 'D1', tempC: 612 }, { id: 'D2', tempC: 1364.8 }])).toBe('D2 TM5h would overheat if this power were sustained: steady 1365 °C, over its 650 °C limit');
+  // D-060 (G13): the live words carry the state and the divertor ids only; the °C values are in the readings.
+  expect(tm5hOverLimitWords([{ id: 'D1', tempC: 612 }, { id: 'D2', tempC: 1364.8 }])).toBe('D2 TM5h would overheat if this power were sustained, over its 650 °C limit');
   expect(tm5hOverLimitWords([{ id: 'D1', tempC: 650 }, { id: 'D2', tempC: 900 }, { id: 'D3', tempC: 700 }]))
-    .toBe('D2, D3 and D1 TM5h would overheat if this power were sustained: steady D2 900 °C, D3 700 °C, D1 650 °C, over their 650 °C limit');
+    .toBe('D2, D3 and D1 TM5h would overheat if this power were sustained, over their 650 °C limit');
+  expect(tm5hReadingWords([{ id: 'D1', tempC: 612 }, { id: 'D2', tempC: 1364.8 }])).toBe('D1 612 °C · D2 1365 °C');
   expect(tm5hOverLimitWords([{ id: 'D1', tempC: 649.9 }, { id: 'D2', tempC: 30 }])).toBe('');
 });
 
@@ -65,12 +67,14 @@ test('G12 TM5h status: waiting at the cold start, then live steady values; "woul
       expect(screen.getByTestId('tm5h-over-limit').textContent).toBe(tm5hOverLimitWords(rows));
       expect(screen.queryByTestId('tm5h-under')).toBeNull();
     } else {
-      expect(screen.getByTestId('tm5h-under')).toHaveTextContent(/^steady values under the 650 °C limit \(hottest D\d \d+ °C\)$/);
+      expect(screen.getByTestId('tm5h-under').textContent).toBe('steady values under the 650 °C limit');
       expect(status).not.toHaveTextContent(/overheat/);
     }
     // Only the state words are a live region; the changing readings are outside it.
     expect(screen.getByTestId('tm5h-state')).not.toContainElement(screen.getByTestId('tm5h-readings'));
     expect(screen.getByTestId('tm5h-readings').textContent).toBe(rows.map((r) => `${r.id} ${Math.round(r.tempC)} °C`).join(' · '));
+    // G13 (D-060): the live region carries no °C value that changes (only the constant 650 °C limit) and no reading.
+    expect(screen.getByTestId('tm5h-state').textContent!.replace('650 °C', '')).not.toMatch(/°C|\d{3}/);
     expect(screen.queryByTestId('tm5h-extrapolated')?.textContent ?? '').toBe(rows.some((r) => r.tempC > TM5H_LIMIT_C) ? ' (extrapolated above the rating)' : '');
     // "overheating" is never said of TM5h: only "would overheat if this power were sustained".
     expect(status).not.toHaveTextContent(/overheating/);
@@ -78,7 +82,7 @@ test('G12 TM5h status: waiting at the cold start, then live steady values; "woul
   // Uncorrected, no seeding, at 10 s: D2's TM5h is far over the limit (about 1365 °C at the mean power).
   act(() => sim.advance(Math.round(10 / dt)));
   check();
-  expect(screen.getByTestId('tm5h-over-limit').textContent).toMatch(/^D2[ ,].* TM5h would overheat if this power were sustained: steady .*over (its|their) 650 °C limit$/);
+  expect(screen.getByTestId('tm5h-over-limit').textContent).toMatch(/^D2[ ,].* TM5h would overheat if this power were sustained, over (its|their) 650 °C limit$/);
   // Full correction and seeding at the ceiling: near the limit (about 608 °C at the mean power, modulated ±12 %).
   act(() => { sim.setCorrection('full'); sim.setSeeding(sim.model.params.fRadMax); });
   for (let s = 0; s < 12; s++) {
@@ -114,4 +118,26 @@ test('G12 under Full heating the levers sentence follows the computed values: ev
   expect(text('tm5h-levers-text')).toBe(
     "At 17 MW: Full correction evens out the divertors and lowers the hottest TM5h from 2977 to 2264 °C, over the limit. Trim coils only move the hot spot from D2 to D4 and raise it slightly, to 3000 °C. Seeding at the ceiling (radiated fraction 0.6) alone gives 1714 °C, over the limit. Full correction with seeding at the ceiling gives 1307 °C, still over the limit across the input uncertainty (2.5–3.5 MW/m² gives 1094–1519 °C). Naujoks notes that above frad ≈ 0.6 radiation starts to creep into the confined region; 0.6 is the model's seeding ceiling (the model's f, not W7-X's bolometric radiated fraction).");
   expect(leverWords(middleTargetLevers(art, 'full'), IDS)).not.toMatch(/neighbourhood|prevent/i);
+});
+
+test('G13 TM5h aria: the role=status live region carries only state words and divertor ids; the °C readings sit outside it and the line reads naturally', () => {
+  const sim = startupSimulation(art);
+  render(<MiddleTargetStatus sim={sim} started ids={IDS} art={art} scenario="today" />);
+  const dt = sim.model.params.dt;
+  // Uncorrected at 10 s: over the limit.
+  act(() => { sim.setCorrection('none'); sim.advance(Math.round(10 / dt)); });
+  const live = screen.getByRole('status');
+  expect(live).toBe(screen.getByTestId('tm5h-state'));
+  expect(live).toHaveAttribute('aria-live', 'polite');
+  const overIds = readTm5h(sim, IDS).filter((r) => r.tempC >= TM5H_LIMIT_C).sort((a, b) => b.tempC - a.tempC).map((r) => r.id);
+  expect(overIds[0]).toBe('D2');
+  const names = overIds.length === 1 ? overIds[0] : overIds.slice(0, -1).join(', ') + ' and ' + overIds.at(-1);
+  expect(live.textContent).toBe(`${names} TM5h would overheat if this power were sustained, over ${overIds.length === 1 ? 'its' : 'their'} 650 °C limit`);
+  expect(live).not.toContainElement(screen.getByTestId('tm5h-readings'));
+  expect(text('tm5h-status')).toBe(`TM5h, W7-X's middle target (model layer, steady values at the current power) · ${live.textContent}: ${screen.getByTestId('tm5h-readings').textContent} (extrapolated above the rating)`);
+  // Full correction and seeding at the ceiling, at the cool phase of the heating cycle (14 s after the switch): under it.
+  act(() => { sim.setCorrection('full'); sim.setSeeding(sim.model.params.fRadMax); sim.advance(Math.round(4 / dt)); });
+  expect(Math.max(...readTm5h(sim, IDS).map((r) => r.tempC))).toBeLessThan(TM5H_LIMIT_C);
+  expect(screen.getByRole('status').textContent).toBe('steady values under the 650 °C limit');
+  expect(text('tm5h-status')).toMatch(/^TM5h, W7-X's middle target \(model layer, steady values at the current power\) · steady values under the 650 °C limit: D1 \d+ °C · D2 \d+ °C · D3 \d+ °C · D4 \d+ °C · D5 \d+ °C$/);
 });

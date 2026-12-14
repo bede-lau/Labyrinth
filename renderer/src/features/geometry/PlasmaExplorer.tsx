@@ -20,6 +20,7 @@ import type { ParticleTracks } from './particleTracks';
 import { CoreSlice } from './CoreSlice';
 import { ControlCoilsNote, EdgeTileEvent, EdgeTileStatus, EventNotes } from './EdgeTileEvent';
 import { ErrorFieldControl } from './ErrorFieldControl';
+import { SeedingControl } from './SeedingControl';
 import { DivertorBalanceStatus } from './DivertorBalanceStatus';
 import { MiddleTargetStatus } from './MiddleTargetStatus';
 import { CORRECTIONS, TM5H_LIMIT_C, middleTargetLevers, tm5hOverLimit } from './middleTarget';
@@ -286,6 +287,8 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
           the loop) beside Start and the Control loop switch, with the divertor balance it produces. */}
       <div className="reactor-controls__correction" data-testid="correction-controls">
         <ErrorFieldControl sim={sim} />
+        {/* D-060: the manual seeding lever (the loop owns it while on). */}
+        <SeedingControl sim={sim} loopOn={feedback} />
         <DivertorBalanceStatus sim={sim} started={powered} ids={plateIds} />
       </div>
     </div>

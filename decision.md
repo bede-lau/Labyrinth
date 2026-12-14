@@ -1407,3 +1407,24 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   computed band straddles 650 °C, otherwise "still over the limit across the input uncertainty"; cells far above the
   rating are linear extrapolation and the view says they measure how far over the load is, not a temperature the part
   would reach; the artifact's shareShift η is 0, so the sweep leaves TM5h exactly unchanged (asserted).
+
+## D-060 · A manual seeding lever in the W7-X view, so the TM5h levers can be tried live (maintainer, continuing the owner's choice (c), 2026-12-14)
+- Why: D-059's lever table shows what the error-field correction and seeding each do to TM5h, but only as a table; the
+  correction can already be changed live, seeding cannot (only the control loop commands it, and the loop watches the
+  1200 °C main tiles, not TM5h). A manual lever lets the user combine the two and watch TM5h respond.
+- What: a "Seeding (model)" choice beside the correction control: *Off* (target f_rad = fRad, 0.3) or *At the ceiling*
+  (target fRadMax, 0.6, D-047, unchanged). It calls the existing `sim.setSeeding` mid-run; the radiated fraction follows
+  with the model's τ_rad lag (D-047; τ_rad = 0.09 s, 95 % of the step in ≈ 0.3 s), so TM5h falls within a
+  fraction of a second; the view prints the lag from the parameter. Seeding mid-discharge is how W7-X uses it
+  (feedback-controlled impurity seeding), so the lever is not per-discharge like the heating choice.
+- While the control loop is on, the loop owns seeding: the manual lever is disabled and says so (no hidden fight
+  between two commanders). Switching the loop off returns seeding to Off (existing behaviour of heatfield/ControlLoop,
+  not changed here); the lever reads the sim, so it always shows the target in force, and the note says so.
+- Nothing new is claimed: the numbers are D-059's (table at the mean power); the live TM5h line shows the steady value
+  at the current power and f. Wording stays "would overheat if this power were sustained".
+- Also (D-059 review, minor): the TM5h aria-live region carries only the state words and divertor ids, not the °C
+  values. Tests: task 01 G13.
+- Built (2026-12-14), measured live (W7-X today, full correction, same heating phase): hottest TM5h 1004 °C at 10 s
+  unseeded; seeding at the ceiling from 10 s: 586 °C at 20 s; over one 5 s heating cycle 922–1140 °C unseeded and
+  ≈ 540–677 °C seeded, so with full correction and seeding TM5h sits around the limit and is over it for part of each
+  cycle (D-059's "not a margin"). Pinned by SeedingControl.test G13.

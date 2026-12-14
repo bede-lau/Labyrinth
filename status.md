@@ -7,6 +7,14 @@
 
 ## Current state
 
+### 2026-12-14: D-060 built — a manual seeding lever, so the TM5h levers can be tried live
+- "Seeding (model)": Off (f_rad 0.3) / At the ceiling (0.6) beside the error-field correction; works mid-run (τ_rad
+  0.09 s), disabled while the control loop is on (the loop owns seeding; switching the loop off returns it to Off).
+- Live (W7-X today, full correction): hottest TM5h 922–1140 °C over a heating cycle unseeded, ≈540–677 °C seeded:
+  around the 650 °C limit, over it for part of each cycle (D-059's "not a margin").
+- Reviewer approved. Open minors: aria-describedby on the wrapper div of the three segmented controls should go to the
+  radiogroup (needs a SegmentedControl prop, design-lead); no test drives the real loop switch from the ceiling to Off.
+
 ### 2026-12-14: D-059 built — W7-X's weak spot, the middle target TM5h (owner chose (c))
 - TM5h's share is sourced, not fitted: Naujoks Fig. 5 (EMC3-Lite, standard config, 10 MW): 22.54 kW and 3.0 MW/m² peak
   on TM5h per ~1 MW divertor unit. Steady T from the 650 °C / < 1 MW/m² rating. Renderer-only layer (task 01 G12).

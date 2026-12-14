@@ -555,3 +555,38 @@ test('G12 at W7-X today the TM5h section is mounted in the view with today\'s le
   expect(screen.getByTestId('tm5h-status')).not.toHaveAttribute('data-state', 'idle');
   await user.click(screen.getByRole('button', { name: 'Power off' }));
 });
+
+test('G13 the Seeding (model) lever sits beside the error-field correction: enabled with the loop off, disabled with the loop on, and a restart from cold (heating change, Power off) resets it to Off', async () => {
+  const saved = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')) as HeatfieldArtifact;
+  serve(saved);
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  const seeding = () => screen.getByRole('radiogroup', { name: 'Seeding (model)' });
+  const radio = (name: string | RegExp) => within(seeding()).getByRole('radio', { name });
+  await screen.findByRole('radiogroup', { name: 'Seeding (model)' });
+  const box = screen.getByTestId('correction-controls');
+  expect(box).toContainElement(screen.getByRole('radiogroup', { name: 'Error-field correction (model)' }));
+  expect(box).toContainElement(seeding());
+  expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
+  within(seeding()).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
+  expect(screen.getByTestId('heating-choice-note')).toHaveTextContent('the control loop switch resets to off; seeding resets to Off');
+  // The control loop on: the loop owns seeding.
+  const loop = screen.getByRole('switch', { name: 'Control loop' });
+  await user.click(loop);
+  within(seeding()).getAllByRole('radio').forEach((r) => expect(r).toBeDisabled());
+  expect(screen.getByTestId('seeding-loop-note')).toHaveTextContent('The control loop sets seeding while it is on');
+  await user.click(loop);
+  within(seeding()).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
+  expect(screen.queryByTestId('seeding-loop-note')).toBeNull();
+  // At the ceiling, then a new heating choice (a new simulation from cold): Off again.
+  await user.click(radio(/At the ceiling/));
+  expect(radio(/At the ceiling/)).toHaveAttribute('aria-checked', 'true');
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'Full heating (17 MW)' }));
+  expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
+  // Mid-run it can be switched; Power off restarts from cold: Off again.
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  await user.click(radio(/At the ceiling/));
+  expect(radio(/At the ceiling/)).toHaveAttribute('aria-checked', 'true');
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+  expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
+});

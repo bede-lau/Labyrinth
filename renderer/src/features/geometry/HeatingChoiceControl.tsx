@@ -19,7 +19,7 @@ export function HeatingChoiceControl({ value, running, onChange }: { value: Heat
       <p className="geo-heating-choice__note" id={noteId} data-testid="heating-choice-note">
         {running
           ? 'Chosen per discharge: power off to change it.'
-          : 'Chosen per discharge, before Start; changing it restarts the model from cold (the error-field correction is kept; the control loop switch resets to off).'}
+          : 'Chosen per discharge, before Start; changing it restarts the model from cold (the error-field correction is kept; the control loop switch resets to off; seeding resets to Off).'}
       </p>
     </div>
   );
