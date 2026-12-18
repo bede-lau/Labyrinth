@@ -26,7 +26,7 @@ const OMEGA = 2 * Math.PI / 5;
  * experiment above the heating capability is not meaningful). Only the heating power differs: the artifact's P_heat and
  * every other parameter stay as written.
  */
-export type HeatingScenarioId = 'today' | 'full';
+export type HeatingScenarioId = 'today' | 'full' | 'ecrh';
 export interface HeatingScenario {
   id: HeatingScenarioId;
   label: string;
@@ -37,10 +37,19 @@ export interface HeatingScenario {
 }
 /** The full-heating scenario's power (MW, steady): at and slightly beyond W7-X's ~16 MW capability (D-058). */
 export const FULL_HEATING_MW = 17;
+/**
+ * D-061: the W7-X ECRH scenario's power (MW, steady): the geometric middle of the window in which the measured unit shares
+ * (Gao et al. 2026, Fig. 7) put the hottest TM5h over 650 °C with trim coils only (onset 3.14 MW) and under it with trim +
+ * control coils (4.09 MW), at the 3.0 MW/m² reading (tm5hLoop.ts; tm5hLoop.test.ts recomputes both onsets).
+ */
+export const ECRH_HEATING_MW = 3.6;
 export const HEATING_SCENARIOS: Record<HeatingScenarioId, HeatingScenario> = {
   today: { id: 'today', label: 'W7-X today', modulation: MODULATION },
   full: { id: 'full', label: `Full heating (${FULL_HEATING_MW} MW)`, meanMW: FULL_HEATING_MW, modulation: 0 },
+  ecrh: { id: 'ecrh', label: `W7-X ECRH ${ECRH_HEATING_MW} MW`, meanMW: ECRH_HEATING_MW, modulation: 0 },
 };
+/** The heating choices in the order the view offers them. */
+export const HEATING_SCENARIO_IDS: readonly HeatingScenarioId[] = ['today', 'ecrh', 'full'];
 export const DEFAULT_HEATING_SCENARIO: HeatingScenarioId = 'today';
 
 /** A scenario by name, or an explicit one (tests: e.g. 16 MW steady, the capability). */

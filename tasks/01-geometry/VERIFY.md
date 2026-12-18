@@ -1610,3 +1610,67 @@ check_docs.py is run after this run is appended and reported to the caller.
 - No defect found. Not checked: `verify.sh all` (WSL unavailable), the full renderer suite, a browser or screen reader, an executed mutation of ControlLoop.tsx (reasoned only).
 
 Verdict: PASS
+
+## Run 21 — whole task
+Verifier run: 2026-12-18, commit 901c253 plus an uncommitted working tree (15 owned files modified or new; the caller asked for this tree to be verified, so `check_docs.py` will call this run stale until the maintainer commits)
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | `test_vmec_reader_header` | pytest test_geometry.py, 18 passed (main/ unchanged) | PASS |
+| G2 | SFL tracer root solve | `test_sfl_root_solve_roundtrip` | same | PASS |
+| G3 | Reproduces stella saved bmag to printed precision | `test_reproduces_stella_saved_bmag_to_printed_precision` | same | PASS |
+| G4 | Two tubes, 129 samples, centred | `test_artifact_tubes_129_samples_centered` | same | PASS |
+| G5 | Surface mesh, boundary, bean outboard R | `test_surface_and_bean_outboard_midplane` | same | PASS |
+| G6 | acceptance129 reported | `test_acceptance129_matches_saved_modal_bean_samples` | same | PASS |
+| G7 | Scene: gray surface, coloured tube, markers | GeometryView.test.tsx, FluxScene.test.tsx G7 | full vitest 70 files, 1975 tests passed | PASS |
+| G8 | Selector switches scene, plot, inset | GeometryView.test.tsx G8 | same | PASS |
+| G9 | Inset and chart with units | GeometryView.test.tsx G9 | same | PASS |
+| G10 | Validation panel | ValidationView.test.tsx G10 | same | PASS |
+| G11 | Heating choice, Full heating limits, balance line, mismatch | scenarioRegime.test.ts, GeometryView.test.tsx, DivertorBalanceStatus.test.tsx | same (the heating choice now has a third option; its test updated) | PASS |
+| G12 | TM5h middle-target layer | middleTarget.test.ts, MiddleTargetStatus.test.tsx, GeometryView.test.tsx G12 | same | PASS |
+| G13 | Manual seeding lever | SeedingControl.test.tsx, GeometryView.test.tsx G13, MiddleTargetStatus.test.tsx | same | PASS |
+| G14 | Control loop protects TM5h by a field change, W7-X ECRH 3.6 MW | tm5hLoop.test.ts (16 G14 tests), Tm5hLoopPanel.test.tsx (7), GeometryView.test.tsx G14 | Python recomputation from the Fig. 7 legend fits (below) and a mutation in a scratch copy | PASS |
+
+### G14 reading
+Independent recomputation (scratchpad g14.py, plain Python, from the printed legend fits, eq. 6 at 0, 72, 144, -144, -72 deg):
+- .036 shares 1l-5l, 1u-5u: 0.6907 1.2392 0.6032 1.0665 0.9391 / 0.6420 1.2720 1.1413 0.8936 1.5124; hottest 5u 1.5124.
+- .051 shares: 0.8636 0.9257 0.8746 0.8464 1.0082 / 0.9411 1.1497 1.1220 1.1072 1.1615; hottest 5u 1.1615. Both match the strings asserted at tm5hLoop.test.ts:41-42.
+- Rstd (eq. 7, population std, mean of the two populations): .036 0.2672 (printed 0.27), .051 0.0689 (printed 0.067), .032 0.7501 (printed 0.75); all within Gao's 0.03 error bar. Asserted at tm5hLoop.test.ts:49-56.
+- Settled TM5h at 3.6 MW, q = 3.0*(3.6*0.7/10)*s/0.9976, T = 30 + 620 q: loop off 740.59 C, loop on 575.73 C (test asserts '740.59' and '575.73').
+- Crossing time, tau 60 s: 60*ln((740.59-30)/(740.59-650)) = 123.58 s (test asserts '123.58').
+- Reading band 2.5-3.5 MW/m2: off 622.16-859.03 C (flips under 650 at the low end), on 484.78-666.69 C (flips over at the high end). Onsets of the hottest unit: 3.14 MW (trim only) and 4.09 MW (with coils), matching "above about 4.1 MW the coils alone are not enough".
+- n = 2 pattern 480*cos(2*phi - 54 deg): 282, 0, -282, 457, -457 A, sum -1.6e-16 (asserted at tm5hLoop.test.ts:229-240).
+- The tests assert behaviours, not only constants: loop off, `tm5hRun` crosses at ≈124 s, every sample before the crossing is under 650 and every sample from it is at or over (overheating only when over), I_cc always 0 and the final forecast 741; loop on from the start, no crossing, max under 650, coils 480 A with no chatter, forecast 576; loop on at 150 s switches at once and settles under; on the live simulation, switching the loop off returns I_cc to 0 A and the main tiles to trim, also while paused.
+- Mutation (scratch copy, `decide()` returning 480 A when the loop is off): 5 of 16 tests in tm5hLoop.test.ts failed, including the loop-off headless run, the controller test and the live-simulation test (the loop-off returns 0 A assertions). One of the five (the CC_PATTERN_WORDS string compare) probably failed from my PowerShell rewrite re-encoding the file, so it is not counted as evidence. The copy was deleted.
+- Honest mismatch shown: D-061 printed 513 C for the loop-on band's lower end; the formula gives 484.78 C and the test asserts the computed value (tm5hLoop.test.ts:112-113), so the mismatch is visible, not hidden.
+
+### Real output
+```
+$ PYTHONUTF8=1 python -m pytest -q main/tests/test_geometry.py   (first attempt, system Python)
+E   ModuleNotFoundError: No module named 'jsonschema'     (then netCDF4 missing; installed jsonschema, netCDF4, numpy, scipy to a scratch --target dir)
+$ PYTHONPATH=<scratch pylib> PYTHONUTF8=1 python -m pytest -q main/tests/test_geometry.py
+..................                                                       [100%]
+18 passed in 6.58s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (285 files scanned)
+$ cd renderer && npx tsc --noEmit
+(no output) exit 0
+$ cd renderer && npm run -s build
+dist/assets/index-BUr8bSdP.js   984.77 kB   ... ✓ built in 2.29s
+$ cd renderer && npx vitest run
+ Test Files  70 passed (70)
+      Tests  1975 passed (1975)
+   Duration  894.73s
+$ python scripts/check_docs.py   (before this run was appended)
+DOCS ERROR: tasks/01-geometry/TASK.md: Status DONE but ... no result row for outcome(s) G14
+DOCS ERROR: ... files owned by the task changed after the verified commit 6d3656c: ... (15 files)
+DOCS ERROR: tasks/10-heat-field/TASK.md: ... renderer/src/features/heatfield/ControlLoop.tsx, HeatScene.tsx changed after 73edbc0
+```
+
+### Findings
+- No defect found in G1-G14 as tested. All G14 numbers reproduce from the legend fits.
+- Process, not code: the tree is uncommitted, so this run is by definition not on a committed tree; `check_docs.py` will keep reporting task 01 (and task 10, whose ControlLoop.tsx and HeatScene.tsx also changed) as stale until the maintainer commits and the verified commit is recorded. Re-run `check_docs.py` after committing.
+- Not checked: `verify.sh all` (no WSL), a browser or screen reader, the visual look of the coil glow or chart (tests assert the data and text only), task 10's own tests beyond their passing in the full suite.
+- Residual doubt: the shares at 3.6 MW are assumed to keep the 1.8 MW pattern; the view states this, and it is a physics assumption, not verifiable here.
+
+Verdict: PASS

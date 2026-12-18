@@ -63,22 +63,26 @@ export const GAP_SIDE_RATING_MW = 2;
  * `runHeatingMW`: set when the view's heating differs from the event's (D-058, Full heating): the line then says plainly
  * that the event is computed at the artifact's P_heat on its four divertors, not at the run's heating.
  */
-export function EdgeTileStatus({ sim, runHeatingMW }: { sim: Simulation; runHeatingMW?: number }) {
+export function EdgeTileStatus({ sim, runHeatingMW, otherCoils = false }: { sim: Simulation; runHeatingMW?: number; otherCoils?: boolean }) {
   if (!sim.event) return null;
-  return <EdgeTileStatusLine ev={sim.event} runHeatingMW={runHeatingMW} />;
+  return <EdgeTileStatusLine ev={sim.event} runHeatingMW={runHeatingMW} otherCoils={otherCoils} />;
 }
 
 function EventHeatingNote({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?: number }) {
   if (runHeatingMW === undefined) return null;
   return <><b data-testid="edge-tile-heating-note">Computed at the artifact's {formatNumber(ev.p.Pheat, 0)} MW on four divertors, not at
-    this run's {formatNumber(runHeatingMW, 0)} MW:</b>{' '}</>;
+    this run's {formatNumber(runHeatingMW, 1).endsWith('.0') ? formatNumber(runHeatingMW, 0) : formatNumber(runHeatingMW, 1)} MW:</b>{' '}</>;
 }
 
 /** Divertor names (D1…) whose zone `z` is over its rating (load/rating > 1). */
 const overIn = (ratio: [number, number, number][], z: number) =>
   ratio.map((r, k) => (r[z]! > 1 ? 'D' + (k + 1) : null)).filter((v): v is string => v !== null);
 
-function EdgeTileStatusLine({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?: number }) {
+/**
+ * `otherCoils` (D-061, W7-X ECRH scenario): another loop drives the control coils, so the event's current is named as the
+ * end-tile event's DC current, never read as "control coils off".
+ */
+function EdgeTileStatusLine({ ev, runHeatingMW, otherCoils = false }: { ev: EventSim; runHeatingMW?: number; otherCoils?: boolean }) {
   const { x, loop, started } = useEventSample(ev);
   if (!started) {
     return (
@@ -104,8 +108,8 @@ function EdgeTileStatusLine({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?:
         : <><b>End tiles within their heat-flux rating at W7-X power</b> ({highest}).{' '}
           {rating !== GAP_SIDE_RATING_MW && <span data-testid="edge-tile-rating-history">An earlier version compared this load with the {formatNumber(GAP_SIDE_RATING_MW, 0)} MW/m² of
           the side tile facing the pumping gap, which takes radiation, not the strike line (Boscary et al.).</span>}</>}
-      {others.length > 0 && <> · also over rating: {others.join(', ')}</>} · control coils{' '}
-      {Math.abs(icc) < 1e-3 ? 'off (0 kA)' : <>{formatNumber(icc, 2)} kA (D{strongest + 1})</>} · loop {loop ? 'on' : 'off'}
+      {others.length > 0 && <> · also over rating: {others.join(', ')}</>} · {otherCoils ? "end-tile event's correction current" : 'control coils'}{' '}
+      {Math.abs(icc) < 1e-3 ? (otherCoils ? '0 kA (idle in the event)' : 'off (0 kA)') : <>{formatNumber(icc, 2)} kA (D{strongest + 1})</>} · {otherCoils ? 'end-tile loop' : 'loop'} {loop ? 'on' : 'off'}
       {' '}<span>(model · heat flux, not temperature · t = {formatNumber(x.t, 1)} s, I<sub>tor</sub> = {formatNumber(x.itor, 1)} kA · {PREDICTED_WORDS})</span>
     </p>
   );

@@ -122,7 +122,8 @@ function printed(sim: Simulation, ids: readonly string[] | undefined) {
   return { b, hot, key: [reading(b.hottest), reading(b.coolest), formatNumber(b.rstd, 2), b.withinRating, hot].join('|') };
 }
 
-export function DivertorBalanceStatus({ sim, started, ids }: { sim: Simulation; started: boolean; ids?: readonly string[] }) {
+/** `loopOwned` (D-061, W7-X ECRH scenario): the control loop switches the control coils, so the note says so. */
+export function DivertorBalanceStatus({ sim, started, ids, loopOwned = false }: { sim: Simulation; started: boolean; ids?: readonly string[]; loopOwned?: boolean }) {
   const correction = useCorrection(sim);
   const { trimCurrent, controlCurrent } = sim.model.params;
   const [b, setB] = useState<Balance | null>(null);
@@ -155,7 +156,12 @@ export function DivertorBalanceStatus({ sim, started, ids }: { sim: Simulation; 
     };
   }, [sim, started, ids]);
   const coils = correctionCurrents(correction, trimCurrent, controlCurrent);
-  const setting = (
+  const setting = loopOwned ? (
+    <span className="geo-balance-status__note" data-testid="balance-setting">
+      In this scenario the control loop switches the control coils on from its TM5h forecast (this project's proposal; on W7-X the
+      error-field correction is a per-discharge DC setting, Lazerson et al. 2018; Gao et al. 2026).
+    </span>
+  ) : (
     <span className="geo-balance-status__note" data-testid="balance-setting">
       On W7-X the error-field correction is a per-discharge DC setting (Lazerson et al. 2018; Gao et al. 2026); it is switched
       here while the model runs, for illustration, not by the control loop.

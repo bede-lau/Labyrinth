@@ -4,6 +4,9 @@ import { sampleRZ, toXYZ } from '../heatfield/scene';
 // Version 14 (D-056): the drawn control coils are lit by the event's DC current I_cc,k (Simulation.event).
 import { plasmaMaterials } from '../../design/tokens';
 import { EVENT_DIVERTORS } from '../heatfield/event';
+import { dcCoilCurrentsKA } from './fieldChange';
+import { tm5hLoopOf } from './tm5hLoop';
+import { TM5H_LIMIT_C } from './middleTarget';
 
 // Sub-bin maximum of the parabola through the three hottest adjacent samples.
 export function peakOffset(values: ArrayLike<number>, peak: number) {
@@ -61,6 +64,9 @@ export function edgeTileShade(ratio: number, margin: number) {
     hot: r >= 1 ? 1 : Math.max(0, (r - m) / (1 - m)),
   };
 }
+
+/** kA: the glow scale's cap when no event is attached (the event's coilCurrentMax, 2.5 kA). Display only. */
+export const TM5H_COIL_CAP_KA = 2.5;
 
 // Offset of the drawn control coil outward from the LCFS (m): behind the target bank (drawn at 0.12 m).
 export const COIL_OFFSET = 0.3;
@@ -182,11 +188,14 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     update(sim: Simulation, visible?: readonly boolean[]) {
       const loads = sim.stripLoads();
       const {tileLimit, Tcool} = sim.model.params;
-      const icc = sim.event?.sample.icc;
+      // D-061: in the W7-X ECRH scenario the TM5h loop's n = 2 pattern instead (dcCoilCurrentsKA); brightness from |I|.
+      const tm5h = tm5hLoopOf(sim);
+      const icc = sim.event || tm5h ? dcCoilCurrentsKA(sim) : undefined;
+      const tm5hTemps = tm5h?.divertorTemps();
       // Only once the plasma is started: before it the sample is the run's coils-off starting state, not the plasma's.
       const ratio = sim.event?.started ? sim.event.sample.ratio : undefined;
       const margin = sim.event?.p.loopMargin ?? 0.9;
-      const cap = sim.event?.p.coilCurrentMax ?? 0;
+      const cap = sim.event?.p.coilCurrentMax ?? TM5H_COIL_CAP_KA;
       targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat, edgeTile }, k) => {
         bank.visible = visible?.[k] !== false;
         const glow = coilGlow(icc?.[k], cap);
@@ -200,8 +209,13 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
           edgeTile.mesh.userData.ratio = r;
         }
         const peakTile = sim.peakTileC(k);
-        // The bank rim makes a narrow hot footprint visible from across the torus.
-        frameMat.color.copy(steel).lerp(hot, T.MathUtils.smoothstep(peakTile, 0.85 * tileLimit, tileLimit));
+        // The bank rim makes a narrow hot footprint visible from across the torus. D-061: in the ECRH scenario the rim
+        // shows the module's upper-unit TM5h instead (graphite → amber as it warms, the warning colour only near 650 °C).
+        // A main tile near or over its own limit still wins (the 1200 °C warning).
+        if (tm5hTemps && peakTile < 0.85 * tileLimit) {
+          const shade = tileWarmth(tm5hTemps[k]!, Tcool, TM5H_LIMIT_C);
+          frameMat.color.copy(steel).lerp(warm, shade.warm).lerp(hot, shade.hot);
+        } else frameMat.color.copy(steel).lerp(hot, T.MathUtils.smoothstep(peakTile, 0.85 * tileLimit, tileLimit));
         let peak = -Infinity,
           peakIndex = 0;
         tiles.forEach(({ m, idx, next, f }, i) => {

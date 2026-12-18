@@ -1,14 +1,14 @@
-// D-058: the view's heating choice beside Start the plasma. W7-X today (the default, the existing scenario) or Full
-// heating (17 MW steady). A per-discharge choice: it can only be changed while the plasma is off, and changing it builds
+// D-058: the view's heating choice beside Start the plasma. W7-X today (the default, the existing scenario), W7-X ECRH
+// 3.6 MW (D-061: steady, the TM5h control-loop case) or Full heating (17 MW steady). A per-discharge choice: it can only be changed while the plasma is off, and changing it builds
 // a new simulation from cold (GeometryView). Display scenario only: the artifact's P_heat and every other parameter stay
 // as written.
 import { useId } from 'react';
 import { SegmentedControl, type SegmentedOption } from '../../design';
-import { HEATING_SCENARIOS, type HeatingScenarioId } from './heatedEdge';
+import { HEATING_SCENARIOS, HEATING_SCENARIO_IDS, type HeatingScenarioId } from './heatedEdge';
 
 export function HeatingChoiceControl({ value, running, onChange }: { value: HeatingScenarioId; running: boolean; onChange: (next: HeatingScenarioId) => void }) {
   const noteId = useId();
-  const options: SegmentedOption<HeatingScenarioId>[] = (['today', 'full'] as const).map((id) => ({
+  const options: SegmentedOption<HeatingScenarioId>[] = HEATING_SCENARIO_IDS.map((id) => ({
     value: id,
     label: HEATING_SCENARIOS[id].label,
     disabled: running,

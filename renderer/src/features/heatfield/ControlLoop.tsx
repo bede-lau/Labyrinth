@@ -65,16 +65,19 @@ function readRadiation(sim: Simulation) {
  * Version 14 (D-056): the DC control-coil current of each divertor in the edge-tile event (Simulation.event), printed to
  * 2 decimals in kA ("D1 −0.53 · D2 0.00 · D3 0.00 · D4 −0.53 kA"); null without an event. Re-renders only when it changes.
  */
-function useEventCurrents(sim: Simulation): string | null {
-  const read = () => (sim.event ? sim.event.sample.icc.map((v, k) => `D${k + 1} ${formatNumber(v, 2)}`).join(' · ') + ' kA' : null);
+function useEventCurrents(sim: Simulation, currentsOf?: (sim: Simulation) => readonly number[]): string | null {
+  const read = () => {
+    const icc = currentsOf ? currentsOf(sim) : sim.event?.sample.icc;
+    return icc ? Array.from(icc, (v, k) => `D${k + 1} ${formatNumber(v, 2)}`).join(' · ') + ' kA' : null;
+  };
   const [text, setText] = useState(read);
   useEffect(() => {
     const ev = sim.event;
     setText(read());
-    if (!ev) return;
-    return ev.subscribe(() => setText(read()));
+    const offs = [ev?.subscribe(() => setText(read())), currentsOf ? sim.subscribe(() => setText(read())) : undefined];
+    return () => offs.forEach((off) => off?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sim, sim.event]);
+  }, [sim, sim.event, currentsOf]);
   return text;
 }
 
@@ -90,9 +93,15 @@ interface ControlLoopProps {
   onChange?: () => void;
   /** Show the radiated-fraction read-out while the loop is off too (default true). */
   showRadiation?: boolean;
+  /**
+   * D-061 (optional): the DC control-coil currents in force (kA per divertor) when another loop also drives the coils
+   * (the W7-X view's TM5h loop), and the words for what the loop watches. Absent: the event's I_cc and its words.
+   */
+  coilCurrentsOf?: (sim: Simulation) => readonly number[];
+  watchingWords?: string;
 }
 
-export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision, showRadiation = true }: ControlLoopProps) {
+export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision, showRadiation = true, coilCurrentsOf, watchingWords }: ControlLoopProps) {
   const [enabled, setEnabled] = useState(false);
   const [active, setActive] = useState<number[]>([]);
   const [seeding, setSeeding] = useState(false);
@@ -249,13 +258,13 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
       next.current = sim.state.n;
     };
   }, [sim, enabled, playing, horizonS, onDecision, openPredictor]);
-  const icc = useEventCurrents(sim);
+  const icc = useEventCurrents(sim, coilCurrentsOf);
   // The version-12 tile-temperature check (idle at nominal power; its AC sweep is illustrative, D-056) only reports when it acts.
   const tileCheck = active.length || seeding
     ? 'tile check (version 12): ' + [...(active.length ? ['illustrative AC sweep on ' + active.map(k => 'D' + k).join(' · ')] : []), ...(seeding ? ['seeding'] : [])].join(' + ')
     : '';
   const watching = icc !== null
-    ? `Watching the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force ${icc}`
+    ? `${watchingWords ?? 'Watching the forecast end-tile, top-end and main-area heat flux against rating'} · I_cc in force ${icc}`
     : '';
   const status = [watching, tileCheck].filter(Boolean).join(' · ');
   return <div className="auto-feedback">

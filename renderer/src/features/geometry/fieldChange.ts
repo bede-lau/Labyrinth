@@ -2,6 +2,7 @@
 // "Magnetic field change" card plots along the strike line). Drawn on the 3D surface by the field-change layer.
 // Version 14 (D-056): plus the DC control-coil current of the edge-tile event, I_cc,k, on the same coil-field estimate.
 import type { Simulation } from '../heatfield/sim';
+import { tm5hLoopOf } from './tm5hLoop';
 
 /**
  * kA: the coil current at which the model's ε (relative |B| change of one control coil at its centre on the LCFS) is
@@ -11,10 +12,21 @@ import type { Simulation } from '../heatfield/sim';
  */
 export const EPSILON_CURRENT_KA = 0.6;
 
-/** The event's I_cc,k in units of the ε current (0 without an event), per divertor of the view's model. */
+/**
+ * The DC control-coil current I_cc,k (kA) drawn on each divertor of the view's model. In the W7-X ECRH scenario (D-061)
+ * it is the TM5h loop's n = 2 pattern (CC_PATTERN: 480 A amplitude, per-coil sign by an assumed phase convention); the
+ * end-tile event, computed at the artifact's 7 MW, belongs to another heating and is not added to it. Elsewhere it is the
+ * event's I_cc,k.
+ */
+export function dcCoilCurrentsKA(sim: Simulation): number[] {
+  const loop = tm5hLoopOf(sim);
+  const icc = loop ? loop.coilCurrentsKA() : (sim.event?.sample.icc ?? []);
+  return Array.from({ length: sim.model.nDiverters }, (_, k) => icc[k] ?? 0);
+}
+
+/** The DC I_cc,k (dcCoilCurrentsKA) in units of the ε current (0 without any), per divertor of the view's model. */
 export function eventCoilUnits(sim: Simulation): number[] {
-  const icc = sim.event?.sample.icc ?? [];
-  return Array.from({ length: sim.model.nDiverters }, (_, k) => (icc[k] ?? 0) / EPSILON_CURRENT_KA);
+  return dcCoilCurrentsKA(sim).map((v) => v / EPSILON_CURRENT_KA);
 }
 
 /** ΔB/B_VMEC on every LCFS cell (flat c = j·nTheta + i) at the simulation's current time and coils, with the event's I_cc. */

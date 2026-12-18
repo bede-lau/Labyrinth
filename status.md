@@ -1,11 +1,49 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-14 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-18 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-17: power-window check for an error-field demo at W7-X power (owner: "do it"; no code change)
+Owner's goal restated: loop off → a divertor overheats; loop on → the coils' field change visibly moves heat and keeps
+every divertor under its limit; physics accurate. Proposed scenario: the uncorrected error field (measured heat-sharing
+fix: Lazerson 2018, Engels 2022, Gao 2026) at a W7-X ECRH power, judged on TM5h (650 °C). Derived from the pinned,
+test-confirmed D-059 onsets (q_5 is linear in P_heat; middleTarget.test.ts G12), five targets, f_rad 0.3:
+- Window at the 3.0 MW/m² reading: uncorrected over 650 °C above 3.58 MW, full correction under it up to 4.72 MW.
+  At 4.0 MW: none ≈ 723 °C, full ≈ 556 °C. Consistent with Naujoks' "limits at ~4–5 MW ECRH" with coils in use.
+- The window moves with the reading (onset ∝ 3/peak): 4.29–5.66 MW at 2.5 MW/m², 3.07–4.04 MW at 3.5. No single power
+  is inside it for the whole 2.5–3.5 range (window ratio 1.32 < 1.4); the correction's ~24 % cut is robust.
+- CORRECTED 2026-12-18 (the bullet written here on 12-17 was wrong): the model's uncorrected imbalance is not milder
+  than measured (model Rstd 0.36 vs Engels' 0.31). Against Gao's global error bar 0.03 the fixtures read: trim-best
+  0.247 vs 0.27 (within), trim-worst 0.543 vs 0.75 (out), full 0 vs 0.067 (out: the model cancels perfectly). What
+  sets the window is the hottest unit's share over the mean (r), not Rstd; see 2026-12-18 below for measured r.
+
+### 2026-12-18: D-061 built (renderer only), in review — the control loop protects TM5h with the control coils at 3.6 MW
+- Heating choice "W7-X ECRH 3.6 MW". Live check (in-app browser): loop off, D5's TM5h (5u) crossed 650 °C and was
+  flagged "overheating" (701 → 714 °C); loop switched on at 204 s → control coils 480 A at once, forecast 576 °C,
+  D5 fell to 587 °C by 354 s while D1–D4 warmed (heat moved between divertors). Chart shows loop off / loop on / live.
+- Gates (native Windows): vitest 70 files / 1970 tests, tsc, build, boundaries OK. Reviewer: CHANGES REQUESTED
+  (major: the field-change map drew the n = 2 correction as an n = 0 pattern; 7 minors), fixed (all eight, 1975 tests green); re-review APPROVED. Verifier: task 01 PASS (G1–G14, Run 21,
+  uncommitted tree; re-run at the commit). Open minor: in ECRH the loop readout still names the end-tile watch
+  while its I_cc shows only the TM5h pattern (the event is idle at this power; a clause should say it is not drawn).
+
+### 2026-12-18: measured unit shares (Gao 2026 Fig. 7) and TM5h's warm-up time (Naujoks) → D-061
+- Gao et al. NF 66 (2026) 076015, read in full (iopscience PDF). Fig. 7 legend fits a0_A1_φ1_A2_φ2 evaluated at the
+  module centres (0, ±72, ±144°) reproduce the printed Rstd (0.750, 0.267, 0.069; reversed 0.480, 1.354), so the
+  reading is checked. Hottest unit / ten-unit mean: forward trim best (.036) **1.512** (5u), trim + control coils
+  (.051) **1.162** (5u); reversed no coils (.048) 1.525, reversed trim + cc (.064) 1.389. Measured at 1.8 MW ECRH.
+- With D-059's TM5h layer (3.0 MW/m² per 0.9976 MW unit, R_5 = 620 °C per MW/m², f_rad 0.3): onset of 650 °C at
+  3.14 MW (trim only) and 4.09 MW (trim + cc). At 3.6 MW (the window's geometric middle): 741 vs 576 °C. Across the
+  2.5–3.5 reading: trim only 622–859, trim + cc 485–667 °C (not robust at the ends; stated). Model's own r for
+  comparison: trim 1.34, full 1.007 (better than measured).
+- TM5h warm-up: Naujoks l.88, thermal equilibrium "within about 3 min" for TM5h/TM6h (≈ 3 s for the CFC targets).
+  Read as 3τ (95 %): τ ≈ 60 s; crossing at 3.6 MW, trim only, from 30 °C: ≈ 124 s. The outcome (settles over or
+  under 650 °C) does not depend on τ; only the timing does.
+- Control-coil ramp: Śleczka 2018 drove 600 A at 5 Hz, a slope of up to ≈ 19 kA/s, so 0 → 480 A takes ≈ 25 ms,
+  negligible against τ.
 
 ### 2026-12-14: D-060 built — a manual seeding lever, so the TM5h levers can be tried live
 - "Seeding (model)": Off (f_rad 0.3) / At the ceiling (0.6) beside the error-field correction; works mid-run (τ_rad

@@ -1428,3 +1428,53 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   unseeded; seeding at the ceiling from 10 s: 586 °C at 20 s; over one 5 s heating cycle 922–1140 °C unseeded and
   ≈ 540–677 °C seeded, so with full correction and seeding TM5h sits around the limit and is over it for part of each
   cycle (D-059's "not a margin"). Pinned by SeedingControl.test G13.
+
+## D-061 · The control loop protects TM5h by switching on the control coils' error-field correction, at a W7-X ECRH power, from measured unit shares (maintainer, on the owner's goal restated 2026-12-17: "loop off → a divertor overheats; loop on → the field change, seen, keeps it under; physics accurate")
+- Why: D-058 shows the correction preventing an overheating only at 17 MW (above W7-X's capability) and set by hand;
+  D-059/D-060 at 7.7 MW show the coils are not enough (as Naujoks 2026 reports). The owner's goal needs a case where
+  a magnetic field change is, by measurement, enough, at a power W7-X runs, with the loop doing it.
+- Physics basis (measured, not fitted): Gao et al., Nucl. Fusion 66 (2026) 076015, Fig. 7 legend fits (a0, A1, φ1, A2,
+  φ2, eq. 6), evaluated at the module centres φ_g = 0, 72, 144, −144, −72°, upper and lower. Checked: they reproduce
+  the printed Rstd (0.750, 0.267, 0.069). Two forward-field discharges of the same day: 20240918.036 (trim coils at
+  their best, b22 left: "loop off") and .051 (trim + control coils 480 A at 54°: "loop on"). Shares over the ten-unit
+  mean, lower 1l–5l then upper 1u–5u: .036 [0.6907, 1.2392, 0.6032, 1.0665, 0.9391, 0.6420, 1.2720, 1.1413, 0.8936,
+  1.5124]; .051 [0.8636, 0.9257, 0.8746, 0.8464, 1.0082, 0.9411, 1.1497, 1.1220, 1.1072, 1.1615] (the build recomputes
+  them from the legend numbers). Hottest: 5u in both, 1.512 → 1.162. The shares include the drift up-down asymmetry
+  (not removed; the coils cannot fix it). Measured at 1.8 MW ECRH: assumed to keep their pattern at 3.6 MW (stated).
+- Load and temperature: D-059's TM5h layer unchanged (3.0 MW/m² per 0.9976 MW unit, Naujoks Fig. 5; R_5 = 620 °C per
+  MW/m²), per unit u: q_u = 3.0 × (P_heat (1 − f)/10) × s_u / 0.9976. New: thermal lag dT/dt = (T_ss − T)/τ_5,
+  τ_5 = 60 s from Naujoks l.88 (TM5h/TM6h reach equilibrium "within about 3 min", read as 3τ = 95 %; the 3 s of the CFC
+  targets for contrast). The settled value and so the verdict over/under do not depend on τ_5; only the time does.
+- Scenario: a third heating choice "W7-X ECRH 3.6 MW" (steady, no modulation): the geometric middle of the measured
+  window [3.14 MW trim only, 4.09 MW trim + cc] at the 3.0 MW/m² reading, below Naujoks' ~4–5 MW where TM5h reaches its
+  limit with the coils in use (consistent with the 4.09 MW onset). Settled: loop off 741 °C (crosses 650 °C at ≈ 124 s
+  from 30 °C), loop on 576 °C. Across the 2.5–3.5 MW/m² reading: 622–859 and 485–667 °C, so at the reading's ends
+  the verdict can flip (stated in the view, never hidden).
+- Control: in this scenario the control loop watches TM5h. Its forecast is the settled T_ss of every unit with the
+  coils in force; when the hottest forecast is ≥ 650 °C it commands the control coils 0 → 480 A (n = 2 pattern, Gao
+  Fig. 3). Ramp limited by the coils' demonstrated slope, 2π × 5 Hz × 600 A ≈ 18.8 kA/s (Śleczka et al., EPS 2018,
+  600 A AC at 5 Hz), so ≈ 25 ms. Between 0 and 480 A the shares are interpolated linearly in I/480 (linear response to
+  the residual b22, as the model's step 6a; stated assumption). The main-tile model follows with its own correction
+  ("trim" off, "full" on). Switching the loop off returns the control coils to 0 A.
+- Honesty: switching the correction on mid-discharge from a forecast is this project's proposal; on W7-X it was set
+  per discharge after phase scans (Gao 2026). Above ≈ 4.1 MW the coils alone do not keep TM5h under 650 °C (the
+  existing W7-X today and Full heating choices show this, and Naujoks reports it). The view's equilibrium is high-mirror
+  (KJM) while Gao's and Naujoks' numbers are standard configuration (stated, as D-059).
+- Display: the five drawn divertors D1–D5 are modules 1–5, each showing its upper unit (the model's convention, δ);
+  the hottest of all ten is always an upper unit here (5u). Visible: control-coil glow and current, the field-change
+  card, TM5h °C per divertor rising in time, a loop-off/loop-on time chart computed in the browser, and the
+  hottest-unit balance line. Time can be shown accelerated (labelled). Tests: task 01 G14.
+- Amendments at build (2026-12-18): loop-on band at the 2.5–3.5 reading is 485–667 °C (the spec's 513 was copied from
+  D-059's 512 by mistake; the build recomputes 484.78). Release rule (not in the spec): the loop releases the control
+  coils only when the settled value at 0 A is under 650 °C, so it latches instead of chattering. Main tiles use the
+  model's "trim" below 240 A and "full" from 240 A. The TM5h clock runs in model time for the first 2 s, then ×20
+  (labelled); plasma and main tiles stay in model time. (Superseded by the review amendment below: the n = 2
+  pattern is drawn with an assumed per-coil sign.) Two optional props were added in heatfield/ (HeatScene plateReadings,
+  ControlLoop coilCurrentsOf/watchingWords); their default path is unchanged.
+- Amendments after review (2026-12-18): the control coils are drawn as an n = 2 pattern, I_k = 480 A·cos(2φ_k − 54°) at
+  the module centres (282, 0, −282, 457, −457 A on D1–D5; sum 0, so no n = 0 part); the per-coil sign is an ASSUMED
+  phase convention (Gao 2026 gives the field phase, 54°, not this mapping), stated in the view. In the ECRH scenario
+  the end-tile event's current is not added to the pattern. Loop off returns the coils to 0 A at once, also while
+  paused. .036 and .051 share the trim setting (−109 A at −18°, Gao Table 1); their difference also contains
+  shot-to-shot variation (Gao's global Rstd error bar ≈ 0.03), stated. In the ECRH scenario the main-tile 1200 °C
+  and end-tile rating warnings still win over the TM5h colouring.

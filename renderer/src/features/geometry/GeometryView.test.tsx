@@ -597,3 +597,48 @@ test('G13 the Seeding (model) lever sits beside the error-field correction: enab
   await user.click(screen.getByRole('button', { name: 'Power off' }));
   expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
 });
+
+test('G14 W7-X ECRH 3.6 MW: the paragraph, the TM5h loop section instead of the lever table, the correction locked to the loop on Trim only, D1–D5 reading TM5h, and the Control loop switch driving the TM5h loop', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(within(await screen.findByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X ECRH 3.6 MW' }));
+  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'ecrh');
+  const intro = screen.getByTestId('ecrh-intro').textContent!.replace(/\s+/g, ' ');
+  expect(intro).toContain("Heating scenario (model): W7-X ECRH, 3.6 MW steady (no modulation), 0.51× the model's Pheat of 7 MW, over 5 schematic divertors");
+  expect(intro).toContain('the part at risk is the middle target TM5h (650 °C)');
+  expect(screen.queryByTestId('full-heating-intro')).toBeNull();
+  expect(screen.queryByTestId('middle-target')).toBeNull();
+  expect(screen.getByTestId('tm5h-loop')).toBeInTheDocument();
+  expect(screen.getByTestId('tm5h-loop-status')).toHaveAttribute('data-state', 'idle');
+  const correction = screen.getByRole('radiogroup', { name: 'Error-field correction (model)' });
+  expect(within(correction).getByRole('radio', { name: 'Trim only' })).toHaveAttribute('aria-checked', 'true');
+  within(correction).getAllByRole('radio').forEach((r) => expect(r).toBeDisabled());
+  expect(screen.getByTestId('correction-locked-note')).toHaveTextContent("the control coils are the control loop's lever: trim coils 109 A throughout");
+  expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')).toHaveAccessibleName('D5 TM5h temperature (upper unit)');
+  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
+  expect(screen.getByTestId('tm5h-loop-status')).not.toHaveAttribute('data-state', 'idle');
+  expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')!.value).toMatch(/^TM5h \d+ °C$/);
+  await user.click(screen.getByRole('switch', { name: 'Control loop' }));
+  expect(screen.getByTestId('tm5h-loop-state')).toHaveTextContent(/control loop on/);
+  // The loop's status beside the switch names TM5h and prints the DC coil currents in force (the TM5h loop's included).
+  expect(screen.getByTestId('loop-status')).toHaveTextContent(/^Watching the forecast settled TM5h temperature \(TM5h loop\) and the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force D1 \d\.\d\d · D2/);
+  // The end-tile event stays the artifact's 7 MW case, said in the story and the status line.
+  expect(screen.getByTestId('story-event-heating')).toHaveTextContent("That event is computed at the artifact's 7 MW on four divertors, not at this run's 3.6 MW.");
+  expect(screen.getByTestId('edge-tile-heating-note')).toHaveTextContent("not at this run's 3.6 MW");
+  // The end-tile event's current is named as the event's, never as "control coils off"; the balance note says the loop switches the coils.
+  expect(screen.getByTestId('edge-tile-status')).toHaveTextContent(/end-tile event's correction current 0 kA \(idle in the event\) · end-tile loop on/);
+  expect(screen.getByTestId('edge-tile-status')).not.toHaveTextContent(/control coils off/);
+  expect(screen.getByTestId('balance-setting')).toHaveTextContent('In this scenario the control loop switches the control coils on from its TM5h forecast');
+  expect(screen.getByTestId('balance-setting')).not.toHaveTextContent('not by the control loop');
+  await user.click(screen.getByRole('switch', { name: 'Control loop' }));
+  expect(screen.getByTestId('tm5h-loop-state')).toHaveTextContent(/control loop off/);
+  await user.click(screen.getByRole('button', { name: 'Power off' }));
+  // Back to W7-X today: the lever table returns and the correction is free again, at the default Full (the ECRH loop's
+  // Trim only is not carried into another discharge).
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X today' }));
+  expect(screen.getByTestId('middle-target')).toBeInTheDocument();
+  const free = screen.getByRole('radiogroup', { name: 'Error-field correction (model)' });
+  within(free).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
+  expect(within(free).getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
+});

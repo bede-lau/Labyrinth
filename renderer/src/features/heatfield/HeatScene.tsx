@@ -493,6 +493,11 @@ export interface HeatSceneProps {
   showTemperatures?: boolean;
   followed?: number | null;
   visiblePlates?: readonly boolean[];
+  /**
+   * D-061 (optional, inspection view only): replaces target k's label text and its warning state, e.g. "D5 TM5h 741°C"
+   * hot at or over TM5h's 650 °C. Absent (every other caller): the labels are the default targetReading.
+   */
+  plateReadings?: (sim: Simulation) => readonly { text: string; hot: boolean }[] | undefined;
 }
 
 interface Handle {
@@ -638,11 +643,14 @@ export function HeatScene(props: HeatSceneProps) {
     // the MW each divertor's share of the edge power (targetReading).
     const endTile = eventLabels(p.sim) ? p.sim.event!.sample.ratio : undefined;
     const shares = p.inspection ? p.sim.edge().shares : undefined;
+    const custom = p.inspection ? p.plateReadings?.(p.sim) : undefined;
     const roles = p.inspection ? p.geom.plates.map((_,k) => {
       const temperature = p.sim.peakTileC(k);
       const endRatio = endTile?.[k]?.[0];
-      const overheated = temperature >= model.params.tileLimit;
-      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1};
+      const own = custom?.[k];
+      // A custom reading's warning adds to the main tiles' and the end tile's, never replaces them.
+      const overheated = temperature >= model.params.tileLimit || Boolean(own?.hot);
+      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text};
     }) : [];
     const labels = layoutSceneLabels(
       p.geom.plates,
@@ -654,13 +662,13 @@ export function HeatScene(props: HeatSceneProps) {
     );
     if (p.inspection) labelRefs.current.forEach((el,k) => {
       if (!el) return;
-      const {temperature, share, endRatio, hot} = roles[k]!;
+      const {temperature, share, endRatio, hot, text} = roles[k]!;
       for (const node of [el, leaderRefs.current[k]]) {
         if (!node) continue;
         node.dataset.hot = String(hot);
         node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
       }
-      const reading = targetReading(p.geom.plates[k]!.id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
+      const reading = text ?? targetReading(p.geom.plates[k]!.id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
       if (el.textContent !== reading) el.textContent = reading;
     });
     labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], p.visiblePlates?.[k] === false ? null : place));

@@ -26,6 +26,7 @@ import { PlasmaExplorer } from './PlasmaExplorer';
 import { buildSceneModel, tubeById, tubeMarkers } from './model';
 import { checkGeometry, type GeometryArtifact, type TubeId } from './types';
 import { TubePlan } from './TubePlan';
+import { attachTm5hLoop } from './tm5hLoop';
 import './geometry.css';
 
 const VIEW = 'W7-X Model';
@@ -60,6 +61,9 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
     if (!art || !saved) return null;
     const s = startupSimulation(art, scenario);
     if (carried.current) s.setCorrection(carried.current); // read only (a memo may run twice)
+    // D-061: in the W7-X ECRH scenario the TM5h layer and its loop ride on the simulation; the run starts with trim coils
+    // only (control coils 0 A), and the main tiles' correction follows the control-coil current from then on.
+    if (scenario === 'ecrh') attachTm5hLoop(s, art, scenario);
     s.attachEvent(new EventSim(eventInputs(saved)));
     return s;
   }, [art, saved, run, scenario]);
@@ -163,7 +167,8 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
               scenario={scenario}
               onScenario={(next) => {
                 if (next === scenario) return;
-                carried.current = sim.correction;
+                // D-061: the ECRH scenario's correction belongs to its loop, so it is not carried into another discharge.
+                carried.current = scenario === 'ecrh' ? null : sim.correction;
                 setFeedback(false);
                 setFollowed(null);
                 setDecision(null);
