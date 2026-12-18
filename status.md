@@ -27,7 +27,7 @@ test-confirmed D-059 onsets (q_5 is linear in P_heat; middleTarget.test.ts G12),
   D5 fell to 587 °C by 354 s while D1–D4 warmed (heat moved between divertors). Chart shows loop off / loop on / live.
 - Gates (native Windows): vitest 70 files / 1970 tests, tsc, build, boundaries OK. Reviewer: CHANGES REQUESTED
   (major: the field-change map drew the n = 2 correction as an n = 0 pattern; 7 minors), fixed (all eight, 1975 tests green); re-review APPROVED. Verifier: task 01 PASS (G1–G14, Run 21,
-  uncommitted tree; re-run at the commit). Open minor: in ECRH the loop readout still names the end-tile watch
+  uncommitted tree), re-verified at 71fbeb1: task 01 Run 22 and task 10 Run 16 PASS; pushed. Open minor: in ECRH the loop readout still names the end-tile watch
   while its I_cc shows only the TM5h pattern (the event is idle at this power; a clause should say it is not drawn).
 
 ### 2026-12-18: measured unit shares (Gao 2026 Fig. 7) and TM5h's warm-up time (Naujoks) → D-061

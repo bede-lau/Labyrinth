@@ -1674,3 +1674,48 @@ DOCS ERROR: tasks/10-heat-field/TASK.md: ... renderer/src/features/heatfield/Con
 - Residual doubt: the shares at 3.6 MW are assumed to keep the 1.8 MW pattern; the view states this, and it is a physics assumption, not verifiable here.
 
 Verdict: PASS
+
+## Run 22 — whole task (re-verification at commit 71fbeb1, native Windows)
+Verifier run: 2026-12-18, commit 71fbeb1
+Environment: native Windows, no WSL, so `verify.sh all` was NOT run. 71fbeb1 is the tree verified in Run 21 plus doc-only edits (checked: `git diff 73edbc0 71fbeb1` code changes are the Run 21 tree).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader | `test_vmec_reader_header` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G2 | SFL root solve | `test_sfl_root_solve_roundtrip` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G3 | stella bmag | `test_reproduces_stella_saved_bmag_to_printed_precision` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G4 | Two tubes | `test_artifact_tubes_129_samples_centered` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G5 | Surface mesh | `test_surface_and_bean_outboard_midplane` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G6 | acceptance129 | `test_acceptance129_matches_saved_modal_bean_samples` | test_geometry.py 18 of 76 passed, artifacts byte-identical | PASS |
+| G7 | Scene | GeometryView.test.tsx, FluxScene.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G8 | Selector | GeometryView.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G9 | Inset and chart | GeometryView.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G10 | Validation panel | ValidationView.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G11 | Heating choice and balance | scenarioRegime.test.ts, GeometryView.test.tsx, DivertorBalanceStatus.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G12 | TM5h middle target | middleTarget.test.ts, MiddleTargetStatus.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G13 | Manual seeding | SeedingControl.test.tsx, GeometryView.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+| G14 | Control loop protects TM5h, 3.6 MW | tm5hLoop.test.ts, Tm5hLoopPanel.test.tsx, GeometryView.test.tsx | full vitest 70 files, 1975 tests passed; tsc and build ok; G14 numbers recomputed in Run 21 | PASS |
+### Real output
+```
+$ git status --short ; git rev-parse --short HEAD
+(clean) 71fbeb1
+$ PYTHONPATH=<scratch pylib> PYTHONUTF8=1 python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
+76 passed in 172.47s (0:02:52)
+$ PYTHONUTF8=1 python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (285 files scanned)
+$ cd renderer && npx tsc --noEmit
+(no output) exit 0
+$ cd renderer && npm run -s build
+dist/assets/plotly.min-CDaxrom7.js 4,651.96 kB ... built in 2.12s
+$ cd renderer && npx vitest run
+ Test Files  70 passed (70)
+      Tests  1975 passed (1975)
+   Duration  733.54s
+```
+### Findings
+- No defect found. Counts are identical to Run 21 (70 files, 1975 tests), so the doc-only edits changed no behaviour.
+- Not checked: `verify.sh all`, browser rendering, new mutation probes (the Run 21 mutation of decide() stands for G14).
+
+Verdict: PASS

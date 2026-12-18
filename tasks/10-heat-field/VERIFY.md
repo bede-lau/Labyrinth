@@ -1135,3 +1135,63 @@ tc=0
 - Not checked: `verify.sh all`, test_server.py, test_live_gx.py, the rest of main/tests beyond test_heatfield.py (the backend suite was 145 passed in Run 14 and main/ is unchanged), WebGL in a real browser, the full renderer suite outside the three directories above, mutation probes (none run). Test counts differ from Run 14 (243 renderer tests then, 251 now) because the D-058 commit added geometry tests.
 
 Verdict: PASS
+
+## Run 16 — whole task (re-verification at commit 71fbeb1, native Windows)
+Verifier run: 2026-12-18, commit 71fbeb1
+Environment: native Windows, no WSL, so `verify.sh all` was NOT run. Branch control-loop-hysteresis, tree clean. Since 73edbc0 only renderer/src/features/heatfield/ControlLoop.tsx and HeatScene.tsx changed in this task (plus geometry files of task 01).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | test_H1_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H2 | See TASK.md H2 | test_H2_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H3 | See TASK.md H3 | test_H3_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H4 | See TASK.md H4 | test_H4_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H5 | See TASK.md H5 | test_H5_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H6 | See TASK.md H6 | test_H6_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H7 | See TASK.md H7 | renderer H7 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H8 | See TASK.md H8 | renderer H8 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H9 | See TASK.md H9 | renderer H9 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H10 | See TASK.md H10 | renderer H10 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H11 | See TASK.md H11 | renderer H11 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H12 | See TASK.md H12 | renderer H12 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H13 | See TASK.md H13 | renderer H13 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H14 | See TASK.md H14 | renderer H14 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H15 | See TASK.md H15 | renderer H15 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H16 | See TASK.md H16 | renderer H16 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H17 | See TASK.md H17 | renderer H17 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H18 | See TASK.md H18 | renderer H18 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H19 | See TASK.md H19 | renderer H19 tests (heatfield, geometry; named in TASK.md) | full vitest 70 files, 1975 tests passed; tsc exit 0; build ok; heatfield diff since 73edbc0 is only optional props (default path unchanged) | PASS |
+| H20 | See TASK.md H20 | test_H20_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H21 | See TASK.md H21 | test_H21_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H22 | See TASK.md H22 | test_H22_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H23 | See TASK.md H23 | test_H23_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H24 | See TASK.md H24 | test_H24_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H25 | See TASK.md H25 | test_H25_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H26 | See TASK.md H26 | test_H26_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H27 | See TASK.md H27 | test_H27_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H28 | See TASK.md H28 | test_H28_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+| H29 | See TASK.md H29 | test_H29_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); validate_artifacts --check-fresh: byte-identical rebuild; main/, contracts/, artifacts/ unchanged since 73edbc0 | PASS |
+### Real output
+```
+$ git status --short ; git rev-parse --short HEAD
+(clean) 71fbeb1
+$ PYTHONPATH=<scratch pylib> PYTHONUTF8=1 python -m pytest -q main/tests/test_heatfield.py main/tests/test_geometry.py
+76 passed in 172.47s (0:02:52)
+$ PYTHONUTF8=1 python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+$ PYTHONUTF8=1 python scripts/check_boundaries.py
+boundary: OK (285 files scanned)
+$ cd renderer && npx tsc --noEmit
+(no output) exit 0
+$ cd renderer && npm run -s build
+dist/assets/plotly.min-CDaxrom7.js 4,651.96 kB ... built in 2.12s
+$ cd renderer && npx vitest run
+ Test Files  70 passed (70)
+      Tests  1975 passed (1975)
+   Duration  733.54s
+```
+### Findings
+- ControlLoop.tsx diff read: the new props `coilCurrentsOf` and `watchingWords` are optional; without them `useEventCurrents` reads `sim.event?.sample.icc` and the text is the old "Watching the forecast end-tile, top-end and main-area heat flux against rating". HeatScene.tsx: `plateReadings` is optional and inspection-only; `own` is undefined so `overheated`, `hot` and the label (`targetReading`) are as before. The existing heatfield tests pass unchanged.
+- Not checked: `verify.sh all`, test_server.py, test_live_gx.py (POSIX), WebGL in a browser, new mutation probes. The new optional props are exercised by the geometry tests (Tm5hLoopPanel, GeometryView), not by a heatfield test of their own.
+
+Verdict: PASS
