@@ -8,6 +8,8 @@ import type { HeatfieldArtifact } from '../heatfield/types';
 import { ViewActive } from '../../lib/viewActive';
 import { DemoContent, DemoView, type DemoClock } from './DemoView';
 import { demoNumbers } from './demoSim';
+import { SHARES_TRIM, SHARES_TRIM_CC, tm5hOnsetMW } from '../geometry/tm5hLoop';
+import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_UNIT_MW } from '../geometry/middleTarget';
 
 const RAW = readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8');
 const saved: HeatfieldArtifact = JSON.parse(RAW);
@@ -19,16 +21,24 @@ function manualClock() {
   let now = 0;
   let next = 0;
   const queued = new Map<number, () => void>();
+  const timers = new Map<number, { at: number; cb: () => void }>();
   const clock: DemoClock & { tick(ms: number, times?: number): void } = {
     now: () => now,
     request: (cb) => { queued.set(++next, cb); return next; },
     cancel: (id) => { queued.delete(id); },
+    later: (cb, ms) => {
+      const id = ++next;
+      timers.set(id, { at: now + ms, cb });
+      return () => { timers.delete(id); };
+    },
     tick(ms, times = 1) {
       for (let i = 0; i < times; i++) {
         now += ms;
         const run = [...queued.values()];
         queued.clear();
-        act(() => run.forEach((f) => f()));
+        const due = [...timers].filter(([, t]) => t.at <= now);
+        for (const [id] of due) timers.delete(id);
+        act(() => { run.forEach((f) => f()); due.forEach(([, t]) => t.cb()); });
       }
     },
   };
@@ -57,7 +67,7 @@ test('A7 loop off: the banner warns, then names the overheating divertor once it
   const clock = manualClock();
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
   expect(banner()).toHaveAttribute('data-status', 'warning');
-  expect(banner()).toHaveTextContent('Heating up — divertor 5 (top) will overheat');
+  expect(banner()).toHaveTextContent('Heating up — forecast: divertor 5 (top) will overheat');
   clock.tick(100, 60); // 6.0 s wall = 120 s of experiment: not yet
   expect(banner()).toHaveAttribute('data-status', 'warning');
   expect(screen.getByTestId('demo-clock')).toHaveTextContent('Experiment time 2:00');
@@ -82,7 +92,7 @@ test('A7 switching the loop on: the coils light, heat moves off the hot divertor
   expect(screen.getAllByTestId(/^demo-coil-/).filter((c) => c.getAttribute('data-sign') !== 'off')).toHaveLength(5);
   expect(parseFloat(screen.getByTestId('demo-stream-5u').style.strokeWidth)).toBeLessThan(widthBefore);
   // Still over for a moment, cooling: the banner says the loop is acting.
-  expect(banner()).toHaveTextContent('The control loop switched on the coils');
+  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
   clock.tick(250, 12); // 3 s wall = 60 s of experiment: back under 650 °C (≈ 48 s)
   expect(banner()).toHaveAttribute('data-status', 'protected');
   expect(banner()).toHaveTextContent('Control loop is protecting the divertors');
@@ -96,20 +106,20 @@ test('A7 the field chip reads the live coil current and the hints show where hea
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
   clock.tick(100, 5);
   const chip = screen.getByTestId('demo-field-chip');
-  expect(chip).toHaveTextContent('Magnetic field: uncorrected — control coils off');
+  expect(chip).toHaveTextContent('Magnetic field: partly corrected — control coils off');
   expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
   await user.click(loop());
   clock.tick(100);
   expect(chip).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
-  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat');
-  expect(screen.getAllByTestId(/^demo-hint-/).some((h) => h.textContent === '▲ more heat')).toBe(true);
+  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
+  expect(screen.getAllByTestId(/^demo-hint-/).some((h) => h.textContent === '▲ more heat arriving')).toBe(true);
   // The tile shows its temperature beside it.
   expect(screen.getByTestId('demo-tile-5u').parentElement).toHaveTextContent(/\d+°/);
   clock.tick(250, 17); // past 4 s of wall time
   expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
   await user.click(loop());
   clock.tick(100);
-  expect(chip).toHaveTextContent('uncorrected');
+  expect(chip).toHaveTextContent('partly corrected');
 });
 
 test('A7 heating off: the banner says cooling down and the coils go dark even with the loop on', async () => {
@@ -189,13 +199,13 @@ test('A7 while paused the switches still act: loop on shows protection wording, 
   const before = screen.getByTestId('demo-clock').textContent;
   await user.click(loop());
   expect(screen.getByTestId('demo-clock').textContent).toBe(before); // no time has passed
-  expect(banner()).toHaveTextContent('The control loop switched on the coils');
+  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
   expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
   expect(screen.getAllByTestId(/^demo-coil-/).filter((c) => c.getAttribute('data-sign') !== 'off')).toHaveLength(5);
-  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat');
+  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
   await user.click(heating());
   expect(screen.getAllByTestId(/^demo-coil-/).every((c) => c.getAttribute('data-sign') === 'off')).toBe(true);
-  expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('uncorrected');
+  expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('partly corrected');
 });
 
 test('A7 from cold, switching the loop on reads "protecting" at once (no frame needed)', async () => {
@@ -242,4 +252,87 @@ test('A7 the tab panels are focusable and the field chip does not announce (the 
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
   expect(screen.getByRole('tabpanel', { name: 'Demo' })).toHaveAttribute('tabindex', '0');
   expect(screen.getByTestId('demo-field-chip')).not.toHaveAttribute('role');
+});
+
+test('A7 hints expire by their timer while paused, keep the tile name visible, and outline the streams that changed', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  clock.tick(250, 40);
+  await user.click(screen.getByRole('button', { name: 'Pause' }));
+  await user.click(loop());
+  const tileGroup = screen.getByTestId('demo-tile-5u').parentElement!;
+  expect(within(tileGroup as unknown as HTMLElement).getByText('5 ▲')).toBeInTheDocument();
+  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
+  expect(screen.getByTestId('demo-stream-casing-5u')).toHaveClass('is-changed');
+  clock.tick(1000, 3); // 3 s: still shown
+  expect(screen.getByTestId('demo-hint-5u')).toBeInTheDocument();
+  clock.tick(1000, 2); // past 4 s, still paused: the timer removes them
+  expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
+  expect(screen.getByTestId('demo-stream-casing-5u')).not.toHaveClass('is-changed');
+  expect(screen.getByTestId('demo-clock')).toHaveTextContent('Experiment time 3:20'); // no time passed while paused
+});
+
+test('A7 the banner sub-line names the middle tile when overheating; amber says "forecast"', () => {
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  expect(banner()).toHaveTextContent('Heating up — forecast: divertor 5 (top) will overheat');
+  clock.tick(250, 40);
+  expect(banner()).toHaveTextContent('Divertor 5 (top) is overheating!');
+  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. Switch on the control loop.');
+  expect(screen.getByRole('heading', { name: /Divertor weak-spot temperatures \(middle tile\)/ })).toBeInTheDocument();
+});
+
+test('A7 loop on with no heat to spread reads "standing by — no heat to spread" as the switch description; it goes once the coils are on', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  expect(screen.queryByTestId('demo-switch-note')).toBeNull();
+  await user.click(heating()); // heating off
+  await user.click(loop()); // loop on: nothing to protect
+  expect(loop()).toHaveAttribute('aria-checked', 'true');
+  const note = within(loop()).getByTestId('demo-switch-note');
+  expect(note).toHaveTextContent('standing by — no heat to spread');
+  expect(screen.getByRole('switch', { name: 'Control loop' })).toHaveAccessibleDescription('standing by — no heat to spread');
+  expect(loop()).toHaveAttribute('aria-describedby', note.id);
+  await user.click(heating()); // heating on: the forecast is over 650 °C at 0 A, so the coils go on
+  expect(screen.queryByTestId('demo-switch-note')).toBeNull();
+  expect(loop()).not.toHaveAttribute('aria-describedby');
+  expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('corrected — control coils 480 A');
+});
+
+test('A7 tab order: both switches come before Pause and Restart', () => {
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  const order = [heating(), loop(), screen.getByRole('button', { name: 'Pause' }), screen.getByRole('button', { name: 'Restart' })];
+  for (let i = 1; i < order.length; i++) {
+    expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
+
+test('A7 the small print states the power window, the tile loads and the main-tile limit, all computed', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} mainLimitC={saved.model.parameters.tileLimit.value} clockImpl={manualClock()} />);
+  await user.click(screen.getByRole('tab', { name: 'How it works' }));
+  const n = demoNumbers(Tcool, fRad);
+  const one = (v: number) => v.toFixed(1);
+  const two = (v: number) => v.toFixed(2);
+  expect(n.onsetMW.trim).toBe(tm5hOnsetMW(SHARES_TRIM, fRad, Tcool));
+  expect(n.onsetMW.cc).toBe(tm5hOnsetMW(SHARES_TRIM_CC, fRad, Tcool));
+  const pSol = 3.6 * (1 - fRad);
+  const q = (sh: ArrayLike<number>) => (TM5H_EMC3_PEAK_MW_M2 * (pSol / 10) * Math.max(...Array.from(sh))) / TM5H_EMC3_UNIT_MW;
+  expect(n.loadMWm2.off).toBeCloseTo(q(SHARES_TRIM), 12);
+  expect(n.loadMWm2.on).toBeCloseTo(q(SHARES_TRIM_CC), 12);
+  expect(two(n.loadMWm2.on)).toBe('0.88');
+  expect(two(n.loadMWm2.off)).toBe('1.15');
+  const win = screen.getByTestId('demo-how-window');
+  expect(win).toHaveTextContent('“loaded to the limit in almost all plasma discharges”, despite use of the trim and control coils');
+  expect(win).toHaveTextContent(`below ${one(n.onsetMW.trim)} MW the tile stays under 650 °C without the control coils; between ${one(n.onsetMW.trim)} and ${one(n.onsetMW.cc)} MW the coils are needed and enough (the demo runs at 3.6 MW); above ${one(n.onsetMW.cc)} MW they cannot keep it under.`);
+  const unc = screen.getByTestId('demo-how-uncertainty');
+  expect(unc).toHaveTextContent(`${two(n.loadMWm2.off)} MW/m² with the loop off (above that rating)`);
+  expect(unc).toHaveTextContent(`if the tile's real capability is below ${two(n.loadMWm2.on)} MW/m², the hottest middle tile passes 650 °C even with the loop on`);
+  expect(screen.getByTestId('demo-how-sharing')).toHaveTextContent('at 1.8 MW of heating');
+  expect(screen.getByTestId('demo-how-sharing')).toHaveTextContent('each a single discharge');
+  expect(screen.getByTestId('demo-how-weak-spot')).toHaveTextContent('Each divertor has a weak spot');
+  expect(screen.getByRole('tabpanel', { name: 'How it works' })).toHaveTextContent('main targets are rated for 1200 °C');
+  expect(screen.getByTestId('demo-how-loop')).toHaveTextContent('uses a model to predict');
 });

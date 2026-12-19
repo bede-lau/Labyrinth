@@ -2,12 +2,18 @@
 // No physics here: every equation is tm5hLoop.ts's (tm5hSteady, the exact relaxation, the loop's rule). This module only
 // pins the scenario (W7-X ECRH 3.6 MW), adds the two switches (heating on/off, control loop on/off) and keeps a trace.
 import { ECRH_HEATING_MW } from '../geometry/heatedEdge';
-import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_LIMIT_C } from '../geometry/middleTarget';
-import { CC_ON_A, CC_PATTERN, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, Tm5hController, UNIT_IDS, sharesAt, tm5hSteady } from '../geometry/tm5hLoop';
+import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_EMC3_UNIT_MW, TM5H_LIMIT_C, TM5H_RATING_MW_M2, W7X_DIVERTOR_UNITS } from '../geometry/middleTarget';
+import { CC_ON_A, CC_PATTERN, GAO_ECRH_MW, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, Tm5hController, UNIT_IDS, sharesAt, tm5hOnsetMW, tm5hSteady } from '../geometry/tm5hLoop';
 
-export { CC_ON_A, ECRH_HEATING_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_TAU_S, UNIT_IDS };
+export { CC_ON_A, ECRH_HEATING_MW, GAO_ECRH_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_RATING_MW_M2, TM5H_TAU_S, UNIT_IDS };
 
 export type DemoStatus = 'overheating' | 'warning' | 'protected' | 'safe' | 'cooling';
+
+export interface LoopEvent {
+  /** Experiment time (s) of the switch. */
+  t: number;
+  on: boolean;
+}
 
 export interface TracePoint {
   /** Experiment (discharge) time, s. */
@@ -38,6 +44,8 @@ export class DemoSim {
   heating = true;
   /** Experiment times (s) at which the user switched the control loop on. */
   loopOnTimes: number[] = [];
+  /** Every switch of the control loop, on and off, in order (experiment time, s). */
+  loopEvents: LoopEvent[] = [];
   trace: TracePoint[] = [];
 
   constructor(Tcool: number, fRad: number, opts: { heating?: boolean; loop?: boolean } = {}) {
@@ -52,6 +60,7 @@ export class DemoSim {
     this.ctl = new Tm5hController(this.Tcool);
     this.heating = heating;
     this.loopOnTimes = [];
+    this.loopEvents = [];
     this.trace = [{ t: 0, hottestC: this.Tcool }];
     if (loop) this.setLoop(true);
   }
@@ -117,6 +126,7 @@ export class DemoSim {
     this.ctl.setCommand(this.ctl.decide(this.pSol));
     this.ctl.icc = this.ctl.command;
     if (on) this.loopOnTimes.push(this.ctl.t);
+    this.loopEvents.push({ t: this.ctl.t, on });
   }
 
   /** The heating switch. The loop (if on) re-decides at once with the new power, and the current follows at once. */
@@ -169,6 +179,11 @@ export class DemoSim {
   }
 }
 
+/** The heat load (MW/m²) on the hottest unit's middle tile, for a given P_SOL and sharing. */
+function unitLoad(pSol: number, shares: ArrayLike<number>): number {
+  return (TM5H_EMC3_PEAK_MW_M2 * (pSol / W7X_DIVERTOR_UNITS) * Math.max(...Array.from(shares))) / TM5H_EMC3_UNIT_MW;
+}
+
 /**
  * The numbers the "How it works" tab states, computed from the same functions the simulation runs (never typed in):
  * the settled hottest unit with the loop off and on, and across the 2.5–3.5 MW/m² reading of the tile load.
@@ -183,5 +198,10 @@ export function demoNumbers(Tcool: number, fRad: number) {
     band: { off: band(SHARES_TRIM), on: band(SHARES_TRIM_CC) },
     peak: TM5H_EMC3_PEAK_MW_M2,
     peakRange: TM5H_EMC3_PEAK_RANGE_MW_M2,
+    /** Heating power (MW) at which the hottest middle tile settles at 650 °C: trim coils only, and with the control coils. */
+    onsetMW: { trim: tm5hOnsetMW(SHARES_TRIM, fRad, Tcool), cc: tm5hOnsetMW(SHARES_TRIM_CC, fRad, Tcool) },
+    /** The hottest middle tile's load (MW/m²): peak × (P_SOL/10) × s_max / unit power, loop off (.036) and on (.051). */
+    loadMWm2: { off: unitLoad(pSol, SHARES_TRIM), on: unitLoad(pSol, SHARES_TRIM_CC) },
+    ratingMWm2: TM5H_RATING_MW_M2,
   };
 }

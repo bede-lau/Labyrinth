@@ -1501,3 +1501,23 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   - the assumed per-coil sign convention;
   - the drawing's 0.5 s easing of coil glow and stream widths (the real coils take 25 ms); temperatures are never eased.
 - **Routes.** With `demo` the default route, an unknown or retired hash (`#/heat`, `#/transport`, `#/validation`, `#/budget`) now opens the Demo, not W7-X Model.
+- **Amendments after an independent physics audit and a browser QA run (2026-12-19).**
+  - *Audit:* every number recomputed from Gao's Fig. 7 legends; all correct. Wording fixed:
+    - 650 °C is the limit of each unit's weakly cooled middle tile (TM5h); the main targets are rated 1200 °C (from the artifact);
+    - the plasma touches the machine mainly on the divertors;
+    - the chip says "partly corrected" with control coils off, because the trim coils stay on;
+    - "uses a model to predict"; this correction could simply be left on;
+    - a single time constant is a simplification.
+  - *Disclosed in How it works, all computed:*
+    - Naujoks's "loaded to the limit in almost all plasma discharges" despite trim and control coils;
+    - the window: below 3.1 MW no coils are needed, 3.1–4.1 MW the coils are needed and enough, above 4.1 MW they cannot keep it under;
+    - the tile loads, 1.15 MW/m² loop off and 0.88 MW/m² loop on, against the "< 1 MW/m²" rating; a capability below 0.88 means overheating even with the loop on;
+    - the shares were measured at 1.8 MW as whole-unit power in single discharges, assumed at 3.6 MW and for the middle tile.
+  - *QA:* no functional bugs. UX changes:
+    - neutral hints ("less / more heat arriving") on a timer;
+    - outlines on the changed streams;
+    - "standing by — no heat to spread";
+    - "forecast:" in the amber banner;
+    - loop-off markers and loop-on shading on the chart;
+    - the switches come first in tab order;
+    - larger narrow-screen text.

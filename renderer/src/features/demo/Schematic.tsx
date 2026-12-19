@@ -17,6 +17,8 @@ const sideOffset = (u: number) => (u >= 5 ? -16 : 16);
 const STREAM_MAX = 24;
 
 export type HeatHint = 'less' | 'more' | null;
+/** The hint words: neutral and true (a hot tile losing heat is not yet "good"). */
+export const HINT_WORDS = { less: '▼ less heat arriving', more: '▲ more heat arriving' } as const;
 
 export interface SchematicProps {
   temps: readonly number[];
@@ -43,10 +45,10 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints 
           <svg viewBox="0 0 16 16" aria-hidden="true" className="demo-field-chip__icon"><circle cx="8" cy="8" r="5.5" /><path d="M2 8h12" /></svg>
           {corrected
             ? <span>Magnetic field: <b>corrected</b> — control coils {formatNumber(icc, 0)} A</span>
-            : <span>Magnetic field: <b>uncorrected</b> — control coils off</span>}
+            : <span>Magnetic field: <b>partly corrected</b> — control coils off</span>}
         </span>
       </figcaption>
-      <svg viewBox="-318 -262 636 524" className="demo-schematic__svg" role="img"
+      <svg viewBox="-380 -285 760 570" className="demo-schematic__svg" role="img"
         aria-label={`Schematic of the machine from above. Plasma ${heating ? 'heated' : 'not heated'}; control coils ${corrected ? 'on, reshaping the magnetic field' : 'off'}.`}>
         {/* Heat streams: plasma -> each divertor, width ∝ that divertor's power. */}
         {UNIT_IDS.map((id, u) => {
@@ -55,9 +57,11 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints 
           const [x2, y2] = pol(176, a);
           const rel = Math.max(0, powersMW[u]! / refMW);
           const w = STREAM_MAX * rel;
-                    return <g key={id}>
+          // For the hints' few seconds a stream whose power changed is outlined and pulses, so the change is easy to see.
+          const changed = (hints?.[u] ?? null) !== null;
+          return <g key={id}>
             {/* A casing in the outline colour carries the stream's edge on the light surface (the glow alone is under 3:1). */}
-            <line className="demo-stream-casing" x1={x1} y1={y1} x2={x2} y2={y2} style={{ strokeWidth: w > 0 ? w + 3 : 0 }} />
+            <line className={`demo-stream-casing${changed ? ' is-changed' : ''}`} data-testid={`demo-stream-casing-${id}`} x1={x1} y1={y1} x2={x2} y2={y2} style={{ strokeWidth: w > 0 ? w + 3 : 0 }} />
             <line className="demo-stream" data-testid={`demo-stream-${id}`} x1={x1} y1={y1} x2={x2} y2={y2}
               style={{ strokeWidth: w, opacity: rel > 0 ? 1 : 0, stroke: plasmaMaterials.heatGlow }} />
           </g>;
@@ -100,10 +104,13 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints 
             <rect x={-28} y={-15} width={56} height={30} rx={5} transform={`translate(${x} ${y}) rotate(${a + 90})`}
               className={`demo-tile${hot ? ' is-hot' : ''}`} data-testid={`demo-tile-${id}`} data-hot={hot} style={{ fill: tempColor(T) }} />
             <text className={`demo-tile-temp${hot ? ' is-hot' : ''}`} x={lx} y={ly - 1} textAnchor={anchor}>{formatNumber(T, 0)}°</text>
-            {/* For a few seconds after the loop is switched, the name line says where the heat moved. */}
-            {hint
-              ? <text className={`demo-hint demo-hint--${hint}`} x={lx} y={ly + 16} textAnchor={anchor} data-testid={`demo-hint-${id}`}>{hint === 'less' ? '▼ less heat' : '▲ more heat'}</text>
-              : <text className="demo-tile-name" x={lx} y={ly + 15} textAnchor={anchor}>{(u % 5) + 1} {u >= 5 ? '▲' : '▼'}</text>}
+            <text className="demo-tile-name" x={lx} y={ly + 15} textAnchor={anchor}>{(u % 5) + 1} {u >= 5 ? '▲' : '▼'}</text>
+            {/* For a few seconds after the loop is switched, an extra line says where the heat is moving (neutral words). Above
+                the number for the top-centre tiles (no room below them), below the name everywhere else. */}
+            {/* The top and bottom pairs sit side by side: each hint reads outward, away from its neighbour, so they never meet. */}
+            {hint && <text className="demo-hint" x={lx} y={anchor === 'middle' && Math.sin(a * RAD) < 0 ? ly - 26 : ly + 33}
+              textAnchor={anchor === 'middle' ? (c < 0 ? 'end' : 'start') : anchor}
+              data-testid={`demo-hint-${id}`}>{HINT_WORDS[hint]}</text>}
           </g>;
         })}
       </svg>
