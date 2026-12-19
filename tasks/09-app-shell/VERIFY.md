@@ -1177,3 +1177,43 @@ $ npx vitest run src/shell/App.test.tsx src/shell/Boundary.test.tsx src/shell/ad
 - Run 11's finding (A1 not amended) is resolved. The shell tests still mock the views; the demo tests use an injected clock. Not checked: browser rendering, `verify.sh all`.
 
 Verdict: PASS
+
+## Run 13 — whole task (D-062 audit and QA amendments)
+Verifier run: 2026-12-19, commit f553703
+Tree state: HEAD is f553703 and `git status --short` printed nothing. `git diff 6ac6cea f553703 --stat` touches only renderer/src/features/demo/*, decision.md, status.md, tasks/09 TASK.md and VERIFY.md files and the VERIFY.md of tasks 01 and 10; nothing under renderer/src/features/geometry, renderer/src/features/heatfield or main/. Environment: native Windows, no WSL, so `verify.sh all` was NOT run.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Five views, Demo first and default, unknown or retired routes open the Demo | `App.test.tsx` | demo files only changed since Run 12; full vitest passes | PASS |
+| A2 | Live status drives a session alert | `App.test.tsx` | full vitest passes | PASS |
+| A3 | Typed loader, error panel names the file | `ArtifactGate.test.tsx`, lib tests | full vitest passes | PASS |
+| A4 | Decision question in the gallery | `Gallery.test.tsx` | full vitest passes | PASS |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | real `npm run build`: built in 2.44s; dist/artifacts lists budget, forecast, geometry, heatfield, manifest, spatial, transport (.json) | PASS |
+| A6 | Every route declares its source | `App.test.tsx` | routes.ts unchanged since Run 12 | PASS |
+| A7 | Demo tab as amended by D-062 (audit wording, computed small print, QA fixes) | `renderer/src/features/demo/*.test.ts(x)`; `DemoView.test.tsx` "A7 the small print states the power window, the tile loads and the main-tile limit, all computed" | Python recomputation below; mutation below | PASS |
+### Real output
+```
+$ npm --prefix renderer run -s test
+ Test Files  74 passed (74)
+      Tests  2027 passed (2027)
+   Duration  668.54s (tests 99%)
+exit=0
+$ npm --prefix renderer run typecheck     -> tsc=0
+$ npm --prefix renderer run build         -> built in 2.44s
+$ python scripts/check_boundaries.py      -> boundary: OK (296 files scanned)
+
+# Independent Python (Gao legend fits, T_cool 30, f_rad 0.3, no renderer code)
+loads 1.146118262063436 0.8802160456290448          (MW/m2, loop off and on: peak 3.0 x (P_SOL/10) x s_max / 0.9976)
+onset off 3.1410371155928285
+onset on 4.089904993071635                          (MW, trim only and with control coils)
+# Mutation, isolated copy: loadMWm2.off computed with SHARES_TRIM_CC instead of SHARES_TRIM
+ FAIL  DemoView.test.tsx > A7 the small print states the power window, the tile loads and the main-tile limit, all computed
+ Test Files  1 failed | 3 passed (4)      Tests  1 failed | 37 passed (38)
+```
+The copy was deleted; the shared tree was never mutated. The numbers 1.146 and 0.880 MW/m2 and 3.141 and 4.090 MW agree with demoNumbers (D-062 states 1.15, 0.88, 3.1 and 4.1 to the printed rounding).
+### Findings
+1. HowItWorks.tsx:59 quotes Naujoks as "loaded to the limit in almost all plasma discharges", despite the trim and control coils. The same phrase is cited in the repo's MiddleTargetStatus.tsx:154 and a demo test asserts it. The Naujoks paper itself is not in the repository, so the quotation could not be checked against the source, only against the repo's existing citation.
+2. A7 in TASK.md was not changed by the amendments; the amended behaviour is stated in decision.md D-062 only. The tests assert it.
+3. Not checked: browser rendering and the QA UX fixes by eye (tab order, outlines, chart shading); the tests cover them only through the DOM. `verify.sh all` not run.
+
+Verdict: PASS

@@ -31,6 +31,17 @@
 - Verifier: tasks 01 and 10 PASS. Task 09 failed only on A1's wording (amended), then was re-verified at 6ac6cea.
 - Unknown or retired routes now open the Demo.
 - The old open minor (the ECRH loop readout's wording in W7-X Model) is unchanged; the Demo does not show it.
+- 2026-12-19, independent checks:
+  - **Physics audit (opus):** every number recomputed from Gao Fig. 7 and checked against Naujoks; all correct.
+    Wording fixed and caveats disclosed in How it works:
+    - Naujoks: TM5h "loaded to the limit in almost all plasma discharges", despite the use of the coils;
+    - the coils make the difference only at 3.1–4.1 MW;
+    - the tile-capability caveat: 0.88 MW/m²;
+    - the shares were measured at 1.8 MW;
+    - 650 °C is the middle-tile limit, not the whole divertor's.
+  - **Browser QA (sonnet):** no functional bugs; UX fixes applied.
+  - **Review:** re-review APPROVED; the physics re-audit is ACCEPTABLE.
+  - **Verifier:** task 09 Run 13 PASS at f553703; vitest 2027 passed.
 
 ### 2026-12-17: power-window check for an error-field demo at W7-X power (owner: "do it"; no code change)
 Owner's goal restated: loop off → a divertor overheats; loop on → the coils' field change visibly moves heat and keeps
