@@ -19,8 +19,8 @@ frontend-engineer (`renderer/src/shell/`, `renderer/src/lib/`)
 | A1–A6 | `renderer/src/shell/*.test.tsx`, `renderer/src/lib/*.test.ts`; A4 also `renderer/src/design/Gallery.test.tsx` (the decision question lives in the gallery since 6c4b092, D-048) |
 
 ## Status
-VERIFYING — A7 (D-062) added and A1 amended 2026-12-18/19; A1–A6 were DONE.
+DONE
 
-Independent verification passed at `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
+Independent verification passed at `6ac6cea` on 2026-12-19 (A7 added and A1 amended by D-062). Earlier: `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 
 Also carries the owner's 2026-11-21 local interface update (bbf2fc6: persistent navigation rail, termination reachable from every view). Reopened 2026-11-21 for the owner's requirement (D-027: seventh view, `heatfield` artifact id, `model` kind in the legend). Previously DONE: verified at commit 77fd8b6 (tasks/09-app-shell/VERIFY.md run 3, `Verdict: PASS`, 2026-11-21).

@@ -1250,3 +1250,48 @@ artifacts: fresh (byte-identical rebuild)
 - Not checked: `verify.sh all`, test_server.py, test_live_gx.py (POSIX), WebGL in a browser, new mutation probes for H1 to H29.
 
 Verdict: PASS
+
+## Run 18 — whole task (re-point to the committed D-062)
+Verifier run: 2026-12-19, commit 6ac6cea
+Tree state: HEAD is 6ac6cea and `git status --short` printed nothing. `git diff 9099a52 6ac6cea --stat -- main contracts artifacts scripts` printed nothing. The code files changed since 9099a52 are exactly those present in the verified working tree; the only other changes are TASK.md, decision.md and the three VERIFY.md files. Run N-1's gate output stands (full vitest 74 files, 2021 tests; tsc; boundaries; 76 pytest; fresh artifacts).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H2 | See TASK.md H2 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H3 | See TASK.md H3 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H4 | See TASK.md H4 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H5 | See TASK.md H5 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H6 | See TASK.md H6 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H7 | See TASK.md H7 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H8 | See TASK.md H8 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H9 | See TASK.md H9 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H10 | See TASK.md H10 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H11 | See TASK.md H11 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H12 | See TASK.md H12 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H13 | See TASK.md H13 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H14 | See TASK.md H14 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H15 | See TASK.md H15 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H16 | See TASK.md H16 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H17 | See TASK.md H17 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H18 | See TASK.md H18 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H19 | See TASK.md H19 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H20 | See TASK.md H20 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H21 | See TASK.md H21 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H22 | See TASK.md H22 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H23 | See TASK.md H23 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H24 | See TASK.md H24 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H25 | See TASK.md H25 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H26 | See TASK.md H26 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H27 | See TASK.md H27 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H28 | See TASK.md H28 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+| H29 | See TASK.md H29 | tests named in TASK.md | Run output of the previous run stands; tree identical | PASS |
+### Real output
+```
+$ git status --short            (no output)
+$ git diff 9099a52 6ac6cea --stat -- main contracts artifacts scripts   (no output)
+```
+### Findings
+- No change to the code verified in Run 17.
+
+Verdict: PASS

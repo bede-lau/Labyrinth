@@ -1,11 +1,36 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-18 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-19 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-19: D-062 built — a simple Demo tab, first and default, for audiences who do not know physics
+- Owner (2026-12-18): "a clean interface showing control loop on/off, power on/off, magnetic field changes and overheating
+  stops when I turn on the control loop … for people who don't understand physics".
+- New route `demo` (renderer/src/features/demo/), first in the nav and the default. The Demo tab has:
+  - switches for Heating power and Control loop, plus Pause and Restart;
+  - a status banner in plain words;
+  - a top-view schematic: divertors coloured by temperature, coils lit with +/− and a "Magnetic field: corrected — 480 A"
+    chip, heat streams ∝ power, and "less heat / more heat" hints after a switch;
+  - ten thermometers with the 650 °C line;
+  - a 10-minute chart of the hottest divertor;
+  - one footnote: a model from W7-X measurements, not a live machine, time ×20.
+- How it works holds the plain-language explanation and the small print. The numbers are computed in the browser.
+- Physics unchanged: D-061's Tm5hController at 3.6 MW ECRH. Heating off means P_SOL 0.
+- Live check (in-app browser, 1366×768):
+  - Loop off: 5u reached 737 °C, "overheating".
+  - Loop on: coils at 480 A at once, heat moved off divertors 5 and 2, and 5u fell.
+  - Heating off: everything cooled and the coils went to 0 A.
+  - Switches act while paused.
+- Gates (native Windows): vitest 74 files / 2021 tests, tsc, build, boundaries OK.
+- Reviewer: CHANGES REQUESTED, then APPROVED. The major finding: switches did not act while paused. Also 5 minors and
+  docs fixes.
+- Verifier: tasks 01 and 10 PASS. Task 09 failed only on A1's wording (amended), then was re-verified at 6ac6cea.
+- Unknown or retired routes now open the Demo.
+- The old open minor (the ECRH loop readout's wording in W7-X Model) is unchanged; the Demo does not show it.
 
 ### 2026-12-17: power-window check for an error-field demo at W7-X power (owner: "do it"; no code change)
 Owner's goal restated: loop off → a divertor overheats; loop on → the coils' field change visibly moves heat and keeps

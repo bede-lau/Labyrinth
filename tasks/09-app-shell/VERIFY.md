@@ -1151,3 +1151,29 @@ Both copies were deleted; `git status --short` in the shared tree afterwards lis
 3. The A7 demo tests drive an injected manual clock, so they prove the simulation and rendering, not a browser frame loop. Not checked: browser rendering of the SVG schematic, visual ease of reading, `verify.sh all`, `npm run build` rerun (A5 is the build.test.ts result).
 
 Verdict: FAIL — A1 in tasks/09-app-shell/TASK.md was not amended for D-062: it still says four views and that retired routes open W7-X Model, while the code and tests now have five views and open the Demo
+
+## Run 12 — whole task (D-062 committed)
+Verifier run: 2026-12-19, commit 6ac6cea
+Tree state: HEAD is 6ac6cea and `git status --short` printed nothing. `git diff 9099a52 6ac6cea --stat -- main contracts artifacts scripts` printed nothing. The code files changed since 9099a52 are exactly those present in the verified working tree; the only other changes are TASK.md, decision.md and the three VERIFY.md files. Run N-1's gate output stands (full vitest 74 files, 2021 tests; tsc; boundaries; 76 pytest; fresh artifacts). TASK.md A1 was amended in 6ac6cea (five views, Demo first, unknown or retired routes open the Demo), which resolves Run 11's only finding.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Five views, keyboard accessible, hash in URL, non-replay source named, unknown or retired route opens the Demo | `App.test.tsx` "A1 five keyboard-accessible views", "A1 navigation reaches all five views", test.each over transport, validation, budget, heat, nope returns to the Demo, DEFAULT_ROUTE is `demo` | routes.ts has five entries with demo first; the amended A1 text matches code and tests | PASS |
+| A2 | Live status drives a session alert | `App.test.tsx` | Run 11 gate output stands | PASS |
+| A3 | Typed loader with error panel naming the file | `ArtifactGate.test.tsx`, lib tests, `App.test.tsx` | Run 11 gate output stands | PASS |
+| A4 | Decision question in the gallery | `Gallery.test.tsx` | Run 11 gate output stands | PASS |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | Run 11 gate output stands | PASS |
+| A6 | Every route declares its source | `App.test.tsx` | routes.ts demo is `model` | PASS |
+| A7 | Demo tab and its numbers | `renderer/src/features/demo/*.test.ts(x)` | Run 11: Python recomputation 123.58 s, 740.6, 575.7, 47.8 s; two mutations failed 4 and 11 demo tests | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD     -> 6ac6cea
+$ git status --short             (no output)
+$ npx vitest run src/shell/App.test.tsx src/shell/Boundary.test.tsx src/shell/advance.test.tsx src/features/demo
+ Test Files  7 passed (7)
+      Tests  106 passed (106)
+```
+### Findings
+- Run 11's finding (A1 not amended) is resolved. The shell tests still mock the views; the demo tests use an injected clock. Not checked: browser rendering, `verify.sh all`.
+
+Verdict: PASS
