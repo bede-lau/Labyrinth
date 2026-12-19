@@ -107,6 +107,16 @@
 }
 .demo-switch.is-on .demo-switch__track { background: var(--lab-color-accent); border-color: var(--lab-color-accent); }
 .demo-switch.is-on .demo-switch__thumb { transform: translateX(26px); background: var(--lab-color-accent-fg); }
+/* Point at the switch that fixes it (loop off, a divertor heading over or over the limit): a pulsing warm glow. */
+.demo-switch--nudge {
+  border-color: var(--lab-callout-warn-fg);
+  box-shadow: 0 0 0 4px var(--lab-callout-warn-border);
+  animation: demo-nudge 1.2s ease-in-out infinite;
+}
+@keyframes demo-nudge {
+  0%, 100% { box-shadow: 0 0 0 2px var(--lab-callout-warn-border); }
+  50% { box-shadow: 0 0 0 8px var(--lab-callout-warn-border); }
+}
 .demo-switch__state {
   min-width: 3ch;
   font-size: var(--lab-font-size-xl);
@@ -149,9 +159,39 @@
 .demo-banner--warn { color: var(--lab-callout-warn-fg); background: var(--lab-callout-warn-bg); border-color: var(--lab-callout-warn-border); }
 .demo-banner--safe { color: var(--lab-status-passed-fg); background: var(--lab-status-passed-bg); border-color: var(--lab-status-passed-border); }
 .demo-banner--off { color: var(--lab-status-replay-fg); background: var(--lab-status-replay-bg); border-color: var(--lab-status-replay-border); }
+/* Over the limit but the fix is working: blue, neither the red alarm nor the green all-clear. */
+.demo-banner--recover { color: var(--lab-callout-info-fg); background: var(--lab-callout-info-bg); border-color: var(--lab-callout-info-fg); }
+.demo-banner--recover .demo-banner__detail { color: var(--lab-callout-info-fg); }
+.demo-banner > p { flex: 1 1 auto; min-width: 0; }
+/* Countdown to the limit (amber: until it passes; blue: until it is back under): a draining bar and m:ss, in the banner's colour. */
+.demo-countdown {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lab-space-2);
+}
+.demo-countdown__icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.demo-countdown__track {
+  position: relative;
+  width: 88px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: var(--lab-radius-pill);
+  overflow: hidden;
+}
+.demo-countdown__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: currentColor;
+}
+.demo-countdown__time { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); font-weight: var(--lab-font-weight-bold); min-width: 4ch; }
 @container (max-width: 560px) {
   .demo-banner__title { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); }
   .demo-switch { flex: 1 1 100%; }
+  .demo-banner { flex-wrap: wrap; }
+  .demo-countdown__track { width: 64px; }
 }
 .demo-banner--danger .demo-banner__detail { color: var(--lab-status-failed-fg); }
 
@@ -235,29 +275,25 @@
   font-size: var(--lab-font-size-xs);
   color: var(--lab-color-text-muted);
 }
-.demo-key {
-  display: inline-block;
-  width: 14px;
-  height: 6px;
-  margin-right: var(--lab-space-1);
-  vertical-align: middle;
-  border-radius: var(--lab-radius-xs);
-}
 .demo-legend-heat { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
 .demo-legend-ramp { width: 56px; height: 12px; }
 .demo-legend-ramp__shape { stroke: var(--lab-scene-boundary); stroke-width: 1px; }
+/* The halo keys: a ring like the tile's (solid: more heat, dashed: less; the style is set beside the drawing's dash). */
 .demo-halo-key {
   display: inline-block;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 10px;
   margin: 0 var(--lab-space-1) 0 var(--lab-space-2);
   vertical-align: middle;
-  border-radius: var(--lab-radius-xs);
-  box-shadow: 0 0 4px 3px var(--halo);
+  border: 2.5px solid var(--halo);
+  border-radius: var(--lab-radius-sm);
 }
-.demo-halo-key:first-child { margin-left: 0; }
-.demo-key--plus { background: var(--lab-color-accent); }
-.demo-key--minus { background: var(--lab-status-blocked-fg); }
+.demo-schematic__legend > span > span:first-child > .demo-halo-key { margin-left: 0; }
+/* The coil key: a dark ring (off) and a lit one (on). */
+.demo-legend-coil { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
+.demo-legend-coil__icon { width: 18px; height: 18px; }
+.demo-legend-coil__icon .demo-coil { stroke-width: 2.5px; }
+.demo-legend-coil__icon .demo-coil-glow { stroke-width: 5px; opacity: 0.45; }
 
 .demo-plasma {
   fill: none;
@@ -289,7 +325,7 @@
 }
 .demo-sparks { animation: demo-sparks linear infinite; }
 @keyframes demo-sparks { to { transform: translateX(var(--spark-step)); } }
-/* After a switch: the old width as a dashed outline that fades out over the 4 s. */
+/* After a switch: the old width as a dashed outline that fades out over the 4 s; a shrunk stream keeps a faint warm band. */
 .demo-stream-ghost {
   fill: none;
   fill-opacity: 0.4;
@@ -298,13 +334,36 @@
   stroke-dasharray: 5 3;
   animation: demo-fade 4s ease-in forwards;
 }
+.demo-stream-ghost.demo-stream-ghost--less { fill: var(--lab-callout-warn-border); }
 @keyframes demo-fade { from { opacity: 0.95; } to { opacity: 0; } }
-/* After a switch: a soft glow round the tile (warm: more heat, cool: less), unlike the crisp red over-limit border. */
-.demo-tile-halo {
+/* After a switch: a soft glow and a crisp ring round the tile (warm and solid: more heat; cool and dashed: less), unlike the
+   thick red over-limit border on the tile itself. The dash is drawn on the ring, which is not blurred. */
+.demo-tile-halo { animation: demo-halo 1s ease-in-out 4 alternate; }
+.demo-tile-halo__glow {
   fill: none;
   stroke-width: 12px;
   filter: blur(4px);
-  animation: demo-halo 1s ease-in-out 4 alternate;
+  opacity: 0.6;
+}
+.demo-tile-halo__ring {
+  fill: none;
+  stroke-width: 4px;
+  stroke-linecap: round;
+}
+/* The tile the banner names: a round target in the banner's colour, pulsing outward. */
+.demo-tile-target {
+  fill: none;
+  stroke-width: 3px;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: demo-target 1.4s ease-in-out infinite;
+}
+.demo-tile-target--warning { stroke: var(--lab-callout-warn-fg); }
+.demo-tile-target--overheating { stroke: var(--lab-status-failed-fg); }
+.demo-tile-target--recovering { stroke: var(--lab-callout-info-fg); }
+@keyframes demo-target {
+  0%, 100% { transform: scale(0.92); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.55; }
 }
 @keyframes demo-halo { from { opacity: 0.95; } to { opacity: 0.35; } }
 
@@ -357,6 +416,9 @@
   .demo-sparks, .demo-plasma--glow.is-on { animation: none; }
   .demo-stream-ghost { animation: none; opacity: 0.8; }
   .demo-tile-halo { animation: none; opacity: 0.8; }
+  .demo-tile-target { animation: none; }
+  /* A steady glow instead of the pulse. */
+  .demo-switch--nudge { animation: none; box-shadow: 0 0 0 5px var(--lab-callout-warn-border); }
   /* Still show that the field changed: one static ring instead of ripples. */
   .demo-ripple { animation: none; transform: scale(1.6); opacity: 0.6; }
   .demo-ripple--late { display: none; }
@@ -431,6 +493,11 @@
 .demo-thermo.is-hottest .demo-thermo__value { font-weight: var(--lab-font-weight-bold); }
 .demo-thermo.is-over .demo-thermo__value { color: var(--lab-status-failed-fg); font-weight: var(--lab-font-weight-bold); }
 .demo-thermo.is-over { border-color: var(--lab-status-failed-fg); }
+/* The unit the banner names: an outer ring in the banner's colour (outside the red over-limit border, which stays). */
+.demo-thermo.is-target { outline: 3px solid; outline-offset: 1px; }
+.demo-thermo--warning { outline-color: var(--lab-callout-warn-fg); }
+.demo-thermo--overheating { outline-color: var(--lab-status-failed-fg); }
+.demo-thermo--recovering { outline-color: var(--lab-callout-info-fg); }
 .demo-thermo__tube {
   position: relative;
   width: min(22px, 70%);
@@ -460,6 +527,16 @@
   border-radius: var(--lab-radius-md);
 }
 .demo-chart__svg { display: block; width: 100%; max-height: 34vh; }
+.demo-chart__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--lab-space-2); margin-bottom: var(--lab-space-2); }
+.demo-chart__head .demo-card-title { margin: 0; }
+.demo-chart__key { display: inline-flex; align-items: center; gap: var(--lab-space-1); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+.demo-chart__key-line { width: 24px; height: 8px; }
+/* The model's forecast of the hottest divertor: grey dashes, thicker than the limit's thin red dashes. */
+.demo-chart__forecast { fill: none; stroke: var(--lab-color-text-muted); stroke-width: 2.5px; stroke-dasharray: 7 4; }
+/* Where the forecast crosses the limit, in the banner's colour: amber on the way up, blue on the way back under. */
+.demo-chart__cross { fill: var(--lab-color-surface); stroke-width: 3px; }
+.demo-chart__cross--warning { stroke: var(--lab-callout-warn-fg); }
+.demo-chart__cross--recovering { stroke: var(--lab-callout-info-fg); }
 .demo-chart__grid { stroke: var(--lab-plot-grid); stroke-width: 1px; }
 .demo-chart__tick { font-size: 15px; fill: var(--lab-color-text-muted); }
 .demo-chart__axis { font-size: 15px; fill: var(--lab-color-text-muted); }

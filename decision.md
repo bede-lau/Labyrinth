@@ -1521,3 +1521,10 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
     - loop-off markers and loop-on shading on the chart;
     - the switches come first in tab order;
     - larger narrow-screen text.
+
+### Amendment: visual cues so a newcomer can follow what is happening (2026-12-19, owner: "do everything to make it so its easier for the user to know whats going on")
+- Heat-change halos differ by shape, not only colour: solid ring = more heat, dashed ring = less. ▲/▼ stay reserved for top/bottom and +/− for coil current.
+- New status `recovering` (blue, own icon): a unit is over 650 °C but every unit's forecast settles under it (coils on, or heating off). Replaces the contradictory red alarm while the fix is already working; the tile keeps its red border.
+- Countdown in the warning and recovering banners and a dashed forecast line with a crossing dot on the chart. Both come from the model itself: per unit T(t) = Tss + (T0 − Tss)·e^(−t/τ), τ = TM5H_TAU_S, Tss from the controller's forecast; nothing is hard-coded. While a forecast is drawn the chart looks 2 min ahead.
+- The Control loop switch glows (pulses; static under reduced motion) when it is the fix; a target ring marks the unit the banner names, in the banner's colour; tiles have hover titles.
+- The coil legend is icons; HowItWorks gains "Signs on the screen", one line per cue. No physics parameter changed.

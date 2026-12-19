@@ -42,6 +42,16 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
           and effect.
         </p>
       </section>
+      <section data-testid="demo-how-signs">
+        <h2>Signs on the screen</h2>
+        <ul>
+          <li>The grey dashed line on the chart is the model's forecast of the hottest divertor; a dot marks where it would cross {TM5H_LIMIT_C} °C.</li>
+          <li>The draining bar and clock in the banner are the model's prediction of the experiment time left until that crossing (amber), or until every tile is back under (blue).</li>
+          <li>A solid ring round a tile: it now gets more heat. A dashed ring: less.</li>
+          <li>A circle marks the divertor the banner names, on the drawing and the thermometers; a glowing switch is the one that fixes it.</li>
+          <li>A coil lights up while it carries current; + and − show the current's direction.</li>
+        </ul>
+      </section>
       <section className="demo-how__small-print">
         <h2>The honest small print</h2>
         <ul>

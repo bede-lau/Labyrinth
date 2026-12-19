@@ -7,7 +7,7 @@ import { CC_ON_A, CC_PATTERN, GAO_ECRH_MW, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACC
 
 export { CC_ON_A, ECRH_HEATING_MW, GAO_ECRH_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_RATING_MW_M2, TM5H_TAU_S, UNIT_IDS };
 
-export type DemoStatus = 'overheating' | 'warning' | 'protected' | 'safe' | 'cooling';
+export type DemoStatus = 'overheating' | 'recovering' | 'warning' | 'protected' | 'safe' | 'cooling';
 
 export interface LoopEvent {
   /** Experiment time (s) of the switch. */
@@ -166,7 +166,10 @@ export class DemoSim {
 
   /** The plain-words state the banner shows. */
   status(): DemoStatus {
-    if (this.hottest().tempC >= TM5H_LIMIT_C) return 'overheating';
+    if (this.hottest().tempC >= TM5H_LIMIT_C) {
+      // Over the limit, but every unit is forecast to settle under it (coils on, or heating off): it is coming back down.
+      return Math.max(...this.forecast()) < TM5H_LIMIT_C ? 'recovering' : 'overheating';
+    }
     if (!this.heating) return 'cooling';
     if (this.ctl.loop && this.ctl.icc > 0) return 'protected';
     if (!this.ctl.loop && Math.max(...this.forecast()) >= TM5H_LIMIT_C) return 'warning';
@@ -176,6 +179,48 @@ export class DemoSim {
   /** The unit the forecast names as the hottest (for the amber warning). */
   forecastHottestUnit(): number {
     return argmax(this.forecast());
+  }
+
+  /**
+   * The unit the banner names for a status (null when it names none): when warning, the unit that crosses 650 °C first (the
+   * one the countdown and the chart's dot time), else the hottest now.
+   */
+  bannerUnit(status: DemoStatus = this.status()): number | null {
+    if (status === 'warning') return this.limitCrossing()?.unit ?? this.forecastHottestUnit();
+    if (status === 'overheating' || status === 'recovering') return this.hottest().unit;
+    return null;
+  }
+
+  /**
+   * Seconds of experiment time until the 650 °C limit is crossed with the switches as they are, from the model's own
+   * relaxation T(t) = T_ss + (T0 − T_ss) e^(−t/τ) per unit (the loop holds its command meanwhile, so this is exact):
+   * with every unit under the limit, the first one to pass it; with some over it, the time until all are back under.
+   * Null when that never happens (or nothing is heading across).
+   */
+  secondsToLimit(): number | null {
+    return this.limitCrossing()?.s ?? null;
+  }
+
+  /** The crossing secondsToLimit() times and the unit that makes it (the last one back under, or the first one over). */
+  limitCrossing(): { unit: number; s: number } | null {
+    const T = this.temps, ss = this.forecast();
+    const cross = (u: number) => ({ unit: u, s: TM5H_TAU_S * Math.log((T[u]! - ss[u]!) / (TM5H_LIMIT_C - ss[u]!)) });
+    const units = UNIT_IDS.map((_, u) => u);
+    const over = units.filter((u) => T[u]! >= TM5H_LIMIT_C);
+    if (over.length) {
+      // As status(): back under only if every unit settles under the limit.
+      if (Math.max(...ss) >= TM5H_LIMIT_C) return null;
+      return over.map(cross).reduce((a, b) => (b.s > a.s ? b : a));
+    }
+    const rising = units.filter((u) => ss[u]! > TM5H_LIMIT_C);
+    return rising.length ? rising.map(cross).reduce((a, b) => (b.s < a.s ? b : a)) : null;
+  }
+
+  /** The model's forecast of the hottest divertor `dt` seconds from now (°C), with the switches as they are. */
+  predictHottest(dt: number): number {
+    const T = this.temps, ss = this.forecast();
+    const k = Math.exp(-Math.max(0, dt) / TM5H_TAU_S);
+    return Math.max(...ss.map((s, u) => s + (T[u]! - s) * k));
   }
 }
 

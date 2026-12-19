@@ -1253,3 +1253,51 @@ The copy was deleted; the shared tree was never mutated.
 2. Not checked by eye: how the colours, chevrons, ghosts and halos look in a browser, chevron animation speed, or the narrower viewBox (-318 -262 636 524) at small sizes. The tests prove DOM attributes and classes only. `verify.sh all` not run.
 
 Verdict: PASS
+
+## Run 15 — whole task (A7 amended: visual cues for a newcomer, D-062 amendment 2026-12-19)
+Verifier run: 2026-12-19, commit 237e535
+Tree state: the working tree on 237e535 with uncommitted changes in renderer/src/features/demo/*, decision.md (D-062 amendment) and TASK.md (A7 amended); the maintainer will commit. Environment: native Windows, no WSL, so `verify.sh` was NOT run; the gates were run by hand.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Five views, Demo first and default, unknown or retired routes open the Demo | `App.test.tsx` | shell and routes untouched in the diff; full vitest passes | PASS |
+| A2 | Live status drives a session alert, nothing marked live without a backend | `App.test.tsx` | untouched; full vitest passes | PASS |
+| A3 | Typed loader, error panel names the file | `ArtifactGate.test.tsx`, lib tests | untouched; full vitest passes | PASS |
+| A4 | Decision question in the gallery | `Gallery.test.tsx` | untouched; full vitest passes | PASS |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | real `npm run -s build`: built in 2.54s | PASS |
+| A6 | Every route declares its source | `App.test.tsx` | routes.ts untouched | PASS |
+| A7 | Demo tab with the amended visual cues: solid/dashed halos, blue recovering, countdown, dashed forecast and crossing dot from the model, switch glow, target ring | `DemoView.test.tsx` (cue 1 to 8, the countdown label test), `Readouts.test.tsx` (forecast x4), `demoSim.test.ts` (secondsToLimit x5, status, predictHottest) | own stepping probe against DemoSim in a copy: secondsToLimit 123.583 s vs stepped crossing 123.590 s; settled 740.59 °C loop off, 575.73 °C loop on (protected); loop on while over: recovering; heating off while over: recovering (7.8 s); two mutations below | PASS |
+### Real output
+```
+$ npx vitest run            (renderer/)
+ Test Files  74 passed (74)
+      Tests  2053 passed (2053)
+   Duration  660.52s
+exit=0
+$ npx tsc --noEmit -p .     -> tsc=0
+$ npm run -s build          -> dist/assets/plotly.min-CDaxrom7.js 4,651.96 kB; built in 2.54s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (296 files scanned)
+$ PYTHONUTF8=1 python scripts/check_docs.py       -> docs: OK (11 task folders)
+# Probe in a throwaway copy (DemoSim at the artifact's Tcool and fRad, default parameters)
+PROBE predicted 123.58318677066991 stepped 123.59000000002632 status overheating ph0 650.0102866340079
+PROBE settled off 740.593322479327
+PROBE after loop on status recovering secs 47.846333634022564
+PROBE settled on 575.7339482900111 protected
+PROBE heating off over limit 735.8053823345606 recovering 7.777203542196034
+PROBE loop on over recovering 46.077974364767634 575.7339482900077
+# Mutation 1 (copy): Schematic.tsx HALO_KEY_BORDER swapped to { more: 'dashed', less: 'solid' }
+ FAIL  DemoView.test.tsx > A7 cue 1: after loop on, units that lose power get a DASHED (less) ring, units that gain a SOLID (more) ring; the legend matches
+ Test Files  1 failed | 3 passed (4)      Tests  1 failed | 63 passed (64)
+# Mutation 2 (copy): demoSim.ts limitCrossing time multiplied by 2
+ FAIL  Readouts.test.tsx > A7 forecast: a dashed path from now forward with an amber-classed dot where it crosses 650 °C (warning)
+ FAIL  demoSim.test.ts > A7 secondsToLimit (warning) / (recovering) / after a heating toggle / banner names the unit that crosses first
+ Test Files  2 failed | 2 passed (4)      Tests  5 failed | 59 passed (64)
+$ git diff --stat (before and after): 11 files changed, 804 insertions(+), 98 deletions(-)
+```
+The copy was deleted; the shared tree was never mutated.
+### Findings
+1. The crossing time and the settled temperatures reproduce from the model (123.58 s analytic against 123.59 s stepped; 740.6 and 575.7 °C). The countdown and forecast use TM5H_TAU_S and the controller's forecast, with no literal numbers in the new code.
+2. A solid/dashed swap and a wrong crossing time are each caught by tests, so the cues are asserted, not only rendered.
+3. Not checked by eye: how the glow, rings, chevrons and the dashed forecast look in a browser; the tests cover DOM classes and attributes. Nothing in the diff presents replayed numbers as live. `verify.sh` not run (no WSL).
+
+Verdict: PASS

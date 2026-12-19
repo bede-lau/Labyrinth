@@ -7,6 +7,14 @@
 
 ## Current state
 
+### 2026-12-19: Demo visual cues so a newcomer can follow it (D-062 amendment)
+- Owner: "do everything to make it so its easier for the user to know whats going on". All visual, no new sentences on the Demo tab:
+  solid/dashed heat-change rings; a blue "Cooling back down" state (over 650 °C but forecast settles under); a countdown in the
+  banner and a dashed forecast line with a crossing dot on the chart, both from the model (T = Tss + (T0 − Tss)e^(−t/τ));
+  the Control loop switch glows when it is the fix; a target ring on the named divertor; icon coil legend; review nits closed.
+- Reviewer APPROVE (after six minor fixes); verifier task 09 Run 15 PASS (crossing 123.58 s analytic vs 123.59 s stepped).
+  vitest 2053 passed, tsc 0, build OK, boundaries OK, check_docs OK. verify.sh not run (no WSL).
+
 ### 2026-12-19: D-062 built — a simple Demo tab, first and default, for audiences who do not know physics
 - Owner (2026-12-18): "a clean interface showing control loop on/off, power on/off, magnetic field changes and overheating
   stops when I turn on the control loop … for people who don't understand physics".

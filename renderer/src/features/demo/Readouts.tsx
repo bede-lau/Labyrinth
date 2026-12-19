@@ -1,4 +1,5 @@
-// The Demo's read-outs: ten thermometers with the 650 °C limit, and a small chart of the hottest divertor over time.
+// The Demo's read-outs: ten thermometers with the 650 °C limit, and a small chart of the hottest divertor over time with
+// the model's forecast of it (dashed) and where that forecast crosses the limit.
 import { formatNumber } from '../../design';
 import { MODULE_CENTRES_DEG } from '../geometry/tm5hLoop';
 import { TM5H_LIMIT_C, UNIT_IDS, type LoopEvent, type TracePoint } from './demoSim';
@@ -9,7 +10,8 @@ const whole = (v: number) => formatNumber(v, 0);
 const SCALE_MAX_C = 800;
 const pct = (T: number) => `${(Math.max(0, Math.min(SCALE_MAX_C, T)) / SCALE_MAX_C) * 100}%`;
 
-export function Thermometers({ temps }: { temps: readonly number[] }) {
+/** target: the unit the banner names, ringed in the banner's colour like its tile on the schematic (none when null). */
+export function Thermometers({ temps, target = null }: { temps: readonly number[]; target?: { unit: number; tone: string } | null }) {
   const hottest = temps.indexOf(Math.max(...temps));
   const bar = (u: number) => {
     const T = temps[u]!;
@@ -17,7 +19,7 @@ export function Thermometers({ temps }: { temps: readonly number[] }) {
     const where = u >= 5 ? 'top' : 'bottom';
     const name = `Divertor ${(u % 5) + 1} ${where}`;
     return (
-      <li key={u} className={`demo-thermo${u === hottest ? ' is-hottest' : ''}${over ? ' is-over' : ''}`} data-testid={`demo-thermo-${UNIT_IDS[u]}`}
+      <li key={u} className={`demo-thermo${u === hottest ? ' is-hottest' : ''}${over ? ' is-over' : ''}${target?.unit === u ? ` is-target demo-thermo--${target.tone}` : ''}`} data-testid={`demo-thermo-${UNIT_IDS[u]}`}
         aria-label={`${name}: ${whole(T)} °C${over ? ', over the 650 °C limit' : ''}${u === hottest ? ' (hottest)' : ''}`}>
         <span className="demo-thermo__value lab-num" aria-hidden="true"><span className="demo-thermo__where">{u >= 5 ? '▲' : '▼'}</span>{whole(T)}°{over ? '!' : ''}</span>
         <span className="demo-thermo__tube" aria-hidden="true">
@@ -49,17 +51,33 @@ const CHART_MAX_C = 900;
 const MARKER_LABEL_C = 785;
 /** Width (drawing units) a "loop on" / "loop off" label needs to the right of its marker before it flips to the left. */
 const MARKER_LABEL_W = 84;
-/** The chart shows the last 10 min of experiment (everything, on at least a 5 min axis, until then). */
+/** The chart shows a 10 min window of experiment (everything, on at least a 5 min axis, until then). */
 export const CHART_WINDOW_S = 600;
 const MIN_SPAN_MIN = 5;
+/** With a forecast, the window reaches this far past now (s of experiment) so the forecast has room to be drawn. */
+export const FORECAST_AHEAD_S = 120;
+/** Points along the drawn forecast. */
+const FORECAST_POINTS = 60;
+
+/**
+ * The model's forecast of the hottest divertor from now: °C `dt` seconds ahead, when it crosses 650 °C (s ahead; null: never)
+ * and which way (the dot takes the banner's colour: 'warning' going over, 'recovering' coming back under).
+ */
+export interface HottestForecast {
+  predict(dtS: number): number;
+  crossS: number | null;
+  tone: 'warning' | 'recovering';
+}
 
 /**
  * The hottest divertor over experiment time, with the limit, a marker at every switch of the control loop (solid: on, dashed:
  * off; only the latest is labelled) and the loop-on intervals shaded.
  */
-export function HottestChart({ trace, events, nowS }: { trace: readonly TracePoint[]; events: readonly LoopEvent[]; nowS: number }) {
-  const startS = Math.max(0, nowS - CHART_WINDOW_S);
-  const spanMin = startS > 0 ? CHART_WINDOW_S / 60 : Math.max(MIN_SPAN_MIN, Math.ceil(nowS / 60));
+export function HottestChart({ trace, events, nowS, forecast }: { trace: readonly TracePoint[]; events: readonly LoopEvent[]; nowS: number; forecast?: HottestForecast }) {
+  const reachS = nowS + (forecast ? FORECAST_AHEAD_S : 0);
+  const startS = Math.max(0, reachS - CHART_WINDOW_S);
+  const spanMin = startS > 0 ? CHART_WINDOW_S / 60 : Math.max(MIN_SPAN_MIN, Math.ceil(reachS / 60 - 1e-9));
+  const endS = startS + spanMin * 60;
   const x = (s: number) => L + (((s - startS) / 60) / spanMin) * (W - L - R);
   const shown = trace.filter((p) => p.t >= startS);
   const marks = events.filter((e) => e.t >= startS);
@@ -73,14 +91,25 @@ export function HottestChart({ trace, events, nowS }: { trace: readonly TracePoi
   const step = Math.max(1, Math.ceil(shown.length / 400));
   const pts = shown.filter((_, i) => i % step === 0 || i === shown.length - 1).map((p) => `${x(p.t).toFixed(1)},${y(p.hottestC).toFixed(1)}`).join(' ');
   const last = trace[trace.length - 1];
+  // The forecast, from now to the window's right edge, and the point where it crosses the limit if that is in view.
+  const aheadS = Math.max(0, endS - nowS);
+  const fpts = forecast && aheadS > 0
+    ? Array.from({ length: FORECAST_POINTS + 1 }, (_, i) => (aheadS * i) / FORECAST_POINTS)
+      .map((dt) => `${x(nowS + dt).toFixed(1)},${y(forecast.predict(dt)).toFixed(1)}`).join(' ')
+    : '';
+  const cross = forecast && forecast.crossS !== null && forecast.crossS <= aheadS ? nowS + forecast.crossS : null;
   const latest = marks[marks.length - 1];
   // Whole minutes inside the window, labelled with the experiment's own minute.
   const firstMin = Math.ceil(startS / 60 - 1e-9);
   const xTicks = Array.from({ length: Math.floor(startS / 60 + spanMin + 1e-9) - firstMin + 1 }, (_, i) => firstMin + i);
-  const label = `Chart: hottest divertor temperature over experiment time, now ${last ? whole(last.hottestC) : '—'} °C; a line marks the 650 °C limit${marks.length ? `; control loop switched ${marks.map((e) => `${e.on ? 'on' : 'off'} at ${clock(e.t)}`).join(', ')}` : ''}${startS > 0 ? `; showing the last ${CHART_WINDOW_S / 60} minutes` : ''}.`;
+  const label = `Chart: hottest divertor temperature over experiment time, now ${last ? whole(last.hottestC) : '—'} °C; a line marks the 650 °C limit${marks.length ? `; control loop switched ${marks.map((e) => `${e.on ? 'on' : 'off'} at ${clock(e.t)}`).join(', ')}` : ''}${forecast ? `; a dashed line is the model's forecast${forecast.crossS !== null ? `, crossing the limit at ${clock(nowS + forecast.crossS)}` : ''}` : ''}${startS > 0 ? `; showing ${forecast ? `${(CHART_WINDOW_S - FORECAST_AHEAD_S) / 60} minutes back and ${FORECAST_AHEAD_S / 60} ahead` : `the last ${CHART_WINDOW_S / 60} minutes`}` : ''}.`;
   return (
     <figure className="demo-chart" aria-labelledby="demo-chart-title">
-      <figcaption id="demo-chart-title" className="demo-card-title">Hottest divertor over time (°C)</figcaption>
+      <figcaption className="demo-chart__head">
+        <span id="demo-chart-title" className="demo-card-title">Hottest divertor over time (°C)</span>
+        {forecast && <span className="demo-chart__key" data-testid="demo-chart-forecast-key">
+          <svg viewBox="0 0 24 8" className="demo-chart__key-line" aria-hidden="true"><line className="demo-chart__forecast" x1={1} x2={23} y1={4} y2={4} /></svg>forecast</span>}
+      </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="demo-chart__svg" role="img" aria-label={label}>
         {[0, 200, 400, 600, 800].map((c) => <g key={c}>
           <line className="demo-chart__grid" x1={L} x2={W - R} y1={y(c)} y2={y(c)} />
@@ -93,6 +122,8 @@ export function HottestChart({ trace, events, nowS }: { trace: readonly TracePoi
         {marks.map((e, i) => <line key={i} data-testid={e.on ? 'demo-chart-loop-on' : 'demo-chart-loop-off'}
           className={`demo-chart__marker${e.on ? '' : ' demo-chart__marker--off'}`} x1={x(e.t)} x2={x(e.t)} y1={T} y2={H - B} />)}
         {pts && <polyline className="demo-chart__line" points={pts} />}
+        {fpts && <polyline className="demo-chart__forecast" data-testid="demo-chart-forecast" points={fpts} />}
+        {cross !== null && <circle className={`demo-chart__cross demo-chart__cross--${forecast!.tone}`} data-testid="demo-chart-cross" cx={x(cross)} cy={y(TM5H_LIMIT_C)} r={6} />}
         {/* Labels last, on a halo, so the curve never hides them: the limit at the left end just under its line; the latest
             switch ("loop on" / "loop off") at the top of its marker, above the curve, flipped left near the right edge. */}
         <text className="demo-chart__limit-label demo-chart__halo" data-testid="demo-chart-limit-label" x={L + 4} y={y(TM5H_LIMIT_C) + 16} textAnchor="start">650 °C limit</text>

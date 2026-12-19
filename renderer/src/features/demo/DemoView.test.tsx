@@ -7,9 +7,13 @@ import userEvent from '@testing-library/user-event';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { ViewActive } from '../../lib/viewActive';
 import { DemoContent, DemoView, type DemoClock } from './DemoView';
-import { demoNumbers } from './demoSim';
-import { streamColor } from './Schematic';
+import { DemoSim, TIME_ACCEL, TM5H_LIMIT_C, demoNumbers } from './demoSim';
+import { STREAM_STOPS, streamColor } from './Schematic';
+import { clock as mss } from './Readouts';
+import { TEMP_STOPS, tempColor } from './tempColor';
 import { plasmaMaterials } from '../../design';
+import { hexToRgb } from '../../design/color';
+import { compareSpecificity, parseCss, rulesFor } from '../../design/cssRules';
 import { SHARES_TRIM, SHARES_TRIM_CC, tm5hOnsetMW } from '../geometry/tm5hLoop';
 import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_UNIT_MW } from '../geometry/middleTarget';
 
@@ -93,7 +97,8 @@ test('A7 switching the loop on: the coils light, heat moves off the hot divertor
   clock.tick(50);
   expect(screen.getAllByTestId(/^demo-coil-/).filter((c) => c.getAttribute('data-sign') !== 'off')).toHaveLength(5);
   expect(parseFloat(screen.getByTestId('demo-stream-5u').style.strokeWidth)).toBeLessThan(widthBefore);
-  // Still over for a moment, cooling: the banner says the loop is acting.
+  // Still over for a moment, cooling: the banner says the loop is acting (not the red alarm).
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
   expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
   clock.tick(250, 12); // 3 s wall = 60 s of experiment: back under 650 °C (≈ 48 s)
   expect(banner()).toHaveAttribute('data-status', 'protected');
@@ -201,6 +206,7 @@ test('A7 while paused the switches still act: loop on shows protection wording, 
   const before = screen.getByTestId('demo-clock').textContent;
   await user.click(loop());
   expect(screen.getByTestId('demo-clock').textContent).toBe(before); // no time has passed
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
   expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
   expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
   expect(screen.getAllByTestId(/^demo-coil-/).filter((c) => c.getAttribute('data-sign') !== 'off')).toHaveLength(5);
@@ -208,6 +214,10 @@ test('A7 while paused the switches still act: loop on shows protection wording, 
   await user.click(heating());
   expect(screen.getAllByTestId(/^demo-coil-/).every((c) => c.getAttribute('data-sign') === 'off')).toBe(true);
   expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('partly corrected');
+  // Still over and cooling, but because the heating is off: the banner must not claim the coils are on.
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
+  expect(banner()).not.toHaveTextContent('The coils are on');
+  expect(banner()).toHaveTextContent('The heating is off: it is cooling down.');
 });
 
 test('A7 from cold, switching the loop on reads "protecting" at once (no frame needed)', async () => {
@@ -305,7 +315,7 @@ test('A7 each stream is coloured by its power: the hottest unit stream differs f
   expect(hi.style.stroke).not.toBe(lo.style.stroke);
   expect(streamColor(rel(hi))).not.toBe(streamColor(rel(lo)));
   expect(streamColor(0)).toBe(plasmaMaterials.heatGlowCore);
-  expect(streamColor(1)).toBe(plasmaMaterials.temperature[14]);
+  expect(streamColor(1)).toBe(plasmaMaterials.fieldChange[4]);
   await user.click(heating());
   clock.tick(5000); // past the change cues
   for (const el of screen.getAllByTestId(/^demo-stream-\d[ul]$/)) {
@@ -316,7 +326,7 @@ test('A7 each stream is coloured by its power: the hottest unit stream differs f
   expect(screen.queryAllByTestId(/^demo-ghost-/)).toHaveLength(0);
 });
 
-test('A7 the banner sub-line names the middle tile when overheating; amber says "forecast"', () => {
+test('A7 the banner sub-line names the middle tile when overheating; the warning says "forecast"', () => {
   const clock = manualClock();
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
   expect(banner()).toHaveTextContent('Heating up — forecast: divertor 5 (top) will overheat');
@@ -378,4 +388,280 @@ test('A7 the small print states the power window, the tile loads and the main-ti
   expect(screen.getByTestId('demo-how-weak-spot')).toHaveTextContent('Each divertor has a weak spot');
   expect(screen.getByRole('tabpanel', { name: 'How it works' })).toHaveTextContent('main targets are rated for 1200 °C');
   expect(screen.getByTestId('demo-how-loop')).toHaveTextContent('uses a model to predict');
+});
+
+const CSS = parseCss(readFileSync(resolve(__dirname, 'demo.css'), 'utf8'));
+const rels = () => Object.fromEntries(screen.getAllByTestId(/^demo-stream-\d[ul]$/).map((el) => [el.getAttribute('data-testid')!.slice(12), Number(el.getAttribute('data-rel'))]));
+/** Paused at `seconds` of experiment time (heating on, loop off). */
+async function pausedAt(seconds: number) {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  const view = render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  if (seconds > 0) clock.tick(250, Math.round(seconds / (0.25 * TIME_ACCEL)));
+  await user.click(screen.getByRole('button', { name: 'Pause' }));
+  return { user, clock, view };
+}
+
+test('A7 cue 1: after loop on, units that lose power get a DASHED (less) ring, units that gain a SOLID (more) ring; the legend matches', async () => {
+  const { user } = await pausedAt(0);
+  const before = rels();
+  await user.click(loop());
+  const after = rels();
+  let less = 0, more = 0;
+  for (const id of Object.keys(before)) {
+    const d = after[id]! - before[id]!;
+    const halo = screen.queryByTestId(`demo-halo-${id}`);
+    if (Math.abs(d) < 0.08) { expect(halo, id).toBeNull(); continue; }
+    const ring = screen.getByTestId(`demo-halo-ring-${id}`);
+    if (d < 0) {
+      less++;
+      expect(halo).toHaveClass('demo-tile-halo--less');
+      expect(ring.getAttribute('stroke-dasharray')).toMatch(/^\d+ \d+$/);
+    } else {
+      more++;
+      expect(halo).toHaveClass('demo-tile-halo--more');
+      expect(ring).not.toHaveAttribute('stroke-dasharray');
+    }
+  }
+  expect(less).toBeGreaterThan(0);
+  expect(more).toBeGreaterThan(0);
+  expect(before['5u']! - after['5u']!).toBeGreaterThan(0.08);
+  // The ring is crisp: the blur is on the glow only, so the dashes stay visible.
+  expect(rulesFor(CSS, '.demo-tile-halo__ring', null).some((r) => 'filter' in r.decl)).toBe(false);
+  expect(screen.getByTestId('demo-halo-key-less').style.borderStyle).toBe('dashed');
+  expect(screen.getByTestId('demo-halo-key-more').style.borderStyle).toBe('solid');
+  expect(screen.getByTestId('demo-halo-key-less').parentElement).toHaveTextContent('getting less');
+  expect(screen.getByTestId('demo-halo-key-more').parentElement).toHaveTextContent('getting more');
+});
+
+test('A7 cue 2: loop on while 5 top is over 650 °C reads "recovering" (blue, own icon), the tile keeps its red border; then protected', async () => {
+  const { user, clock } = await pausedAt(200);
+  expect(banner()).toHaveAttribute('data-status', 'overheating');
+  expect(banner()).toHaveClass('demo-banner--danger');
+  await user.click(loop());
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
+  expect(banner()).toHaveClass('demo-banner--recover');
+  expect(banner()).not.toHaveClass('demo-banner--danger');
+  expect(banner()).not.toHaveClass('demo-banner--safe');
+  expect(screen.getByTestId('demo-banner').querySelector('[data-icon]')).toHaveAttribute('data-icon', 'cooling-down');
+  expect(banner()).toHaveTextContent('Cooling back down — divertor 5 (top)');
+  expect(banner()).not.toHaveTextContent('is overheating!');
+  expect(screen.getByTestId('demo-tile-5u')).toHaveAttribute('data-hot', 'true');
+  expect(screen.getByTestId('demo-tile-5u')).toHaveClass('is-hot');
+  // The banner's colours are info tokens, distinct from the alarm and the all-clear.
+  const color = rulesFor(CSS, '.demo-banner--recover', null)[0]!.decl.color;
+  expect(color).toBe('var(--lab-callout-info-fg)');
+  expect(color).not.toBe(rulesFor(CSS, '.demo-banner--danger', null)[0]!.decl.color);
+  expect(color).not.toBe(rulesFor(CSS, '.demo-banner--safe', null)[0]!.decl.color);
+  await user.click(screen.getByRole('button', { name: 'Resume' }));
+  clock.tick(250, 12); // 60 s of experiment: back under
+  expect(banner()).toHaveAttribute('data-status', 'protected');
+});
+
+test('A7 cue 3: the countdown shows the computed time to 650 °C while warning, drains as time runs, and counts the recovery; none when settled safe', async () => {
+  const clock = manualClock();
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  const ref = new DemoSim(Tcool, fRad);
+  const tCross = ref.secondsToLimit()!;
+  expect(tCross).toBeGreaterThan(100);
+  expect(screen.getByTestId('demo-countdown-time')).toHaveTextContent(mss(Math.ceil(tCross)));
+  expect(screen.getByTestId('demo-countdown')).toHaveAttribute('aria-hidden', 'true');
+  expect(parseFloat(screen.getByTestId('demo-countdown-fill').style.width)).toBe(100);
+  clock.tick(250, 8); // 40 s of experiment
+  ref.advance(40);
+  expect(screen.getByTestId('demo-countdown-time')).toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
+  const w1 = parseFloat(screen.getByTestId('demo-countdown-fill').style.width);
+  expect(w1).toBeCloseTo((100 * ref.secondsToLimit()!) / tCross, 1);
+  expect(w1).toBeLessThan(100);
+  clock.tick(250, 32); // 200 s: over, loop off: no countdown (it is not coming back under)
+  expect(banner()).toHaveAttribute('data-status', 'overheating');
+  expect(screen.queryByTestId('demo-countdown')).toBeNull();
+  await user.click(loop());
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
+  expect(parseFloat(screen.getByTestId('demo-countdown-fill').style.width)).toBe(100);
+  ref.advance(160);
+  ref.setLoop(true);
+  expect(screen.getByTestId('demo-countdown-time')).toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
+  clock.tick(250, 20); // 100 s: protected
+  expect(banner()).toHaveAttribute('data-status', 'protected');
+  expect(screen.queryByTestId('demo-countdown')).toBeNull();
+});
+
+test('A7 cue 5: the control-loop switch glows while the loop is off and a divertor is heading over or over; static under reduced motion', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  expect(banner()).toHaveAttribute('data-status', 'warning');
+  expect(loop()).toHaveClass('demo-switch--nudge');
+  expect(heating()).not.toHaveClass('demo-switch--nudge');
+  clock.tick(250, 40);
+  expect(banner()).toHaveAttribute('data-status', 'overheating');
+  expect(loop()).toHaveClass('demo-switch--nudge');
+  await user.click(loop());
+  expect(loop()).not.toHaveClass('demo-switch--nudge');
+  await user.click(loop());
+  await user.click(heating()); // heating off: nothing to fix with the loop
+  expect(loop()).not.toHaveClass('demo-switch--nudge');
+  expect(rulesFor(CSS, '.demo-switch--nudge', null)[0]!.decl.animation).toMatch(/demo-nudge/);
+  const still = rulesFor(CSS, '.demo-switch--nudge', /prefers-reduced-motion: reduce/);
+  expect(still).toHaveLength(1);
+  expect(still[0]!.decl.animation).toBe('none');
+  expect(still[0]!.decl['box-shadow']).toMatch(/var\(--lab-/);
+});
+
+test('A7 cue 6: the tile and thermometer the banner names carry a target ring in its colour; every tile has a hover title', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  // Warning at t = 0: every tile is equally cold, but the banner (forecast) names 5 top, and so does the target.
+  expect(screen.getAllByTestId(/^demo-target-/)).toHaveLength(1);
+  expect(screen.getByTestId('demo-target-5u')).toHaveClass('demo-tile-target--warning');
+  expect(screen.getByTestId('demo-thermo-5u')).toHaveClass('is-target', 'demo-thermo--warning');
+  expect(document.querySelectorAll('.demo-thermo.is-target')).toHaveLength(1);
+  clock.tick(250, 40);
+  expect(screen.getByTestId('demo-target-5u')).toHaveClass('demo-tile-target--overheating');
+  await user.click(loop());
+  expect(screen.getByTestId('demo-target-5u')).toHaveClass('demo-tile-target--recovering');
+  expect(screen.getByTestId('demo-thermo-5u')).toHaveClass('demo-thermo--recovering');
+  clock.tick(250, 20);
+  expect(banner()).toHaveAttribute('data-status', 'protected');
+  expect(screen.queryAllByTestId(/^demo-target-/)).toHaveLength(0);
+  expect(document.querySelectorAll('.demo-thermo.is-target')).toHaveLength(0);
+  // Hover titles read the tile's own temperature.
+  const t5 = screen.getByTestId('demo-thermo-5u').getAttribute('aria-label')!.match(/: (\d+) °C/)![1];
+  const titles = [...document.querySelectorAll('svg.demo-schematic__svg title')].map((t) => t.textContent);
+  expect(titles).toContain(`Divertor 5 top: ${t5} °C`);
+  expect(titles.filter((t) => /^Divertor \d (top|bottom): \d+ °C$/.test(t ?? ''))).toHaveLength(10);
+  expect(screen.getByTestId('demo-tile-5u').parentElement!.querySelector(':scope > title')).toHaveTextContent(`Divertor 5 top: ${t5} °C`);
+});
+
+test('A7 cue 7: the legend shows the coil as icons with one word, no "coil current direction" sentence; the audited wording stays', () => {
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  const legend = screen.getByTestId('demo-legend-coil');
+  expect(legend.textContent!.trim()).toBe('coil');
+  expect(legend.querySelectorAll('svg')).toHaveLength(2);
+  expect(legend.querySelector('.demo-coil--off')).not.toBeNull();
+  expect(legend.querySelector('.demo-coil--plus')).not.toBeNull();
+  expect(document.body).not.toHaveTextContent('coil current direction');
+  expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('Magnetic field: partly corrected — control coils off');
+  expect(screen.getByRole('heading', { name: /Divertor weak-spot temperatures \(middle tile\)/ })).toBeInTheDocument();
+});
+
+test('A7 cue 8a: the deepest stream colour is a token outside the tile temperature ramp, well away from every tile colour', () => {
+  const deep = STREAM_STOPS[STREAM_STOPS.length - 1]![1];
+  expect(TEMP_STOPS.map(([, c]) => c)).not.toContain(deep);
+  expect(streamColor(1)).toBe(deep);
+  const y = hexToRgb(deep);
+  let nearest = Infinity;
+  for (let T = 30; T <= 800; T += 0.5) {
+    const x = hexToRgb(tempColor(T));
+    nearest = Math.min(nearest, 255 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]));
+  }
+  expect(nearest).toBeGreaterThan(25); // in 0–255 RGB units
+});
+
+test('A7 cue 8b: heating off gives every divertor a dashed "less" ring and heating on a solid "more" ring', async () => {
+  const { user } = await pausedAt(40);
+  await user.click(heating());
+  const halos = screen.getAllByTestId(/^demo-halo-\d[ul]$/);
+  expect(halos).toHaveLength(10);
+  for (const h of halos) expect(h).toHaveClass('demo-tile-halo--less');
+  for (const r of screen.getAllByTestId(/^demo-halo-ring-/)) expect(r).toHaveAttribute('stroke-dasharray');
+  await user.click(heating());
+  const again = screen.getAllByTestId(/^demo-halo-\d[ul]$/);
+  expect(again).toHaveLength(10);
+  for (const h of again) expect(h).toHaveClass('demo-tile-halo--more');
+  for (const r of screen.getAllByTestId(/^demo-halo-ring-/)) expect(r).not.toHaveAttribute('stroke-dasharray');
+  expect(screen.getByTestId('demo-heat-summary').textContent).toMatch(/^Heat moved: more now reaches /);
+});
+
+test('A7 cue 8b: chevrons are closer together and faster on a stream with more power', () => {
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  const r = rels();
+  const ids = Object.keys(r);
+  const hi = ids.reduce((m, id) => (r[id]! > r[m]! ? id : m));
+  const lo = ids.reduce((m, id) => (r[id]! < r[m]! ? id : m));
+  expect(r[hi]!).toBeGreaterThan(r[lo]!);
+  const step = (id: string) => parseFloat(screen.getByTestId(`demo-sparks-${id}`).style.getPropertyValue('--spark-step'));
+  const period = (id: string) => parseFloat(screen.getByTestId(`demo-sparks-${id}`).style.animationDuration);
+  expect(step(hi)).toBeLessThan(step(lo));
+  expect(period(hi)).toBeLessThan(period(lo));
+  // Speed (step per period) is higher too.
+  expect(step(hi) / period(hi)).toBeGreaterThan(step(lo) / period(lo));
+});
+
+test('A7 cue 8c: the ghost of a shrunk stream is filled by a CSS modifier class, not an inline style', async () => {
+  const { user } = await pausedAt(0);
+  await user.click(loop());
+  const ghost = screen.getByTestId('demo-ghost-5u');
+  expect(ghost).toHaveClass('demo-stream-ghost--less');
+  expect(ghost.getAttribute('style')).toBeNull();
+  // The modifier's fill must win over the base rule's `fill: none`: higher specificity, or equal and later in the file.
+  const idx = (sel: string) => CSS.findIndex((r) => r.at.length === 0 && r.selectors.includes(sel) && 'fill' in r.decl);
+  const base = idx('.demo-stream-ghost');
+  const mod = CSS.findIndex((r) => r.at.length === 0 && 'fill' in r.decl && r.selectors.some((s) => s.includes('.demo-stream-ghost--less')));
+  expect(base).toBeGreaterThanOrEqual(0);
+  expect(mod).toBeGreaterThanOrEqual(0);
+  const modSel = CSS[mod]!.selectors.find((s) => s.includes('.demo-stream-ghost--less'))!;
+  const cmp = compareSpecificity(modSel, '.demo-stream-ghost');
+  expect(cmp > 0 || (cmp === 0 && mod > base)).toBe(true);
+  expect(CSS[mod]!.decl.fill).toMatch(/^var\(--lab-/);
+  expect(CSS[base]!.decl.fill).toBe('none');
+});
+
+test('A7 cue 4: the chart draws the forecast with its key; the crossing dot is warning-coloured in warning, recovering-coloured when recovering, gone once protected', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  expect(screen.getByTestId('demo-chart-forecast')).toBeInTheDocument();
+  expect(screen.getByTestId('demo-chart-forecast-key')).toHaveTextContent('forecast');
+  expect(screen.getByTestId('demo-chart-cross')).toHaveClass('demo-chart__cross--warning');
+  clock.tick(250, 40);
+  await user.click(loop());
+  expect(banner()).toHaveAttribute('data-status', 'recovering');
+  expect(screen.getByTestId('demo-chart-cross')).toHaveClass('demo-chart__cross--recovering');
+  expect(rulesFor(CSS, '.demo-chart__cross--warning', null)[0]!.decl.stroke).toBe('var(--lab-callout-warn-fg)');
+  expect(rulesFor(CSS, '.demo-chart__cross--recovering', null)[0]!.decl.stroke).toBe('var(--lab-callout-info-fg)');
+  await user.click(loop());
+  await user.click(screen.getByRole('button', { name: 'Restart' }));
+  await user.click(loop());
+  expect(banner()).toHaveAttribute('data-status', 'protected');
+  expect(screen.getByTestId('demo-chart-forecast')).toBeInTheDocument();
+  expect(screen.queryByTestId('demo-chart-cross')).toBeNull();
+  expect(TM5H_LIMIT_C).toBe(650);
+});
+
+test('A7 How it works explains each new cue in one short line, as the model\'s prediction', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  await user.click(screen.getByRole('tab', { name: 'How it works' }));
+  const signs = screen.getByTestId('demo-how-signs');
+  expect(signs).toHaveTextContent("model's forecast");
+  expect(signs).toHaveTextContent("model's prediction");
+  expect(signs).toHaveTextContent('A dashed ring: less');
+  expect(signs).toHaveTextContent('grey dashed line on the chart');
+});
+
+test('A7 the countdown is labelled experiment time (title) and screen readers get one fixed sentence per countdown, not a ticking one', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  const ref = new DemoSim(Tcool, fRad);
+  const words = screen.getByTestId('demo-countdown-words');
+  expect(words).toHaveClass('lab-visually-hidden');
+  expect(banner()).toContainElement(words);
+  const first = `The model forecasts it passes the limit at ${mss(Math.ceil(ref.secondsToLimit()!))} experiment time.`;
+  expect(words).toHaveTextContent(first);
+  expect(screen.getByTestId('demo-countdown')).toHaveAttribute('title', expect.stringMatching(/^Experiment time until/));
+  clock.tick(250, 8); // 40 s later: the visible countdown moved, the sentence did not
+  expect(screen.getByTestId('demo-countdown-words')).toHaveTextContent(first);
+  expect(screen.getByTestId('demo-countdown-time')).not.toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
+  clock.tick(250, 32); // 200 s: overheating, loop off: no countdown, no sentence
+  expect(screen.queryByTestId('demo-countdown-words')).toBeNull();
+  await user.click(loop());
+  ref.advance(200);
+  ref.setLoop(true);
+  expect(screen.getByTestId('demo-countdown-words')).toHaveTextContent(
+    `The model forecasts it is back under the limit at ${mss(Math.ceil(200 + ref.secondsToLimit()!))} experiment time.`);
 });

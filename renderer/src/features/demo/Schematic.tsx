@@ -2,8 +2,9 @@
 // temperature (with the number beside it), five control coils that light up with their current and send out field
 // ripples, and heat streams that show each divertor's power three ways: width, a pale-yellow-to-red colour, and chevrons
 // that rush along faster and denser with more heat. For a few seconds after a switch, the streams whose power changed keep a
-// fading ghost of their old width and their tiles a soft warm (more heat) or cool (less heat) halo. No words on the drawing;
-// a visually hidden summary says the same. Plain SVG (no WebGL); colours are tokens.
+// fading ghost of their old width and their tiles a halo: a solid warm ring for more heat, a dashed cool ring for less (so
+// the two differ without colour). The tile the banner names carries a pulsing round target. No words on the drawing (each
+// tile has a hover title); a visually hidden summary says the same. Plain SVG (no WebGL); colours are tokens.
 import { useId, type CSSProperties } from 'react';
 import { formatNumber, plasmaMaterials } from '../../design';
 import { hexToRgb, rgbToHex } from '../../design/color';
@@ -21,13 +22,17 @@ const sideOffset = (u: number) => (u >= 5 ? -16 : 16);
 /** Stream width (drawing units) at the largest power one divertor takes (refMW): width is proportional to power. */
 const STREAM_MAX = 24;
 
-export type HeatHint = 'less' | 'more' | null;
+/** For a few seconds after a switch: does a divertor now get less or more heat (null: about the same)? */
+export type HeatChangeCue = 'less' | 'more' | null;
 
-/** Stream colour by power (0 = none, 1 = the largest one unit takes): pale yellow → gold → deep orange-red. */
-const STREAM_STOPS: readonly (readonly [number, string])[] = [
+/**
+ * Stream colour by power (0 = none, 1 = the largest one unit takes): pale yellow → gold → deep orange. The deep end is a
+ * token outside the tile ramp (tempColor), so a stream never reads as a tile temperature.
+ */
+export const STREAM_STOPS: readonly (readonly [number, string])[] = [
   [0, plasmaMaterials.heatGlowCore],
   [0.5, plasmaMaterials.heatGlow],
-  [1, plasmaMaterials.temperature[14]!],
+  [1, plasmaMaterials.fieldChange[4]!],
 ];
 export function streamColor(rel: number): string {
   const v = Math.max(0, Math.min(1, rel));
@@ -40,6 +45,11 @@ export function streamColor(rel: number): string {
 }
 /** The halo colours: warm for a tile now getting more heat, cool for one getting less. */
 export const HALO_COLOR = { more: plasmaMaterials.targetHot, less: plasmaMaterials.temperature[3]! } as const;
+/** The halo ring's line, so the cue reads without colour: solid for more heat, dashed for less (legend swatches match). */
+export const HALO_DASH = { more: undefined, less: '10 6' } as const;
+export const HALO_KEY_BORDER = { more: 'solid', less: 'dashed' } as const;
+/** The status the banner names a tile for (its target ring takes that status's colour). */
+export type TargetTone = 'warning' | 'overheating' | 'recovering';
 
 /** Stream runs from the plasma edge to the tile, along the local x axis (drawing units). */
 const S0 = 112, S1 = 176;
@@ -58,17 +68,19 @@ export interface SchematicProps {
   icc: number;
   heating: boolean;
   /** For a few seconds after a switch: which divertors now get less or more heat. */
-  hints?: readonly HeatHint[];
+  cues?: readonly HeatChangeCue[];
   /** Each unit's power just before that switch (MW): the ghost's width. */
   beforeMW?: readonly number[];
   /** Counts switches, so a new switch restarts the ghosts' and halos' fade. */
   changeSeq?: number;
+  /** The unit the banner names (a pulsing target ring on its tile), and the banner's status; none when null. */
+  target?: { unit: number; tone: TargetTone } | null;
 }
 
-export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints, beforeMW, changeSeq = 0 }: SchematicProps) {
+export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, cues, beforeMW, changeSeq = 0, target = null }: SchematicProps) {
   const corrected = icc > 0;
   const clipId = useId();
-  const said = (dir: 'less' | 'more') => UNIT_IDS.flatMap((_, u) => (hints?.[u] === dir ? [unitName(u).replace(/[()]/g, '').toLowerCase()] : []));
+  const said = (dir: 'less' | 'more') => UNIT_IDS.flatMap((_, u) => (cues?.[u] === dir ? [unitName(u).replace(/[()]/g, '').toLowerCase()] : []));
   const less = said('less'), more = said('more');
   const summary = less.length || more.length
     ? `Heat moved: ${[less.length ? `less now reaches ${less.join(', ')}` : '', more.length ? `more now reaches ${more.join(', ')}` : ''].filter(Boolean).join('; ')}.`
@@ -95,19 +107,19 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints,
           const a = angleOf(u % 5) + sideOffset(u);
           const rel = Math.max(0, powersMW[u]! / refMW);
           const w = STREAM_MAX * rel;
-          const hint = hints?.[u] ?? null;
-          const wOld = hint && beforeMW ? STREAM_MAX * Math.max(0, beforeMW[u]! / refMW) : 0;
+          const cue = cues?.[u] ?? null;
+          const wOld = cue && beforeMW ? STREAM_MAX * Math.max(0, beforeMW[u]! / refMW) : 0;
           // More heat: chevrons closer together and faster.
           const step = Math.min(4 * SPARK_STEP, SPARK_STEP / Math.max(rel, 0.25));
           const sparks: CSSProperties = { ['--spark-step' as string]: `${step}px`, animationDuration: `${step / (SPARK_SPEED * Math.max(rel, 0.05))}s` };
           const hh = Math.max(3, w * 0.3);
-          return <g key={id} transform={`rotate(${a})`}>
+          return <g key={id} transform={`rotate(${a})`} data-testid={`demo-stream-group-${id}`}>
             {/* A casing in the outline colour carries the stream's edge on the light surface. */}
             <line className="demo-stream-casing" x1={S0} y1={0} x2={S1} y2={0} style={{ strokeWidth: w > 0 ? w + 3 : 0 }} />
             <line className="demo-stream" data-testid={`demo-stream-${id}`} data-rel={rel.toFixed(3)} x1={S0} y1={0} x2={S1} y2={0}
               style={{ strokeWidth: w, opacity: rel > 0 ? 1 : 0, stroke: streamColor(rel) }} />
             {rel > 0.02 && <g clipPath={`url(#${clipId})`}>
-              <g className="demo-sparks" style={sparks}>
+              <g className="demo-sparks" style={sparks} data-testid={`demo-sparks-${id}`}>
                 {Array.from({ length: Math.ceil((S1 - S0) / step) + 2 }, (_, i) => {
                   const x = S0 - step + i * step;
                   return <path key={i} className="demo-spark" d={`M${x - 3} ${-hh}L${x + 3} 0L${x - 3} ${hh}`} />;
@@ -116,8 +128,8 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints,
             </g>}
             {/* After a switch: the old width as a fading dashed outline, so the shrink or growth is plain to see; a shrunk
                 stream also keeps a faint band of its old colour where the heat used to flow. */}
-            {hint && wOld > 0 && <rect key={`g${changeSeq}`} className={`demo-stream-ghost demo-stream-ghost--${hint}`} data-testid={`demo-ghost-${id}`}
-              x={S0} y={-wOld / 2} width={S1 - S0} height={wOld} style={hint === 'less' ? { fill: streamColor(beforeMW![u]! / refMW) } : undefined} />}
+            {cue && wOld > 0 && <rect key={`g${changeSeq}`} className={`demo-stream-ghost demo-stream-ghost--${cue}`} data-testid={`demo-ghost-${id}`}
+              x={S0} y={-wOld / 2} width={S1 - S0} height={wOld} />}
           </g>;
         })}
         {/* The plasma ring. */}
@@ -148,17 +160,25 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints,
           const [x, y] = pol(196, a);
           const T = temps[u]!;
           const hot = T >= TM5H_LIMIT_C;
-          const hint = hints?.[u] ?? null;
+          const cue = cues?.[u] ?? null;
           // The number sits just outside the tile; on the sides it reads outward from it.
           const c = Math.cos(a * RAD);
           const anchor = c > 0.45 ? 'start' : c < -0.45 ? 'end' : 'middle';
           const [lx, ly0] = pol(anchor === 'middle' ? 236 : 226, a);
           const ly = anchor === 'middle' ? ly0 + (Math.sin(a * RAD) > 0 ? 8 : -6) : ly0;
+          const tile = `translate(${x} ${y}) rotate(${a + 90})`;
           return <g key={id}>
-            {/* After a switch: a soft pulsing glow, warm for more heat, cool for less (the crisp red border means over the limit). */}
-            {hint && <rect key={`h${changeSeq}`} x={-38} y={-25} width={76} height={50} rx={14} transform={`translate(${x} ${y}) rotate(${a + 90})`}
-              className={`demo-tile-halo demo-tile-halo--${hint}`} data-testid={`demo-halo-${id}`} style={{ stroke: HALO_COLOR[hint] }} />}
-            <rect x={-28} y={-15} width={56} height={30} rx={5} transform={`translate(${x} ${y}) rotate(${a + 90})`}
+            <title>{`Divertor ${(u % 5) + 1} ${u >= 5 ? 'top' : 'bottom'}: ${formatNumber(T, 0)} °C`}</title>
+            {/* The tile the banner names: a pulsing round target (round, so it is never read as a change halo). */}
+            {target?.unit === u && <circle cx={x} cy={y} r={50} className={`demo-tile-target demo-tile-target--${target.tone}`} data-testid={`demo-target-${id}`} />}
+            {/* After a switch: a soft pulsing glow and a crisp ring, solid and warm for more heat, dashed and cool for less
+                (the solid thick red border on the tile itself means over the limit). */}
+            {cue && <g key={`h${changeSeq}`} className={`demo-tile-halo demo-tile-halo--${cue}`} data-testid={`demo-halo-${id}`} data-cue={cue}>
+              <rect x={-38} y={-25} width={76} height={50} rx={14} transform={tile} className="demo-tile-halo__glow" style={{ stroke: HALO_COLOR[cue] }} />
+              <rect x={-36} y={-23} width={72} height={46} rx={12} transform={tile} className="demo-tile-halo__ring" data-testid={`demo-halo-ring-${id}`}
+                strokeDasharray={HALO_DASH[cue]} style={{ stroke: HALO_COLOR[cue] }} />
+            </g>}
+            <rect x={-28} y={-15} width={56} height={30} rx={5} transform={tile}
               className={`demo-tile${hot ? ' is-hot' : ''}`} data-testid={`demo-tile-${id}`} data-hot={hot} style={{ fill: tempColor(T) }} />
             <text className={`demo-tile-temp${hot ? ' is-hot' : ''}`} x={lx} y={ly - 1} textAnchor={anchor}>{formatNumber(T, 0)}°</text>
             <text className="demo-tile-name" x={lx} y={ly + 17} textAnchor={anchor}>{(u % 5) + 1} {u >= 5 ? '▲' : '▼'}</text>
@@ -173,10 +193,14 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, hints,
             <polygon points="0,6 64,0 64,14 0,8" fill={`url(#${clipId}-ramp)`} className="demo-legend-ramp__shape" />
           </svg>
           more heat</span>
-        <span><span className="demo-halo-key" style={{ ['--halo' as string]: HALO_COLOR.more } as CSSProperties} aria-hidden="true" />getting more
-          <span className="demo-halo-key" style={{ ['--halo' as string]: HALO_COLOR.less } as CSSProperties} aria-hidden="true" />getting less</span>
+        <span>{(['more', 'less'] as const).map((k) => <span key={k}><span className={`demo-halo-key demo-halo-key--${k}`} data-testid={`demo-halo-key-${k}`} aria-hidden="true"
+          style={{ ['--halo' as string]: HALO_COLOR[k], borderStyle: HALO_KEY_BORDER[k] } as CSSProperties} />getting {k}</span>)}</span>
         <span>▲ top / ▼ bottom divertor</span>
-        <span><span className="demo-key demo-key--plus" aria-hidden="true" />+ / <span className="demo-key demo-key--minus" aria-hidden="true" />− coil current direction</span>
+        <span className="demo-legend-coil" data-testid="demo-legend-coil">
+          <svg viewBox="-12 -12 24 24" className="demo-legend-coil__icon" aria-hidden="true"><circle r={7} className="demo-coil demo-coil--off" /></svg>
+          <svg viewBox="-12 -12 24 24" className="demo-legend-coil__icon" aria-hidden="true">
+            <circle r={9} className="demo-coil-glow demo-coil-glow--plus" /><circle r={7} className="demo-coil demo-coil--plus" /></svg>
+          coil</span>
       </p>
     </figure>
   );
