@@ -243,6 +243,19 @@
   vertical-align: middle;
   border-radius: var(--lab-radius-xs);
 }
+.demo-legend-heat { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
+.demo-legend-ramp { width: 56px; height: 12px; }
+.demo-legend-ramp__shape { stroke: var(--lab-scene-boundary); stroke-width: 1px; }
+.demo-halo-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin: 0 var(--lab-space-1) 0 var(--lab-space-2);
+  vertical-align: middle;
+  border-radius: var(--lab-radius-xs);
+  box-shadow: 0 0 4px 3px var(--halo);
+}
+.demo-halo-key:first-child { margin-left: 0; }
 .demo-key--plus { background: var(--lab-color-accent); }
 .demo-key--minus { background: var(--lab-status-blocked-fg); }
 
@@ -261,26 +274,39 @@
   stroke-linecap: butt;
   transition: stroke-width 0.5s var(--lab-motion-easing);
 }
+/* A stream's power, three ways: width, colour (pale yellow → deep orange-red) and chevrons moving out to the tile. */
 .demo-stream {
   stroke-linecap: butt;
-  stroke-dasharray: 10 6;
-  animation: demo-flow 0.8s linear infinite;
-  transition: stroke-width 0.5s var(--lab-motion-easing), opacity 0.5s var(--lab-motion-easing);
+  transition: stroke-width 0.5s var(--lab-motion-easing), opacity 0.5s var(--lab-motion-easing), stroke 0.5s var(--lab-motion-easing);
 }
-.demo-hint {
-  font-size: 16px;
-  font-weight: 700;
-  fill: var(--lab-color-text);
-  paint-order: stroke;
-  stroke: var(--lab-color-surface);
-  stroke-width: 4px;
+.demo-spark {
+  fill: none;
+  stroke: var(--lab-scene-boundary);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
   stroke-linejoin: round;
+  opacity: 0.75;
 }
-.demo-stream-casing.is-changed {
+.demo-sparks { animation: demo-sparks linear infinite; }
+@keyframes demo-sparks { to { transform: translateX(var(--spark-step)); } }
+/* After a switch: the old width as a dashed outline that fades out over the 4 s. */
+.demo-stream-ghost {
+  fill: none;
+  fill-opacity: 0.4;
   stroke: var(--lab-color-text);
-  animation: demo-casing-pulse 0.8s ease-in-out infinite;
+  stroke-width: 2.5px;
+  stroke-dasharray: 5 3;
+  animation: demo-fade 4s ease-in forwards;
 }
-@keyframes demo-casing-pulse { 50% { opacity: 0.45; } }
+@keyframes demo-fade { from { opacity: 0.95; } to { opacity: 0; } }
+/* After a switch: a soft glow round the tile (warm: more heat, cool: less), unlike the crisp red over-limit border. */
+.demo-tile-halo {
+  fill: none;
+  stroke-width: 12px;
+  filter: blur(4px);
+  animation: demo-halo 1s ease-in-out 4 alternate;
+}
+@keyframes demo-halo { from { opacity: 0.95; } to { opacity: 0.35; } }
 
 /* Control coils: dark rings when off; lit in the current's colour, with a glow and field ripples, when on. */
 .demo-coil {
@@ -311,26 +337,26 @@
   stroke: var(--lab-scene-boundary);
   stroke-width: 2px;
 }
+/* Over the limit: a solid thick red border (no pulse, so it is never mistaken for a change halo). */
 .demo-tile.is-hot {
   stroke: var(--lab-status-failed-fg);
-  stroke-width: 5px;
-  animation: demo-alarm 1s ease-in-out infinite;
+  stroke-width: 6px;
 }
 .demo-tile-temp { font-size: 24px; font-weight: 700; fill: var(--lab-color-text); font-variant-numeric: tabular-nums; }
 .demo-tile-temp.is-hot { fill: var(--lab-status-failed-fg); }
 .demo-tile-name { font-size: 15px; fill: var(--lab-color-text-muted); }
 
-@keyframes demo-flow { to { stroke-dashoffset: -16; } }
 @keyframes demo-breathe { 50% { opacity: 0.3; } }
-@keyframes demo-alarm { 50% { stroke-width: 2px; } }
 @keyframes demo-ripple {
   from { transform: scale(1); opacity: 0.9; }
   to { transform: scale(2.3); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .demo-stream-casing.is-changed,
-  .demo-stream, .demo-tile.is-hot, .demo-plasma--glow.is-on { animation: none; }
+  /* Static chevrons (closer together with more heat), a steady ghost and halo. */
+  .demo-sparks, .demo-plasma--glow.is-on { animation: none; }
+  .demo-stream-ghost { animation: none; opacity: 0.8; }
+  .demo-tile-halo { animation: none; opacity: 0.8; }
   /* Still show that the field changed: one static ring instead of ripples. */
   .demo-ripple { animation: none; transform: scale(1.6); opacity: 0.6; }
   .demo-ripple--late { display: none; }
@@ -501,11 +527,9 @@
 
 /* Narrow (≤ 480 px): the drawings scale down, so their text is drawn larger to stay legible (≥ 11 px on screen). */
 @container (max-width: 480px) {
-  .demo-tile-temp { font-size: 34px; }
-  .demo-tile-name { font-size: 26px; }
-  /* No room for the hint words at this width: the pulsing outline on the changed streams carries the change. */
-  .demo-hint { display: none; }
-  .demo-schematic__label { font-size: 30px; }
-  .demo-schematic__sublabel { font-size: 24px; }
+  /* The drawing renders at about half scale here: 24-unit numbers are already ≥ 12 px; the names need 22 units for 11 px. */
+  .demo-tile-name { font-size: 22px; }
+  .demo-schematic__label { font-size: 26px; }
+  .demo-schematic__sublabel { font-size: 22px; transform: translateY(8px); }
   .demo-chart__tick, .demo-chart__axis, .demo-chart__limit-label, .demo-chart__marker-label { font-size: 22px; }
 }

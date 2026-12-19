@@ -33,7 +33,7 @@ const rafClock: DemoClock = {
 };
 /** The longest wall-time step taken in one frame (s): a background tab resumes where it paused instead of jumping. */
 const MAX_FRAME_S = 0.25;
-/** How long (wall ms) the "heat moving away / arriving" hints show after the control loop is switched. */
+/** How long (wall ms) the change cues (ghost of the old stream width, tile halo) show after a switch. */
 const HINT_MS = 4000;
 /** A change in a divertor's power, as a fraction of the largest, that earns a hint. */
 const HINT_MIN = 0.08;
@@ -109,7 +109,8 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
   const [tab, setTab] = useState<'demo' | 'how'>('demo');
   const active = useViewActive();
   const tabRefs = { demo: useRef<HTMLButtonElement>(null), how: useRef<HTMLButtonElement>(null) };
-  const hintRef = useRef<{ before: number[]; until: number; cancel: () => void } | null>(null);
+  const hintRef = useRef<{ before: number[]; until: number; seq: number; cancel: () => void } | null>(null);
+  const seqRef = useRef(0);
   const clearHints = () => {
     hintRef.current?.cancel();
     hintRef.current = null;
@@ -133,11 +134,13 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
   }, [running, active, tab, sim, clockImpl]);
 
   const act = (f: () => void) => { f(); redraw(); };
-  const switchLoop = (on: boolean) => act(() => {
+  /** Run a switch, remembering each unit's power before it so the schematic can show what changed. */
+  const withHints = (f: () => void) => act(() => {
     clearHints();
     const hint = {
       before: sim.unitPowersMW(),
       until: clockImpl.now() + HINT_MS,
+      seq: ++seqRef.current,
       // Expire by a timer, so the hints also go while paused (no frames then).
       cancel: clockImpl.later(() => {
         if (hintRef.current === hint) {
@@ -147,8 +150,10 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
       }, HINT_MS),
     };
     hintRef.current = hint;
-    sim.setLoop(on);
+    f();
   });
+  const switchLoop = (on: boolean) => withHints(() => sim.setLoop(on));
+  const switchHeating = (on: boolean) => withHints(() => sim.setHeating(on));
   // Loop on with the coils at 0 A: no heat to spread (heating off, or the forecast is under the limit at 0 A).
   const loopNote = sim.loop && sim.icc === 0 ? 'standing by — no heat to spread' : null;
   const powers = sim.unitPowersMW();
@@ -184,7 +189,7 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
 
       <div role="tabpanel" id="demo-panel-demo" aria-labelledby="demo-tab-demo" hidden={tab !== 'demo'} tabIndex={0} className="demo-panel">
         <div className="demo-controls">
-          <Switch label="Heating power" on={sim.heating} onWords="ON" offWords="OFF" onChange={(on) => act(() => sim.setHeating(on))} />
+          <Switch label="Heating power" on={sim.heating} onWords="ON" offWords="OFF" onChange={switchHeating} />
           <Switch label="Control loop" on={sim.loop} onWords="ON" offWords="OFF" onChange={switchLoop} note={loopNote} />
           {/* After the switches in tab order; drawn at the top right, beside the tabs, on wide screens. */}
           <div className="demo-tools">
@@ -199,7 +204,7 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
         </div>
 
         <div className="demo-main">
-          <Schematic temps={sim.temps} powersMW={powers} refMW={sim.maxUnitPowerMW} coilsA={sim.coilCurrentsA()} icc={sim.icc} heating={sim.heating} hints={hints} />
+          <Schematic temps={sim.temps} powersMW={powers} refMW={sim.maxUnitPowerMW} coilsA={sim.coilCurrentsA()} icc={sim.icc} heating={sim.heating} hints={hints} beforeMW={hints ? h!.before : undefined} changeSeq={h?.seq ?? 0} />
           <div className="demo-side">
             <Thermometers temps={sim.temps} />
             <HottestChart trace={sim.trace} events={sim.loopEvents} nowS={sim.t} />

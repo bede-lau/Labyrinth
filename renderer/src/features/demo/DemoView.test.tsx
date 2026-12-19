@@ -8,6 +8,8 @@ import type { HeatfieldArtifact } from '../heatfield/types';
 import { ViewActive } from '../../lib/viewActive';
 import { DemoContent, DemoView, type DemoClock } from './DemoView';
 import { demoNumbers } from './demoSim';
+import { streamColor } from './Schematic';
+import { plasmaMaterials } from '../../design';
 import { SHARES_TRIM, SHARES_TRIM_CC, tm5hOnsetMW } from '../geometry/tm5hLoop';
 import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_UNIT_MW } from '../geometry/middleTarget';
 
@@ -100,23 +102,23 @@ test('A7 switching the loop on: the coils light, heat moves off the hot divertor
   expect(screen.getAllByTestId('demo-chart-loop-on')).toHaveLength(1);
 });
 
-test('A7 the field chip reads the live coil current and the hints show where heat moved, for a few seconds', async () => {
+test('A7 the field chip reads the live coil current and the change cues show where heat moved, for a few seconds', async () => {
   const user = userEvent.setup();
   const clock = manualClock();
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
   clock.tick(100, 5);
   const chip = screen.getByTestId('demo-field-chip');
   expect(chip).toHaveTextContent('Magnetic field: partly corrected — control coils off');
-  expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
+  expect(screen.queryByTestId('demo-halo-5u')).toBeNull();
   await user.click(loop());
   clock.tick(100);
   expect(chip).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
-  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
-  expect(screen.getAllByTestId(/^demo-hint-/).some((h) => h.textContent === '▲ more heat arriving')).toBe(true);
+  expect(screen.getByTestId('demo-halo-5u')).toHaveClass('demo-tile-halo--less');
+  expect(screen.getAllByTestId(/^demo-halo-/).some((h) => h.classList.contains('demo-tile-halo--more'))).toBe(true);
   // The tile shows its temperature beside it.
   expect(screen.getByTestId('demo-tile-5u').parentElement).toHaveTextContent(/\d+°/);
   clock.tick(250, 17); // past 4 s of wall time
-  expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
+  expect(screen.queryByTestId('demo-halo-5u')).toBeNull();
   await user.click(loop());
   clock.tick(100);
   expect(chip).toHaveTextContent('partly corrected');
@@ -202,7 +204,7 @@ test('A7 while paused the switches still act: loop on shows protection wording, 
   expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
   expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
   expect(screen.getAllByTestId(/^demo-coil-/).filter((c) => c.getAttribute('data-sign') !== 'off')).toHaveLength(5);
-  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
+  expect(screen.getByTestId('demo-halo-5u')).toHaveClass('demo-tile-halo--less');
   await user.click(heating());
   expect(screen.getAllByTestId(/^demo-coil-/).every((c) => c.getAttribute('data-sign') === 'off')).toBe(true);
   expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('partly corrected');
@@ -254,23 +256,64 @@ test('A7 the tab panels are focusable and the field chip does not announce (the 
   expect(screen.getByTestId('demo-field-chip')).not.toHaveAttribute('role');
 });
 
-test('A7 hints expire by their timer while paused, keep the tile name visible, and outline the streams that changed', async () => {
+test('A7 after a switch the changed units get a ghost of the old width and a more/less halo, no words; they expire by the timer while paused', async () => {
   const user = userEvent.setup();
   const clock = manualClock();
-  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  const { container } = render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
   clock.tick(250, 40);
   await user.click(screen.getByRole('button', { name: 'Pause' }));
+  const wideBefore = parseFloat(screen.getByTestId('demo-stream-5u').style.strokeWidth);
   await user.click(loop());
   const tileGroup = screen.getByTestId('demo-tile-5u').parentElement!;
   expect(within(tileGroup as unknown as HTMLElement).getByText('5 ▲')).toBeInTheDocument();
-  expect(screen.getByTestId('demo-hint-5u')).toHaveTextContent('▼ less heat arriving');
-  expect(screen.getByTestId('demo-stream-casing-5u')).toHaveClass('is-changed');
+  // 5 top gets less: a cool halo and a ghost at its old (wider) width.
+  expect(screen.getByTestId('demo-halo-5u')).toHaveClass('demo-tile-halo', 'demo-tile-halo--less');
+  const ghost = screen.getByTestId('demo-ghost-5u');
+  expect(ghost).toHaveClass('demo-stream-ghost--less');
+  expect(Number(ghost.getAttribute('height'))).toBeCloseTo(wideBefore, 6);
+  expect(parseFloat(screen.getByTestId('demo-stream-5u').style.strokeWidth)).toBeLessThan(wideBefore);
+  const moreUnits = screen.getAllByTestId(/^demo-halo-/).filter((h) => h.classList.contains('demo-tile-halo--more'));
+  expect(moreUnits.length).toBeGreaterThan(0);
+  expect(screen.getAllByTestId(/^demo-ghost-/).some((g) => g.classList.contains('demo-stream-ghost--more'))).toBe(true);
+  // No hint words anywhere on the drawing.
+  expect(container).not.toHaveTextContent(/heat arriving|heat moving|less heat arriving|more heat arriving/);
+  expect(container.querySelector('svg.demo-schematic__svg')!.textContent).not.toMatch(/less|more|arriving|moving/);
+  // The visually hidden summary says it in words.
+  const summary = screen.getByTestId('demo-heat-summary');
+  expect(summary).toHaveClass('lab-visually-hidden');
+  expect(summary).toHaveAttribute('role', 'status');
+  expect(summary.textContent).toMatch(/^Heat moved: less now reaches [^;]*divertor 5 top[^;]*; more now reaches divertor /);
   clock.tick(1000, 3); // 3 s: still shown
-  expect(screen.getByTestId('demo-hint-5u')).toBeInTheDocument();
+  expect(screen.getByTestId('demo-halo-5u')).toBeInTheDocument();
   clock.tick(1000, 2); // past 4 s, still paused: the timer removes them
-  expect(screen.queryByTestId('demo-hint-5u')).toBeNull();
-  expect(screen.getByTestId('demo-stream-casing-5u')).not.toHaveClass('is-changed');
+  expect(screen.queryByTestId('demo-halo-5u')).toBeNull();
+  expect(screen.queryAllByTestId(/^demo-ghost-/)).toHaveLength(0);
+  expect(summary).toBeEmptyDOMElement();
   expect(screen.getByTestId('demo-clock')).toHaveTextContent('Experiment time 3:20'); // no time passed while paused
+});
+
+test('A7 each stream is coloured by its power: the hottest unit stream differs from a low-power one; heat off shows no streams', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  const streams = screen.getAllByTestId(/^demo-stream-\d[ul]$/);
+  const rel = (el: HTMLElement) => Number(el.getAttribute('data-rel'));
+  const hi = streams.reduce((m, el) => (rel(el) > rel(m) ? el : m));
+  const lo = streams.reduce((m, el) => (rel(el) < rel(m) ? el : m));
+  expect(hi).toBe(screen.getByTestId('demo-stream-5u'));
+  expect(rel(hi)).toBeGreaterThan(rel(lo));
+  expect(hi.style.stroke).not.toBe(lo.style.stroke);
+  expect(streamColor(rel(hi))).not.toBe(streamColor(rel(lo)));
+  expect(streamColor(0)).toBe(plasmaMaterials.heatGlowCore);
+  expect(streamColor(1)).toBe(plasmaMaterials.temperature[14]);
+  await user.click(heating());
+  clock.tick(5000); // past the change cues
+  for (const el of screen.getAllByTestId(/^demo-stream-\d[ul]$/)) {
+    expect(parseFloat(el.style.strokeWidth)).toBe(0);
+    expect(el.style.opacity).toBe('0');
+  }
+  expect(document.querySelectorAll('.demo-spark')).toHaveLength(0);
+  expect(screen.queryAllByTestId(/^demo-ghost-/)).toHaveLength(0);
 });
 
 test('A7 the banner sub-line names the middle tile when overheating; amber says "forecast"', () => {
