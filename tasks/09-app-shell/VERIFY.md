@@ -1217,3 +1217,39 @@ The copy was deleted; the shared tree was never mutated. The numbers 1.146 and 0
 3. Not checked: browser rendering and the QA UX fixes by eye (tab order, outlines, chart shading); the tests cover them only through the DOM. `verify.sh all` not run.
 
 Verdict: PASS
+
+## Run 14 — whole task (visual change cues replace the hint words)
+Verifier run: 2026-12-19, commit c0d28cc
+Tree state: HEAD is c0d28cc and `git status --short` printed nothing before this run was appended. `git diff f553703 c0d28cc --stat` shows renderer/src/features/demo/ (Schematic.tsx, DemoView.tsx, demo.css, DemoView.test.tsx) plus status.md and VERIFY.md. Environment: native Windows, no WSL, so `verify.sh all` was NOT run.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Five views, Demo first and default, unknown or retired routes open the Demo | `App.test.tsx` | shell and routes unchanged since Run 13; full vitest passes | PASS |
+| A2 | Live status drives a session alert | `App.test.tsx` | full vitest passes | PASS |
+| A3 | Typed loader, error panel names the file | `ArtifactGate.test.tsx`, lib tests | full vitest passes | PASS |
+| A4 | Decision question in the gallery | `Gallery.test.tsx` | full vitest passes | PASS |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | real `npm run build`: built in 2.57s | PASS |
+| A6 | Every route declares its source | `App.test.tsx` | routes.ts unchanged | PASS |
+| A7 | Demo tab; heat arriving shown by stream colour, chevrons, a ghost of the old width and tile halos instead of words | `renderer/src/features/demo/*.test.ts(x)`: "A7 after a switch the changed units get a ghost of the old width and a more/less halo, no words; they expire by the timer while paused", the stream colour test, "A7 the field chip reads the live coil current and the change cues ..." | physics unchanged (demoSim.ts not touched since Run 13); mutation below | PASS |
+### Real output
+```
+$ npm --prefix renderer run -s test
+ Test Files  74 passed (74)
+      Tests  2028 passed (2028)
+   Duration  657.71s (tests 99%)
+exit=0
+$ npm --prefix renderer run typecheck     -> tsc=0
+$ npm --prefix renderer run build         -> built in 2.57s
+$ python scripts/check_boundaries.py      -> boundary: OK (296 files scanned)
+# Mutation, isolated copy: DemoView.tsx swaps 'less' and 'more' in the change classification
+ FAIL  DemoView.test.tsx > A7 the field chip reads the live coil current and the change cues show where heat moved, for a few seconds
+ FAIL  DemoView.test.tsx > A7 while paused the switches still act: ... hints
+ FAIL  DemoView.test.tsx > A7 after a switch the changed units get a ghost of the old width and a more/less halo, no words; they expire by the timer while paused
+ Test Files  1 failed | 3 passed (4)      Tests  3 failed | 36 passed (39)
+```
+The copy was deleted; the shared tree was never mutated.
+### Findings
+1. The mutation was caught by three tests, so the more/less halo and ghost classification is asserted, not just rendered. The stream colour mapping has its own test (endpoints streamColor(0) and streamColor(1), and a hotter stream differs from a cooler one).
+2. Not checked by eye: how the colours, chevrons, ghosts and halos look in a browser, chevron animation speed, or the narrower viewBox (-318 -262 636 524) at small sizes. The tests prove DOM attributes and classes only. `verify.sh all` not run.
+
+Verdict: PASS
