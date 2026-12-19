@@ -17,6 +17,7 @@ vi.mock('./ModeIndicator', async (importOriginal) => {
   };
 });
 vi.mock('../features/geometry/GeometryView', () => ({ GeometryView: () => <p>view:locate</p> }));
+vi.mock('../features/demo/DemoView', () => ({ DemoView: () => <p>view:demo</p> }));
 vi.mock('../features/forecast/ForecastView', () => ({ ForecastView: () => <p>view:forecast</p> }));
 vi.mock('../features/spatial/SpatialView', () => ({ SpatialView: () => <p>view:spatial</p> }));
 vi.mock('../features/heatfield/HeatFieldView', () => ({ HeatFieldView: () => <p>view:heat</p> }));
@@ -49,8 +50,8 @@ test('a crash in the live-session alert is itself reported as an alert, never sw
   expect(alert.querySelector('[data-status="failed"]')).not.toBeNull();
   expect(document.querySelector('[data-status="live"]')).toBeNull();
   // Everything else is still on the page.
-  expect(screen.getByText('view:locate')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('W7-X Model');
+  expect(screen.getByText('view:demo')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Demo');
   expect(within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link')).toHaveLength(ROUTES.length);
   expect(screen.getByRole('radiogroup', { name: 'Colour theme' })).toBeInTheDocument();
 });

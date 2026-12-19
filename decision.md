@@ -1478,3 +1478,26 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   paused. .036 and .051 share the trim setting (−109 A at −18°, Gao Table 1); their difference also contains
   shot-to-shot variation (Gao's global Rstd error bar ≈ 0.03), stated. In the ECRH scenario the main-tile 1200 °C
   and end-tile rating warnings still win over the TM5h colouring.
+
+## D-062 · A simple Demo tab, opened first, for audiences who do not know physics (maintainer, on the owner's request of 2026-12-18: "a clean interface showing control loop on/off, power on/off, magnetic field changes and overheating stops when I turn on the control loop … for people who don't understand physics")
+- **What.** A new route `demo` ("Demo"), first in the nav and the default route. It has two inner tabs. The **Demo** tab shows:
+  two switches (Heating power, Control loop), Restart, a plain-words status banner, an animated top-view schematic of the
+  machine (plasma ring, the ten divertor units coloured by temperature, the five control coils lit by their current, heat
+  streams to each unit with width ∝ its share × P_SOL), ten thermometers with the 650 °C line, a small chart of the
+  hottest unit, and one footnote line. **How it works** holds the plain-language explanation and the small print.
+  Every existing view stays as it was, under its own tab.
+- **Physics.** Nothing new. The demo drives D-061's `Tm5hController` directly, with no Three.js simulation:
+  - the scenario is fixed at W7-X ECRH 3.6 MW, with f = fRad and Tcool taken from the artifact;
+  - Heating ON means P_SOL = 3.6·(1 − f); Heating OFF means P_SOL = 0, so TM5h relaxes to Tcool with τ_5 = 60 s (same
+    equations). The power is an on/off switch, not a slider, because the loop loses above 4.09 MW;
+  - the discharge clock runs at ×20 wall time, as in D-061;
+  - the core's ≈ 2 s start-up is neglected against τ_5 (stated).
+- **Honesty.** Text moves to How it works; disclosures are not deleted. The Demo tab still says, on one line, that this
+  is a model built from W7-X measurements, not a live machine, and that time is sped up ×20. How it works covers:
+  - the loop-off and loop-on settled values, the 2.5–3.5 MW/m² band (loop off 622–859 °C, loop on 485–667 °C, so at
+    the low reading nothing overheats and at the high reading the loop on still reaches 667 °C), all computed in the
+    browser;
+  - the linear interpolation between 0 and 480 A;
+  - the assumed per-coil sign convention;
+  - the drawing's 0.5 s easing of coil glow and stream widths (the real coils take 25 ms); temperatures are never eased.
+- **Routes.** With `demo` the default route, an unknown or retired hash (`#/heat`, `#/transport`, `#/validation`, `#/budget`) now opens the Demo, not W7-X Model.

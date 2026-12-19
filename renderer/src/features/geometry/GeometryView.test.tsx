@@ -153,6 +153,7 @@ test('G8 the header GPU assignments popup switches the scene, the |B| plot and t
   const g = geometryFixture();
   serve(g);
   const user = userEvent.setup();
+  history.replaceState(null, '', '#/locate'); // the default view is now the Demo
   render(<App />);
   const header = within(screen.getByRole('banner'));
   const trigger = await header.findByRole('button', { name: 'GPU assignments' });

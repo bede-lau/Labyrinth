@@ -1,0 +1,187 @@
+// The Demo view's simulation: a standalone TM5h controller (tm5hLoop.ts) on a plain clock, for a non-physicist audience.
+// No physics here: every equation is tm5hLoop.ts's (tm5hSteady, the exact relaxation, the loop's rule). This module only
+// pins the scenario (W7-X ECRH 3.6 MW), adds the two switches (heating on/off, control loop on/off) and keeps a trace.
+import { ECRH_HEATING_MW } from '../geometry/heatedEdge';
+import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_LIMIT_C } from '../geometry/middleTarget';
+import { CC_ON_A, CC_PATTERN, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, Tm5hController, UNIT_IDS, sharesAt, tm5hSteady } from '../geometry/tm5hLoop';
+
+export { CC_ON_A, ECRH_HEATING_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_TAU_S, UNIT_IDS };
+
+export type DemoStatus = 'overheating' | 'warning' | 'protected' | 'safe' | 'cooling';
+
+export interface TracePoint {
+  /** Experiment (discharge) time, s. */
+  t: number;
+  /** Hottest divertor now, °C. */
+  hottestC: number;
+}
+
+/** "Divertor 5 (top)": the plain name of unit u (share order 1l..5l, 1u..5u). */
+export function unitName(u: number): string {
+  return `Divertor ${(u % 5) + 1} (${u >= 5 ? 'top' : 'bottom'})`;
+}
+
+const argmax = (v: ArrayLike<number>) => {
+  let k = 0;
+  for (let i = 1; i < v.length; i++) if (v[i]! > v[k]!) k = i;
+  return k;
+};
+
+/** Trace spacing (s of experiment time) and how much of it is kept. */
+export const TRACE_STEP_S = 1;
+export const TRACE_MAX = 3600;
+
+export class DemoSim {
+  readonly Tcool: number;
+  readonly fRad: number;
+  ctl: Tm5hController;
+  heating = true;
+  /** Experiment times (s) at which the user switched the control loop on. */
+  loopOnTimes: number[] = [];
+  trace: TracePoint[] = [];
+
+  constructor(Tcool: number, fRad: number, opts: { heating?: boolean; loop?: boolean } = {}) {
+    this.Tcool = Tcool;
+    this.fRad = fRad;
+    this.ctl = new Tm5hController(Tcool);
+    this.restart(opts.heating ?? true, opts.loop ?? false);
+  }
+
+  /** Back to cold at t = 0 with the given switches. */
+  restart(heating: boolean = this.heating, loop: boolean = this.ctl.loop): void {
+    this.ctl = new Tm5hController(this.Tcool);
+    this.heating = heating;
+    this.loopOnTimes = [];
+    this.trace = [{ t: 0, hottestC: this.Tcool }];
+    if (loop) this.setLoop(true);
+  }
+
+  /** Power to the divertors (MW): P_SOL = P_heat (1 − f_rad) with heating on, 0 with it off. */
+  get pSol(): number {
+    return this.heating ? ECRH_HEATING_MW * (1 - this.fRad) : 0;
+  }
+
+  /** The largest power one divertor takes in this scenario (MW): heating on, loop off, the hottest unit's share. */
+  get maxUnitPowerMW(): number {
+    return (ECRH_HEATING_MW * (1 - this.fRad) * Math.max(...SHARES_TRIM)) / UNIT_IDS.length;
+  }
+
+  get t(): number {
+    return this.ctl.t;
+  }
+
+  get loop(): boolean {
+    return this.ctl.loop;
+  }
+
+  get icc(): number {
+    return this.ctl.icc;
+  }
+
+  /** Unit temperatures now (°C), share order. */
+  get temps(): number[] {
+    return Array.from(this.ctl.T);
+  }
+
+  /** Advance by `dt` seconds of experiment time with the switches as they are (exact: the power is constant over it). */
+  advance(dt: number): void {
+    if (!(dt > 0)) return;
+    const end = this.ctl.t + dt;
+    // Record at whole trace steps so the chart does not depend on the frame rate.
+    let next = (Math.floor(this.ctl.t / TRACE_STEP_S) + 1) * TRACE_STEP_S;
+    while (next <= end) {
+      this.ctl.advanceTo(next, this.pSol);
+      this.record();
+      next += TRACE_STEP_S;
+    }
+    this.ctl.advanceTo(end, this.pSol);
+  }
+
+  /** Advance by `wallS` seconds of wall time: experiment time runs TIME_ACCEL × faster. */
+  advanceWall(wallS: number): void {
+    this.advance(wallS * TIME_ACCEL);
+  }
+
+  private record(): void {
+    this.trace.push({ t: this.ctl.t, hottestC: Math.max(...this.ctl.T) });
+    if (this.trace.length > TRACE_MAX) this.trace.splice(0, this.trace.length - TRACE_MAX);
+  }
+
+  /**
+   * The control-loop switch: the loop decides at once and the coil current takes the command at once, also while paused
+   * (the coils' ≈ 25 ms ramp is shorter than a frame; D-061's Tm5hLoopSim.setLoop does the same for loop off).
+   */
+  setLoop(on: boolean): void {
+    if (this.ctl.loop === on) return;
+    this.ctl.loop = on;
+    this.ctl.setCommand(this.ctl.decide(this.pSol));
+    this.ctl.icc = this.ctl.command;
+    if (on) this.loopOnTimes.push(this.ctl.t);
+  }
+
+  /** The heating switch. The loop (if on) re-decides at once with the new power, and the current follows at once. */
+  setHeating(on: boolean): void {
+    if (this.heating === on) return;
+    this.heating = on;
+    if (this.ctl.loop) {
+      this.ctl.setCommand(this.ctl.decide(this.pSol));
+      this.ctl.icc = this.ctl.command;
+    }
+  }
+
+  /** Where every unit would settle with the switches and coil current as they are now (°C). */
+  forecast(): number[] {
+    return Array.from(this.ctl.forecast(this.ctl.icc, this.pSol));
+  }
+
+  /** Each unit's share of the power with the coil current in force (mean 1). */
+  shares(): number[] {
+    return Array.from(sharesAt(this.ctl.icc));
+  }
+
+  /** Each unit's power now (MW): share × P_SOL / 10. */
+  unitPowersMW(): number[] {
+    return this.shares().map((s) => (s * this.pSol) / UNIT_IDS.length);
+  }
+
+  /** Control-coil current per module (A): the n = 2 pattern times the current in force. */
+  coilCurrentsA(): number[] {
+    return CC_PATTERN.map((c) => c * this.ctl.icc);
+  }
+
+  hottest(): { unit: number; tempC: number } {
+    const u = argmax(this.ctl.T);
+    return { unit: u, tempC: this.ctl.T[u]! };
+  }
+
+  /** The plain-words state the banner shows. */
+  status(): DemoStatus {
+    if (this.hottest().tempC >= TM5H_LIMIT_C) return 'overheating';
+    if (!this.heating) return 'cooling';
+    if (this.ctl.loop && this.ctl.icc > 0) return 'protected';
+    if (!this.ctl.loop && Math.max(...this.forecast()) >= TM5H_LIMIT_C) return 'warning';
+    return 'safe';
+  }
+
+  /** The unit the forecast names as the hottest (for the amber warning). */
+  forecastHottestUnit(): number {
+    return argmax(this.forecast());
+  }
+}
+
+/**
+ * The numbers the "How it works" tab states, computed from the same functions the simulation runs (never typed in):
+ * the settled hottest unit with the loop off and on, and across the 2.5–3.5 MW/m² reading of the tile load.
+ */
+export function demoNumbers(Tcool: number, fRad: number) {
+  const pSol = ECRH_HEATING_MW * (1 - fRad);
+  const hot = (shares: ArrayLike<number>, peak?: number) => Math.max(...tm5hSteady(pSol, shares, Tcool, peak));
+  const band = (shares: ArrayLike<number>) => TM5H_EMC3_PEAK_RANGE_MW_M2.map((pk) => hot(shares, pk)) as [number, number];
+  return {
+    pSol,
+    settled: { off: hot(SHARES_TRIM), on: hot(SHARES_TRIM_CC) },
+    band: { off: band(SHARES_TRIM), on: band(SHARES_TRIM_CC) },
+    peak: TM5H_EMC3_PEAK_MW_M2,
+    peakRange: TM5H_EMC3_PEAK_RANGE_MW_M2,
+  };
+}

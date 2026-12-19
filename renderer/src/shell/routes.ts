@@ -1,7 +1,7 @@
 // Hash routes in rail order. `#gallery` is handled separately by main.tsx.
 import type { ArtifactId } from '../lib/artifacts';
 
-export type RouteId = 'locate' | 'advance' | 'forecast' | 'spatial';
+export type RouteId = 'demo' | 'locate' | 'advance' | 'forecast' | 'spatial';
 
 export interface RouteDef {
   id: RouteId;
@@ -19,6 +19,8 @@ export interface RouteDef {
 const artifactFile = (id: ArtifactId) => `artifacts/${id}.json`;
 
 export const ROUTES: readonly RouteDef[] = [
+  // The owner's demonstration for a non-physics audience: two switches, a schematic and thermometers (the default view).
+  { id: 'demo', label: 'Demo', source: 'model', files: [artifactFile('heatfield')] },
   { id: 'locate', label: 'W7-X Model', source: 'model', files: [artifactFile('geometry'), artifactFile('heatfield')] },
   // D-049: the live GX run (gated by the budget guard; nothing launches without confirmation), re-mounted.
   // D-050: Validation, Budget and Heat & field removed from the nav on the owner's decision.
@@ -32,7 +34,7 @@ export function sourceLabel(source: RouteDef['source']): string {
   return source === 'live' ? 'GX run · gated' : source === 'model' ? 'illustrative model' : 'replay';
 }
 
-export const DEFAULT_ROUTE: RouteId = 'locate';
+export const DEFAULT_ROUTE: RouteId = 'demo';
 
 export function hrefFor(id: RouteId): string {
   return `#/${id}`;

@@ -1101,3 +1101,53 @@ budget.json forecast.json geometry.json heatfield.json manifest.json spatial.jso
 2. Not run: full verify.sh (no WSL), browser probe, mutation probe. Native checks stand in for verify.sh.
 
 Verdict: PASS
+
+## Run 11 — whole task (D-062 working tree, native Windows)
+Verifier run: 2026-12-19, working tree on commit 9099a52 (uncommitted D-062)
+Tree state: HEAD 9099a52 plus the uncommitted D-062 change (`git status --short`: decision.md, tasks/09-app-shell/TASK.md, shell routes.ts/App.tsx and four shell tests, GeometryView.test.tsx, HeatFieldView.test.tsx modified; renderer/src/features/demo/ new). `main/`, `artifacts/` and `contracts/` unchanged against HEAD. `check_docs.py` accepts only a committed hash (RUN_COMMIT, then `git diff <commit> -- <owned paths>`), so it will report this run stale until the maintainer commits and the verified commit is re-pointed; no hash was invented. Environment: native Windows, no WSL, so `verify.sh all` was NOT run; native vitest, tsc, pytest and validators stand in.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Four views (W7-X Model, Advance plasma, Forecast replay, Spatial parallelism), keyboard accessible, hash in URL; a retired route opens W7-X Model | `App.test.tsx` (now asserts five views and that retired or unknown hashes open the Demo) | routes.ts ROUTES has five entries, DEFAULT_ROUTE is `demo`; the sentence of A1 in TASK.md still says four views and W7-X Model, which no longer holds | FAIL: TASK.md A1 was not amended for D-062 (see Findings 1); the behaviour in the tests is consistent and passes |
+| A2 | Live status drives a session alert above every view; no backend means replay | `App.test.tsx` no-backend and danger-on-every-route cases | full vitest 74 files, 2021 tests passed (shell tests run in that run) | PASS |
+| A3 | Typed artifact loader with loading, error, data; error panel names the file | `ArtifactGate.test.tsx`, lib tests, `App.test.tsx` per-route file lists (now includes demo: artifacts/heatfield.json) | full vitest 74 files, 2021 tests passed (shell tests run in that run); DemoView test loads `artifacts/heatfield.json` through the gate | PASS |
+| A4 | Decision question stated in the design gallery | `Gallery.test.tsx` | full vitest 74 files, 2021 tests passed (shell tests run in that run) | PASS |
+| A5 | Static build contains `dist/artifacts/*.json` | `build.test.ts` A5 | full vitest 74 files, 2021 tests passed (shell tests run in that run); artifacts/ unchanged against HEAD | PASS |
+| A6 | Every route declares replay, model or live; nav prints the non-replay source | `App.test.tsx` source-label test (demo: model, so labelled illustrative model) | routes.ts diff: demo `source: 'model'` | PASS |
+| A7 | Demo tab, first and default: switches, plain-words status, schematic, thermometers, chart, How it works; loop off crosses 650 C, loop on holds under 650 C at 480 A, heating off cools and the coils go to 0 A; footnote says model not a live machine and x20 | `renderer/src/features/demo/demoSim.test.ts`, `DemoView.test.tsx`, `Readouts.test.tsx`, `tempColor.test.ts`; `App.test.tsx` | see Real output: independent Python recomputation, two mutations in an isolated copy, footnote text read in DemoView.tsx:173 | PASS |
+### Real output
+```
+$ npm --prefix renderer run -s test
+ Test Files  74 passed (74)
+      Tests  2021 passed (2021)
+   Duration  676.13s (tests 99%, import 1%)
+exit=0
+$ npm --prefix renderer run typecheck        -> tsc=0
+$ python scripts/check_boundaries.py         -> boundary: OK (296 files scanned)   exit 0
+
+# Independent physics (scratchpad probe.py, Python from Gao et al. legend fits, T_cool 30, f_rad 0.3, P_SOL 2.52 MW; no renderer code used)
+off max 740.5933224793304 unit 9 on max 575.7339482900078
+cross t 123.58318677066991 wall 6.179159338533496
+back after 47.84633363402384        (loop switched on at the settled loop-off state)
+heating off -> steady state 30.0 (T_cool)
+```
+A7 numbers: loop off crosses 650 C at 123.58 s (6.18 s wall), hottest unit index 9 = 5u (Divertor 5 top), settles 740.6 (rounds to 741); loop on settles 575.7 (rounds to 576); with the loop switched on after overheating the hottest unit is back under 650 C after 47.8 s; heating off relaxes to T_cool. All agree with TASK.md and with the asserted values in demoSim.test.ts (analytic 123.58, 741, 576, 45 to 52 s).
+```
+# Mutation 1 (isolated copy, shared tree untouched): setLoop no longer sets icc = command
+$ npx vitest run src/features/demo
+ FAIL  demoSim.test.ts > A7 loop off: the control coils return to 0 A at once (no ramp, no time step)
+ FAIL  demoSim.test.ts > A7 the switches act at once, with no time step (so they work while paused)
+ FAIL  DemoView.test.tsx > A7 while paused the switches still act: ...
+ FAIL  DemoView.test.tsx > A7 from cold, switching the loop on reads "protecting" at once (no frame needed)
+ Test Files  2 failed | 2 passed (4)      Tests  4 failed | 28 passed (32)
+# Mutation 2: Tm5hController.decide returns 0 always (the loop never commands 480 A)
+ Test Files  2 failed | 2 passed (4)      Tests  11 failed | 21 passed (32)
+(failures include: loop on from the start 480 A / settles 576, switching on after overheating, heating off, coils light, banner reports protection)
+```
+Both copies were deleted; `git status --short` in the shared tree afterwards listed only the D-062 paths. The footnote (DemoView.tsx:173): "Model built from W7-X measurements, not a live machine · time sped up ×{TIME_ACCEL}" with TIME_ACCEL = 20; the test `A7 the footnote says model, not a live machine, ×20 ...` asserts both strings.
+### Findings
+1. TASK.md A1 still reads "four views" and "A retired route opens W7-X Model", but D-062 makes five views with the Demo first and retired or unknown hashes open the Demo. TASK.md's diff added A7 and the A7 test row but did not amend A1 (decision.md D-062, "Routes", states the new behaviour but names no amendment of A1). Tests were changed to the new behaviour, so the spec and the tests now disagree. Fix: amend A1 (and the status line) in TASK.md, then re-verify.
+2. App.test.tsx mocks the views (including `DemoView`), so the shell tests prove routing, labels, the default route and scroll-fade only; the Demo's behaviour is covered by the demo tests.
+3. The A7 demo tests drive an injected manual clock, so they prove the simulation and rendering, not a browser frame loop. Not checked: browser rendering of the SVG schematic, visual ease of reading, `verify.sh all`, `npm run build` rerun (A5 is the build.test.ts result).
+
+Verdict: FAIL — A1 in tasks/09-app-shell/TASK.md was not amended for D-062: it still says four views and that retired routes open W7-X Model, while the code and tests now have five views and open the Demo

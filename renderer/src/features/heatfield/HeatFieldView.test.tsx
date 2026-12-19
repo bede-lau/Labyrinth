@@ -133,12 +133,12 @@ test('H7 the view loads artifacts/heatfield.json through the artifact gate and r
   expect(fetchMock).toHaveBeenCalledWith('/artifacts/heatfield.json');
 });
 
-test('the retired #/heat route opens W7-X Model and the nav has no Heat & field link (D-050)', async () => {
+test('the retired #/heat route opens the default view (Demo) and the nav has no Heat & field link (D-050)', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
   history.replaceState(null, '', '#/heat');
   render(<App pollMs={60_000} />);
-  await waitFor(() => expect(location.hash).toBe('#/locate'));
-  expect(screen.getByRole('main')).toHaveAccessibleName('W7-X Model');
+  await waitFor(() => expect(location.hash).toBe('#/demo'));
+  expect(screen.getByRole('main')).toHaveAccessibleName('Demo');
   expect(screen.queryByRole('link', {name: /Heat & field/})).toBeNull();
   history.replaceState(null, '', '/');
 });

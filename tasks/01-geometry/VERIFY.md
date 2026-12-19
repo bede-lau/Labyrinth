@@ -1719,3 +1719,43 @@ $ cd renderer && npx vitest run
 - Not checked: `verify.sh all`, browser rendering, new mutation probes (the Run 21 mutation of decide() stands for G14).
 
 Verdict: PASS
+
+## Run 23 — whole task (re-verification at the D-062 working tree, native Windows)
+Verifier run: 2026-12-19, working tree on commit 9099a52 (uncommitted D-062)
+Tree state: HEAD 9099a52 plus the uncommitted D-062 change (`git status --short`: decision.md, tasks/09-app-shell/TASK.md, shell routes.ts/App.tsx and four shell tests, GeometryView.test.tsx, HeatFieldView.test.tsx modified; renderer/src/features/demo/ new). `main/`, `artifacts/` and `contracts/` unchanged against HEAD. `check_docs.py` accepts only a committed hash (RUN_COMMIT, then `git diff <commit> -- <owned paths>`), so it will report this run stale until the maintainer commits and the verified commit is re-pointed; no hash was invented. Environment: native Windows, no WSL, so `verify.sh all` was NOT run; native vitest, tsc, pytest and validators stand in.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | See TASK.md G1 | `test_vmec_reader_header` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G2 | See TASK.md G2 | `test_sfl_root_solve_roundtrip` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G3 | See TASK.md G3 | `test_reproduces_stella_saved_bmag_to_printed_precision` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G4 | See TASK.md G4 | `test_artifact_tubes_129_samples_centered` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G5 | See TASK.md G5 | `test_surface_and_bean_outboard_midplane` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G6 | See TASK.md G6 | `test_acceptance129_matches_saved_modal_bean_samples` in main/tests/test_geometry.py | test_geometry.py and test_heatfield.py 76 passed; `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| G7 | See TASK.md G7 | renderer/src/features/geometry/*.test.ts(x) tests named G7 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G8 | See TASK.md G8 | renderer/src/features/geometry/*.test.ts(x) tests named G8 | full vitest 74 files, 2021 tests passed; tsc 0. The touched G8 test now sets `#/locate` before render (one line): the edit only selects the old default view, the assertions are unchanged. | PASS |
+| G9 | See TASK.md G9 | renderer/src/features/geometry/*.test.ts(x) tests named G9 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G10 | See TASK.md G10 | renderer/src/features/geometry/*.test.ts(x) tests named G10 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G11 | See TASK.md G11 | renderer/src/features/geometry/*.test.ts(x) tests named G11 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G12 | See TASK.md G12 | renderer/src/features/geometry/*.test.ts(x) tests named G12 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G13 | See TASK.md G13 | renderer/src/features/geometry/*.test.ts(x) tests named G13 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| G14 | See TASK.md G14 | renderer/src/features/geometry/*.test.ts(x) tests named G14 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+### Real output
+```
+$ npm --prefix renderer run -s test
+ Test Files  74 passed (74)
+      Tests  2021 passed (2021)
+   Duration  676.13s (tests 99%, import 1%)
+exit=0
+$ npm --prefix renderer run typecheck        -> tsc=0 (no output)
+$ python scripts/check_boundaries.py         -> boundary: OK (296 files scanned)   exit 0
+$ python -m pytest -q main/tests/test_geometry.py main/tests/test_heatfield.py
+76 passed in 163.30s (0:02:43)
+$ python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+```
+### Findings
+- The only change under this task's owned paths is one line in GeometryView.test.tsx (`history.replaceState(null, '', '#/locate')` in the G8 test, because the default view is now the Demo); git diff read, no assertion changed. No defect found.
+- Not checked: `verify.sh all`, test_server.py, test_live_gx.py (POSIX), WebGL in a browser, new mutation probes for G1 to G14 (the Run 21 mutation stands).
+
+Verdict: PASS

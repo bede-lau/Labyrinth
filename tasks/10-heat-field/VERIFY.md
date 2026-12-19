@@ -1195,3 +1195,58 @@ $ cd renderer && npx vitest run
 - Not checked: `verify.sh all`, test_server.py, test_live_gx.py (POSIX), WebGL in a browser, new mutation probes. The new optional props are exercised by the geometry tests (Tm5hLoopPanel, GeometryView), not by a heatfield test of their own.
 
 Verdict: PASS
+
+## Run 17 — whole task (re-verification at the D-062 working tree, native Windows)
+Verifier run: 2026-12-19, working tree on commit 9099a52 (uncommitted D-062)
+Tree state: HEAD 9099a52 plus the uncommitted D-062 change (`git status --short`: decision.md, tasks/09-app-shell/TASK.md, shell routes.ts/App.tsx and four shell tests, GeometryView.test.tsx, HeatFieldView.test.tsx modified; renderer/src/features/demo/ new). `main/`, `artifacts/` and `contracts/` unchanged against HEAD. `check_docs.py` accepts only a committed hash (RUN_COMMIT, then `git diff <commit> -- <owned paths>`), so it will report this run stale until the maintainer commits and the verified commit is re-pointed; no hash was invented. Environment: native Windows, no WSL, so `verify.sh all` was NOT run; native vitest, tsc, pytest and validators stand in.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | test_H1_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H2 | See TASK.md H2 | test_H2_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H3 | See TASK.md H3 | test_H3_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H4 | See TASK.md H4 | test_H4_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H5 | See TASK.md H5 | test_H5_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H6 | See TASK.md H6 | test_H6_... in main/tests/test_heatfield.py | test_heatfield.py 76 passed (with test_geometry.py); `--check-fresh` byte-identical; main/, contracts/, artifacts/ unchanged against HEAD | PASS |
+| H7 | See TASK.md H7 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H7 | full vitest 74 files, 2021 tests passed; tsc 0. The touched test (the retired #/heat route) now expects the Demo as the default view and still asserts no Heat & field link; the edit follows the new DEFAULT_ROUTE, read in the diff. | PASS |
+| H8 | See TASK.md H8 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H8 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H9 | See TASK.md H9 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H9 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H10 | See TASK.md H10 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H10 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H11 | See TASK.md H11 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H11 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H12 | See TASK.md H12 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H12 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H13 | See TASK.md H13 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H13 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H14 | See TASK.md H14 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H14 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H15 | See TASK.md H15 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H15 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H16 | See TASK.md H16 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H16 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H17 | See TASK.md H17 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H17 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H18 | See TASK.md H18 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H18 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H19 | See TASK.md H19 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H19 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H20 | See TASK.md H20 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H20 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H21 | See TASK.md H21 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H21 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H22 | See TASK.md H22 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H22 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H23 | See TASK.md H23 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H23 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H24 | See TASK.md H24 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H24 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H25 | See TASK.md H25 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H25 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H26 | See TASK.md H26 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H26 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H27 | See TASK.md H27 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H27 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H28 | See TASK.md H28 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H28 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+| H29 | See TASK.md H29 | renderer/src/features/heatfield/*.test.ts(x) and the tests named in TASK.md for H29 | full vitest 74 files, 2021 tests passed; tsc 0. | PASS |
+### Real output
+```
+$ npm --prefix renderer run -s test
+ Test Files  74 passed (74)
+      Tests  2021 passed (2021)
+   Duration  676.13s (tests 99%, import 1%)
+exit=0
+$ npm --prefix renderer run typecheck        -> tsc=0 (no output)
+$ python scripts/check_boundaries.py         -> boundary: OK (296 files scanned)   exit 0
+$ python -m pytest -q main/tests/test_geometry.py main/tests/test_heatfield.py
+76 passed in 163.30s (0:02:43)
+$ python scripts/validate_artifacts.py --check-fresh
+artifacts: fresh (byte-identical rebuild)
+```
+### Findings
+- The only change under this task's owned paths is the retired-route test in HeatFieldView.test.tsx: `#/heat` now lands on `#/demo` with main named Demo, where it landed on W7-X Model. This follows D-062's DEFAULT_ROUTE and still proves the nav has no Heat & field link. No defect found.
+- Not checked: `verify.sh all`, test_server.py, test_live_gx.py (POSIX), WebGL in a browser, new mutation probes for H1 to H29.
+
+Verdict: PASS
