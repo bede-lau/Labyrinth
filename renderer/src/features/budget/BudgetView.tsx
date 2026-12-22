@@ -204,6 +204,10 @@ function PlansVsCeiling({ plans, ceilingUsd }: { plans: PlanCheck[]; ceilingUsd:
  * ceiling" is said only when billed + pending + slot really exceeds it. A hard timeout of 0 allows no slot and
  * is not shown as a timeout.
  */
+/** V1 (D-063): what "pending" means, on hover. */
+const PENDING_TIP =
+  "Money counted as possibly spent but not yet checked against Modal's bill: slots Labyrinth reserved, or — before any ledger exists — the PRD's provisional figure. The guard's reason says which.";
+
 function GuardFits({ guard, reason }: { guard: GuardView; reason: string | null }) {
   const timeout =
     guard.hardTimeoutS !== null && guard.hardTimeoutS > 0 ? <span className="lab-num"> · hard timeout {guard.hardTimeoutS} s</span> : null;
@@ -217,7 +221,7 @@ function GuardFits({ guard, reason }: { guard: GuardView; reason: string | null 
     );
   }
   const over = guard.afterSlotUsd > guard.ceilingUsd + 1e-9;
-  const refusal = guardRefusal(reason);
+  const refusal = guardRefusal(reason, guard.reason);
   return (
     <>
       <p className="bg-fits" data-fits="false" data-testid="guard-fits">
@@ -331,10 +335,12 @@ function GuardPanel({ a, guard, live }: { a: BudgetArtifact; guard: GuardView | 
           <GuardBar guard={guard} />
           <dl className="bg-legend">
             <div className="bg-legend__item"><dt><span className="bg-legend__swatch" data-seg="posted" aria-hidden="true" />Billed (ledger)</dt><dd className="lab-num">{usd(guard.billedUsd)}</dd></div>
-            <div className="bg-legend__item"><dt><span className="bg-legend__swatch" data-seg="pending" aria-hidden="true" />Pending</dt><dd className="lab-num">{usd(guard.pendingUsd)}</dd></div>
+            <div className="bg-legend__item"><dt title={PENDING_TIP}><span className="bg-legend__swatch" data-seg="pending" aria-hidden="true" /><span className="bg-term">Pending</span></dt><dd className="lab-num">{usd(guard.pendingUsd)}</dd></div>
             <div className="bg-legend__item"><dt><span className="bg-legend__swatch" data-seg="slot" aria-hidden="true" />Next live slot (guard estimate)</dt><dd className="lab-num">{usd(guard.slotEstimateUsd)}</dd></div>
             <div className="bg-legend__item bg-legend__item--total"><dt>Remaining after that slot</dt><dd className="lab-num">{usd(guard.remainingAfterSlotUsd)}</dd></div>
           </dl>
+          {/* D-063: the same words as the hover, visible for keyboard and touch. */}
+          <p className="bg-note" data-testid="pending-meaning">Pending: {PENDING_TIP}</p>
           <GuardFits guard={guard} reason={live.status === 'ready' ? live.data.reason : null} />
         </div>
       ) : (

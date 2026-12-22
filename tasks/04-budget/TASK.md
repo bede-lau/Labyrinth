@@ -23,7 +23,7 @@ Frontend:
 | B6–B7 | `renderer/src/features/budget/*.test.tsx` |
 
 ## Status
-DONE
+DONE (verified on the working tree on 6b2ea94 (D-063), 2026-12-22)
 
 Independent verification passed at `a9b12b2` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

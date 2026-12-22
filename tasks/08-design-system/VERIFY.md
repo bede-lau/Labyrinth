@@ -983,3 +983,46 @@ boundary: OK (263 files scanned)
 - The change touches no file owned by task 08, so no design outcome is affected. The 3D tile colour was not looked at in a browser. A mutation probe in a copy was not possible without WSL.
 
 Verdict: PASS
+
+## Run 9 — whole task (D-063: theme persistence, SegmentedControl locked state, Glossary)
+Verifier run: 2026-12-22, commit 6b2ea94 (uncommitted working tree on top, D-063)
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `designDoc.test.ts` | suite passes; DESIGN.md edited, doc test green | PASS |
+| D2 | Light and dark themes, AA contrast | `contrast.test.ts` | dark and light rendered in Edge, theme survives reload | PASS |
+| D3 | Colour-blind-safe series palette | `palette.test.ts` | palette unchanged; suite passes | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens | `noHardcodedColors.test.ts + css.test.ts` | scan passes on the edited theme.ts and css | PASS |
+| D5 | Primitives with tests incl. SegmentedControl locked state | `components/components.test.tsx` | full design suite 1577 passing; theme persistence mutation fails themePersist.test.ts | PASS |
+| D6 | Heat and field ramps, diverter, model status | `ramps.test.ts (D6 tests), Gallery.test.tsx` | ramp and token files passing in suite | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run src/design src/shell src/features/demo
+ Test Files  23 passed (23)
+      Tests  1577 passed (1577)
+$ npx tsc --noEmit -p .   -> TSC=0
+$ npm run -s build        -> built in 2.47s, BUILD=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ PYTHONUTF8=1 python scripts/check_docs.py       -> docs: OK (11 task folders)
+# Edge via Playwright, dev server http://localhost:5173 (scripts in the scratchpad qa-shell folder: vp.cjs, vq.cjs, vs.cjs)
+hash after #/demo/: #/demo        hash after #/bogus: #/demo
+initial bg rgb(243,245,246) attr=null -> click Dark: rgb(11,19,23) attr=dark -> reload: rgb(11,19,23) dark
+#/forecast reload: still dark; Light then reload: light; Auto then reload: attr=null, localStorage empty
+Nav at 1440/1024/768/390/320 on all five views: 5 links, all labels full, cut=0, no ellipsis, nav scrollWidth == clientWidth
+  (594/729/594/315/252), page overflow 0, header height identical across the five views at each width (93/129/129/149/229)
+Demo story at 1440/1100/768/390 (loop toggled at 16 s, heating toggled at 30 s, Restart at 40 s):
+  warn "Heating up - forecast: divertor 5 (top) will overheat" -> danger "Divertor 5 (top) is overheating!" ->
+  recover "Cooling back down - divertor 5 (top)" -> safe "Control loop is protecting the divertors" -> off "Heating off - cooling down"
+  banner height constant per width (92/92/88/148 px) and .demo-main top constant (261/397/393/557) over every state
+  after Restart: Heating power ON, Control loop OFF, banner back to warn (the story replays). No page or console errors.
+# Mutations (scratch copy of renderer/src plus artifacts, node_modules junction; deleted after)
+ theme.ts line 45 setItem removed:  FAIL themePersist.test.ts > S1 choosing Dark or Light is stored, and Auto clears the stored choice
+ DemoView.tsx Restart -> sim.restart() (keeps switches): FAIL DemoView.test.tsx > A7 Pause stops the clock and Restart goes back to cold at the starting switches
+                                                           FAIL DemoView.test.tsx > D1 Restart replays the story ...   (2 failed, 43 passed)
+```
+### Findings
+- demoSim.ts is unchanged against HEAD (no physics change): `git diff --stat 6b2ea94 -- renderer/src/features/demo/demoSim.ts` is empty, so the crossing time (test asserts 123.58 s, toBeCloseTo 1 digit, demoSim.test.ts:44) and the settled values (740.6 / 575.7 C, probed in Run 15) are unchanged. The Demo draws its numbers from DemoSim and prints nothing as live.
+- `verify.sh` was not run (no WSL). `renderer/src/features/heatfield/**` ignored as instructed. The 86-file working tree is uncommitted, so this run names the base commit and the gate's owned-file staleness check applies to the later commit.
+- Bug lists qa-shell S1, S2, S7 (theme persistence, nav cut at 1280 on W7-X Model, trailing slash) and qa-demo D1, D2 (Restart, banner height) are fixed as seen in the browser. Not rechecked by eye: S3 to S5 table clipping at 390 and the locked SegmentedControl look (read via tests only).
+
+Verdict: PASS

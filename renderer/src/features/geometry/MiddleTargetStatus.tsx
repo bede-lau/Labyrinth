@@ -79,7 +79,7 @@ function LiveLine({ sim, started, ids }: { sim: Simulation; started: boolean; id
       setRows(null);
     };
   }, [sim, started, ids]);
-  const head = <><b>TM5h, W7-X's middle target</b> (model layer, steady values at the current power)</>;
+  const head = <><b>Middle tile TM5h</b>: W7-X's weak spot, a separate, less-cooled tile than the main targets (model layer, steady values at the current power)</>;
   if (!started || !rows) {
     return <p className="geo-balance-status lab-num" data-testid="tm5h-status" data-state="idle">
       {head}: <span data-testid="tm5h-state" role="status" aria-live="polite">shown once the plasma is started.</span></p>;
@@ -141,6 +141,7 @@ export function MiddleTargetStatus({ sim, started, ids, art, scenario = 'today' 
   const anyAboveRating = CORRECTIONS.some((c) => l.hottest[c].some((t) => t > TM5H_LIMIT_C));
   return <section className="geo-tm5h" data-testid="middle-target" aria-label="TM5h, W7-X's middle target (model layer)">
     <LiveLine sim={sim} started={started} ids={ids} />
+    <div className="hf-table-wrap" role="region" aria-label="Hottest TM5h for each lever" tabIndex={0}>
     <table className="geo-limits__table geo-tm5h__table lab-num" data-testid="tm5h-levers">
       <caption className="hf-loop__caption">Hottest TM5h (°C, steady) at this scenario's {mean} MW mean, every coil off (model layer)</caption>
       <thead><tr><th scope="col">Error-field correction</th><th scope="col">No seeding ({f0})</th><th scope="col">Seeding at the ceiling ({f1})</th></tr></thead>
@@ -149,6 +150,7 @@ export function MiddleTargetStatus({ sim, started, ids, art, scenario = 'today' 
           {whole(t)}{tm5hOverLimit(t) && <span className="geo-tm5h__over"> over {LIMIT}</span>}</td>)}</tr>)}
       </tbody>
     </table>
+    </div>
     <p className="geo-tm5h__note" data-testid="tm5h-source">
       TM5h is W7-X's middle target, a baffle-like plate with limited cooling: its capability is less than {formatNumber(TM5H_RATING_MW_M2, 0)} MW/m², its
       limit {LIMIT}, and it is loaded to the limit in almost all plasma discharges (Naujoks et al., Contrib. Plasma Phys. 2026). Here it is a layer on

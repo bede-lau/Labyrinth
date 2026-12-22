@@ -35,8 +35,8 @@ export function SeedingControl({ sim, loopOn }: { sim: Simulation; loopOn: boole
     },
   ];
   return (
-    <div className="geo-correction geo-seeding" data-testid="seeding-control" data-loop={loopOn} data-choice={choice} aria-describedby={noteId}>
-      <SegmentedControl label="Seeding (model)" size="sm" options={options} value={choice}
+    <div className="geo-correction geo-seeding" data-testid="seeding-control" data-loop={loopOn} data-choice={choice}>
+      <SegmentedControl label="Seeding (model)" size="sm" options={options} value={choice} describedBy={noteId}
         onChange={(next) => { if (!loopOn) sim.setSeeding(next === 'ceiling' ? fRadMax : undefined); }} />
       <p className="geo-correction__note" id={noteId} data-testid="seeding-note">
         {loopOn

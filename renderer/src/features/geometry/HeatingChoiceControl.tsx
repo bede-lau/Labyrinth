@@ -14,11 +14,11 @@ export function HeatingChoiceControl({ value, running, onChange }: { value: Heat
     disabled: running,
   }));
   return (
-    <div className="geo-heating-choice" data-testid="heating-choice" data-running={running} aria-describedby={noteId}>
-      <SegmentedControl label="Heating (model)" size="sm" options={options} value={value} onChange={onChange} />
+    <div className="geo-heating-choice" data-testid="heating-choice" data-running={running}>
+      <SegmentedControl label="Heating (model)" size="sm" options={options} value={value} onChange={onChange} describedBy={noteId} />
       <p className="geo-heating-choice__note" id={noteId} data-testid="heating-choice-note">
         {running
-          ? 'Chosen per discharge: power off to change it.'
+          ? <>Running: <b data-testid="heating-running">{HEATING_SCENARIOS[value].label}</b>. Chosen per discharge: power off to change it.</>
           : 'Chosen per discharge, before Start; changing it restarts the model from cold (the error-field correction is kept; the control loop switch resets to off; seeding resets to Off).'}
       </p>
     </div>

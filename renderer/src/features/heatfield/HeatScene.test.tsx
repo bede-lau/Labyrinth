@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { fieldColor, heatColor, sceneTheme, themes, typeScale } from '../../design';
 import { contrastRatio, deltaE2000, hexToLab } from '../../design/color';
 import { parseCss, rulesFor } from '../../design/cssRules';
-import { DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, pickCell, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
+import { COMPACT_LABEL_SPAN, DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, hiddenBehindSurface, compactLabelBox, compactReading, pickCell, plateOcclusion, reservedBoxes, surfaceOccludes, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
 import { modelFor, spunUpState } from './model';
 import {
   ARROWS,
@@ -35,6 +35,7 @@ import {
   srgbToLinear,
   surfaceTriangles,
   layoutSceneLabels,
+  sliceLabelTargets,
   type HeatSceneGeometry,
   type Projector,
 } from './scene';
@@ -883,7 +884,7 @@ test('H9 HeatScene mounts through three, redraws on every model change without r
   vi.unstubAllGlobals();
 });
 
-test('H9 a plate behind the torus loses its label and leader, the others keep theirs (HF3-2)', async () => {
+test('H9 a plate behind the torus loses its label and leader, the others keep theirs (HF3-2); a plate whose outer end has turned behind the bean but whose face is in view keeps its label, its leader from the visible part (W7)', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const sim = new Simulation(model, start);
   render(<HeatScene geom={geom} model={model} sim={sim} colorBy="temperature" ranges={ranges} showLines showArrows={false} sliceJ={0} theme="light" label="3D view" />);
@@ -893,37 +894,50 @@ test('H9 a plate behind the torus loses its label and leader, the others keep th
   const leaderOf = (id: string) => document.querySelector(`.hf-scene__leader[data-diverter="${id}"]`)!;
   const ids = geom.plates.map((p) => p.id);
   ids.forEach((id) => expect(labelOf(id).hidden, id).toBe(false));
-
-  // Five steps down from the default view: a side view (elevation 2°) from φ −60°.
-  for (let k = 0; k < 5; k++) fireEvent.keyDown(host, { key: 'ArrowDown' });
-  const [cx, cy, cz] = gl.frames.at(-1)!.camera;
-  expect((Math.asin(cz / Math.hypot(cx, cy, cz)) * 180) / Math.PI).toBeCloseTo(2, 6);
-  // Which plates the torus hides from there, worked out here: a ray from the camera to the plate's outer end meets
-  // the LCFS on the way (hits within 0.1 m of the end aside). That is D2, whose end still projects on screen.
-  const cam = new THREE.PerspectiveCamera(CAMERA_FOV, 600 / 400, 0.1, 200);
-  cam.position.set(cx, cy, cz);
-  cam.up.set(0, 0, 1);
-  cam.lookAt(0, 0, 0);
-  cam.updateMatrixWorld();
   const lcfs = lcfsMesh();
-  const behind = geom.plates.map((p) => {
-    const end = new THREE.Vector3(...p.outerEnd);
-    const d = end.clone().sub(cam.position);
-    const hits = new THREE.Raycaster(cam.position.clone(), d.clone().normalize(), 0, d.length() - 0.1).intersectObject(lcfs);
-    return hits.length > 0;
-  });
-  expect(behind).toEqual([false, true, false, false]);
-  const d2 = new THREE.Vector3(...geom.plates[1]!.outerEnd).project(cam);
-  expect(Math.abs(d2.x) < 1 && Math.abs(d2.y) < 1 && d2.z < 1).toBe(true);
-  ids.forEach((id, k) => {
-    expect(labelOf(id).hidden, id).toBe(behind[k]);
-    if (behind[k]) expect(leaderOf(id)).toHaveAttribute('visibility', 'hidden');
-    else expect(leaderOf(id)).not.toHaveAttribute('visibility');
-  });
+  /** The camera the scene last drew with, and whether a point is behind the LCFS from it (hits within 0.1 m aside). */
+  const camNow = () => {
+    const [cx, cy, cz] = gl.frames.at(-1)!.camera;
+    const cam = new THREE.PerspectiveCamera(CAMERA_FOV, 600 / 400, 0.1, 200);
+    cam.position.set(cx, cy, cz);
+    cam.up.set(0, 0, 1);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    return cam;
+  };
+  const behindFrom = (cam: THREE.Camera, pt: readonly number[]) => {
+    const d = new THREE.Vector3(pt[0], pt[1], pt[2]).sub(cam.position);
+    return new THREE.Raycaster(cam.position.clone(), d.clone().normalize(), 0, d.length() - 0.1).intersectObject(lcfs).length > 0;
+  };
+  const rowMids = (p: (typeof geom.plates)[number]) => Array.from({ length: p.fill.positions.length / 6 }, (_, r) => [0, 1, 2].map((d) => (p.fill.positions[r * 6 + d]! + p.fill.positions[r * 6 + 3 + d]!) / 2));
 
+  // Five steps down from the default view: a side view (elevation 2°) from φ −60°. D2's outer end is behind the bean,
+  // but most of its face is in view (6 of its 9 sample rows): it keeps its label, and its leader starts on a visible row.
+  for (let k = 0; k < 5; k++) fireEvent.keyDown(host, { key: 'ArrowDown' });
+  let cam = camNow();
+  expect((Math.asin(cam.position.z / cam.position.length()) * 180) / Math.PI).toBeCloseTo(2, 6);
+  const d2 = geom.plates[1]!;
+  expect(behindFrom(cam, d2.outerEnd)).toBe(true);
+  expect(rowMids(d2).filter((m) => !behindFrom(cam, m)).length).toBeGreaterThanOrEqual(5);
+  ids.forEach((id) => expect(labelOf(id).hidden, id).toBe(false));
+  const line = leaderOf('D2').querySelector('line')!;
+  const project = projectorFor(cam, 600, 400);
+  const start2 = { x: Number(line.getAttribute('x1')), y: Number(line.getAttribute('y1')) };
+  const visibleRows = rowMids(d2).filter((m) => !behindFrom(cam, m)).map((m) => project(m as [number, number, number]));
+  expect(Math.min(...visibleRows.map((q) => Math.hypot(q.x - start2.x, q.y - start2.y))), 'D2 leader from a visible row').toBeLessThan(0.1);
+
+  // From below (elevation −58°): every plate is wholly behind the torus, so every label and leader goes.
+  for (let k = 0; k < 6; k++) fireEvent.keyDown(host, { key: 'ArrowDown' });
+  cam = camNow();
+  const behind = geom.plates.map((p) => [p.outerEnd, ...rowMids(p)].every((m) => behindFrom(cam, m)));
+  expect(behind).toEqual([true, true, true, true]);
+  ids.forEach((id) => {
+    expect(labelOf(id).hidden, id).toBe(true);
+    expect(leaderOf(id)).toHaveAttribute('visibility', 'hidden');
+  });
   // A model step alone does not move the camera: same labels.
   sim.advance(5);
-  ids.forEach((id, k) => expect(labelOf(id).hidden, id).toBe(behind[k]));
+  ids.forEach((id) => expect(labelOf(id).hidden, id).toBe(true));
   // Back to the default view: all four return.
   fireEvent.keyDown(host, { key: '0' });
   ids.forEach((id) => expect(labelOf(id).hidden, id).toBe(false));
@@ -1018,4 +1032,248 @@ test('D-057 the wide target labels never overlap each other at the inspection vi
       }
     }
   }
+});
+
+/** Five targets (the W7-X Model view's D1–D5) and a camera for an orbit in a w × h scene. */
+const five = { ...ART, diverters: { ...ART.diverters, items: ['D1', 'D2', 'D3', 'D4', 'D5'].map((id, k) => ({ id, label: id,
+  phi: (2 * Math.PI * Math.round((k * ART.grid.nPhi) / 5)) / ART.grid.nPhi })) } } as HeatfieldArtifact;
+const m5 = modelFor(five);
+const g5 = buildSceneGeometry(five, m5, m5.heatFlow(spunUpState(m5), [0, 0, 0, 0, 0]));
+const orbitProjector = (orbit: { azimuth: number; elevation: number; distance: number }, w: number, h: number) => {
+  const cam = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, 0.1, 200);
+  cam.position.set(...cameraPosition(orbit, g5.extent, w / h));
+  cam.up.set(0, 0, 1);
+  cam.lookAt(0, 0, 0);
+  cam.updateMatrixWorld();
+  return projectorFor(cam, w, h);
+};
+/** The W7-X Model view's start orbit, the default, the overhead view a drag up gives (clampOrbit's 1.45 rad) and a low one. */
+const W7_ORBITS = [
+  { azimuth: -1.08, elevation: 0.52, distance: 3.4 },
+  DEFAULT_ORBIT,
+  { azimuth: -1.08, elevation: 1.45, distance: 3.4 },
+  { azimuth: 0.4, elevation: 1.45, distance: 3.4 },
+  { azimuth: 2.2, elevation: 0.15, distance: 3.4 },
+];
+/** What the W7-X Model view draws over its scene (geometry.css / heatfield.css at those widths): the zoom/inspect/expand
+ * toolbar top left, Reset view top right, the core-slice lens bottom left. */
+const reservedFor = (w: number, h: number): Box[] => [
+  { x0: 7, y0: 7, x1: Math.min(182, w - 99), y1: w < 400 ? 68 : 36 },
+  { x0: w - 90, y0: 8, x1: w - 8, y1: 34 },
+  { x0: 11, y0: h - 130, x1: 101, y1: h - 11 },
+];
+
+test('W7(b) target labels go compact in a narrow scene: "D1 194°C" (and ⚠ over rating), the box holding its longest text', () => {
+  const full = targetLabelBox(true, true);
+  // Wide enough for three full labels side by side: the full box (the W7-X Model scene at a 1440 px window is ~775 px).
+  expect(targetLabelBox(true, true, 775)).toEqual(full);
+  expect(targetLabelBox(true, true, COMPACT_LABEL_SPAN * full.width)).toEqual(full);
+  // The 768 px and 390 px windows' scenes (~385 and ~340 px): compact.
+  for (const w of [385, 340]) {
+    const box = targetLabelBox(true, true, w);
+    expect(box).toEqual(compactLabelBox(true));
+    expect(box.width, `${w}`).toBeLessThan(full.width / 2);
+    expect(box.height).toBe(full.height);
+  }
+  // Without a width (every other caller): unchanged.
+  expect(targetLabelBox(true, true)).toEqual(full);
+  expect(compactReading('D1', { temperatureC: 194.04, endRatio: 0.47 })).toBe('D1 194°C');
+  expect(compactReading('D4', { temperatureC: 1199.4, endRatio: 1.19 })).toBe('D4 1199°C ⚠');
+  expect(compactReading('D5', { temperatureC: 88.6 })).toBe('D5 89°C');
+  expect(compactReading('D1', { showTemperatures: false, temperatureC: 194, endRatio: 1.2 })).toBe('D1 ⚠');
+  // Each box holds its longest text at ~7 px per character (the ⚠ about one) plus the 2 px border.
+  expect('D4 1199°C ⚠'.length * 7 + 2).toBeLessThanOrEqual(compactLabelBox(true).width);
+  expect('D5 TM5h 2201°C'.length * 7 + 2).toBeLessThanOrEqual(compactLabelBox(true, true).width);
+  expect('D5 TM5h'.length * 7 + 2).toBeLessThanOrEqual(compactLabelBox(false, true).width);
+  expect('D1 ⚠'.length * 7 + 2).toBeLessThanOrEqual(compactLabelBox(false).width);
+});
+
+test('W7(b) compact labels at the 768 px and 390 px windows’ scene sizes stay inside the scene and off each other, from every view', () => {
+  for (const [w, h] of [[385, 400], [340, 340], [309, 340]] as const) {
+    for (const custom of [false, true]) {
+      const size = targetLabelBox(true, true, w, custom);
+      for (const orbit of W7_ORBITS) {
+        const where = `${w}×${h} orbit ${orbit.azimuth}/${orbit.elevation}${custom ? ' TM5h' : ''}`;
+        const labels = layoutSceneLabels(g5.plates, g5.plates.map(() => false), [], orbitProjector(orbit, w, h), { width: w, height: h }, size, reservedFor(w, h));
+        const shown = labels.plates.filter((p) => p.visible);
+        expect(shown.length, where).toBeGreaterThanOrEqual(3);
+        shown.forEach((p, a) => {
+          const A = p.box;
+          expect(A.x0 >= -1e-6 && A.y0 >= -1e-6 && A.x1 <= w + 1e-6 && A.y1 <= h + 1e-6, `${where}: inside the scene`).toBe(true);
+          for (let b = a + 1; b < shown.length; b++) expect(overlap(A, shown[b]!.box), `${where}: labels ${a} and ${b} overlap`).toBe(false);
+        });
+      }
+    }
+  }
+});
+
+test('W7(a) no label hides under the scene’s own controls (Reset view, zoom/expand toolbar, core-slice lens), overhead or not, desktop to phone', () => {
+  for (const [w, h] of [[775, 400], [1100, 480], [385, 400], [340, 340]] as const) {
+    const reserved = reservedFor(w, h);
+    const size = targetLabelBox(true, true, w);
+    for (const orbit of W7_ORBITS) {
+      const where = `${w}×${h} orbit ${orbit.azimuth}/${orbit.elevation}`;
+      const project = orbitProjector(orbit, w, h);
+      const labels = layoutSceneLabels(g5.plates, g5.plates.map(() => false), sliceLabelTargets(g5, 0), project, { width: w, height: h }, size, reserved);
+      const boxes = [...labels.plates.filter((p) => p.visible).map((p) => p.box), ...(labels.slice?.visible ? [labels.slice.box] : [])];
+      expect(boxes.length, where).toBeGreaterThanOrEqual(3);
+      for (const b of boxes) for (const r of reserved) expect(overlap(b, r), `${where}: label ${JSON.stringify(b)} under ${JSON.stringify(r)}`).toBe(false);
+    }
+  }
+  // Without the reserved boxes the overhead view's label did land under Reset view (the bug): the test can fail.
+  const [w, h] = [775, 400];
+  const hits = W7_ORBITS.some((orbit) => {
+    const labels = layoutSceneLabels(g5.plates, g5.plates.map(() => false), sliceLabelTargets(g5, 0), orbitProjector(orbit, w, h), { width: w, height: h }, targetLabelBox(true, true, w));
+    return [...labels.plates, ...(labels.slice ? [labels.slice] : [])].some((p) => p.visible && reservedFor(w, h).some((r) => overlap(p.box, r)));
+  });
+  expect(hits).toBe(true);
+});
+
+test('W7 the inspection view: compact labels with the full reading in the title in a narrow scene, full labels in a wide one, and labels kept off Reset view', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  const rectProto = Element.prototype as unknown as Record<string, unknown>;
+  const realRect = Element.prototype.getBoundingClientRect;
+  try {
+    for (const [w, h] of [[340, 340], [800, 480]] as const) {
+      const sized = (v: number) => function (this: HTMLElement) { return this.classList.contains('hf-scene__canvas') ? v : 0; };
+      Object.defineProperty(proto, 'clientWidth', { configurable: true, get: sized(w) });
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: sized(h) });
+      // Reset view: a box across the whole top band of the scene, so any label that would sit there must move.
+      const resetBox = { left: 0, top: 0, right: w, bottom: 60, width: w, height: 60, x: 0, y: 0 };
+      rectProto.getBoundingClientRect = function (this: Element) {
+        if (this.classList.contains('hf-scene__canvas')) return { left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON() {} };
+        if (this.classList.contains('hf-scene__reset')) return { ...resetBox, toJSON() {} };
+        return realRect.call(this);
+      };
+      gl.frames.length = 0;
+      const sim = new Simulation(model, start);
+      const view = render(<HeatScene inspection showTemperatures geom={geom} model={model} sim={sim} colorBy="temperature" ranges={ranges} showLines showArrows={false} sliceJ={0} theme="light" label="3D view" />);
+      await waitFor(() => expect(gl.frames.length).toBeGreaterThan(0));
+      const dLabels = [...document.querySelectorAll<HTMLElement>('.hf-scene__label:not(.hf-scene__label--slice)')];
+      const narrow = w < COMPACT_LABEL_SPAN * targetLabelBox(true, false).width;
+      expect(narrow).toBe(w === 340);
+      const size = narrow ? compactLabelBox(true) : targetLabelBox(true, false);
+      for (const l of dLabels) {
+        if (l.hidden) continue;
+        const where = `${w}: ${l.textContent}`;
+        expect(l.dataset.compact, where).toBe(String(narrow));
+        expect(l.style.width, where).toBe(`${size.width}px`);
+        expect(l.style.marginLeft, where).toBe(`${-size.width / 2}px`);
+        if (narrow) {
+          expect(l.textContent, where).toMatch(/^D\d \d+°C( ⚠)?$/);
+          expect(l.title, where).toMatch(new RegExp(`^${l.textContent!.split(' ')[0]} \\d+°C · \\d+\\.\\d\\d MW`));
+        } else {
+          expect(l.textContent, where).toMatch(/^D\d \d+°C · \d+\.\d\d MW$/);
+          expect(l.title, where).toBe('');
+        }
+        const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(l.style.transform)!;
+        const box = { x0: Number(m[1]) - size.width / 2, x1: Number(m[1]) + size.width / 2, y0: Number(m[2]) - size.height / 2, y1: Number(m[2]) + size.height / 2 };
+        expect(overlap(box, { x0: 0, y0: 0, x1: w, y1: 60 }), `${where}: under Reset view`).toBe(false);
+      }
+      expect(dLabels.filter((l) => !l.hidden).length, `${w}`).toBeGreaterThanOrEqual(3);
+      view.unmount();
+    }
+  } finally {
+    delete proto.clientWidth;
+    delete proto.clientHeight;
+    rectProto.getBoundingClientRect = realRect;
+    vi.unstubAllGlobals();
+  }
+});
+
+test('W7 plateOcclusion: overhead every plate keeps its label; side-on or from below a plate with any of its face in view keeps it (leader from a visible row) and one wholly behind the bean is hidden; a see-through plasma hides them at 0.94 opacity and none at 0.12', () => {
+  const c = buildContent(THREE, g5, 'light');
+  c.surface.updateMatrixWorld();
+  const camAt = (elevationDeg: number, azimuth = -1.08) => {
+    const cam = new THREE.PerspectiveCamera(CAMERA_FOV, 2, 0.1, 200);
+    cam.position.set(...cameraPosition({ azimuth, elevation: (elevationDeg * Math.PI) / 180, distance: 3.4 }, g5.extent, 2));
+    cam.up.set(0, 0, 1);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    return cam;
+  };
+  const occ = (cam: THREE.Camera) => g5.plates.map((p) => plateOcclusion(THREE, cam, c.surface, p));
+  expect(surfaceOccludes(c.surface)).toBe(true);
+  // Overhead (the drag-up limit) and the W7-X Model view's start: every plate in view.
+  for (const el of [83, 30]) expect(occ(camAt(el)).map((o) => o.hidden), `${el}°`).toEqual([false, false, false, false, false]);
+  // From below at −58°: D1 and D5 wholly behind the bean (the four-target scene hides all four there, test above).
+  expect(occ(camAt(-58)).map((o) => o.hidden)).toEqual([true, false, false, false, true]);
+  // Side-on, low and from below: whenever a plate keeps its label though its outer end is behind, the leader's start is a visible
+  // point of its face; whenever it is hidden, no row of its face is visible.
+  let moved = 0;
+  for (const el of [6, 0, -6, -12, -30, -58, -83]) {
+    for (const az of [-1.08, 0, 1.2, 2.5]) {
+      const cam = camAt(el, az);
+      occ(cam).forEach((o, k) => {
+        const p = g5.plates[k]!;
+        const where = `${p.id} at ${el}°/${az}`;
+        if (o.end !== p.outerEnd) {
+          moved++;
+          expect(o.hidden, where).toBe(false);
+          expect(hiddenBehindSurface(THREE, cam, c.surface, p.outerEnd), where).toBe(true);
+          expect(hiddenBehindSurface(THREE, cam, c.surface, o.end), where).toBe(false);
+        }
+        if (o.hidden) {
+          const ps = p.fill.positions;
+          for (let r = 0; r < ps.length / 6; r++) {
+            const mid = [0, 1, 2].map((d) => (ps[r * 6 + d]! + ps[r * 6 + 3 + d]!) / 2) as [number, number, number];
+            expect(hiddenBehindSurface(THREE, cam, c.surface, mid), `${where} row ${r}`).toBe(true);
+          }
+        }
+      });
+    }
+  }
+  expect(moved, 'some side view puts an outer end behind a visible face').toBeGreaterThan(0);
+  // The W7-X Model view's see-through plasma (plasmaLayers: transparent, no depth writes, blended over what is behind it
+  // at its opacity). At 0.94 (Field change on, or the core filled) it covers what is behind it: the same plates hide.
+  const mat = c.surface.material as THREE.Material;
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.opacity = 0.94;
+  expect(surfaceOccludes(c.surface)).toBe(true);
+  expect(occ(camAt(-58)).map((o) => o.hidden)).toEqual([true, false, false, false, true]);
+  // Faint at the start (0.12 + 0.82 × fill): every plate is plainly seen through it and keeps its label.
+  mat.opacity = 0.12;
+  expect(surfaceOccludes(c.surface)).toBe(false);
+  expect(occ(camAt(-58)).map((o) => o.hidden)).toEqual([false, false, false, false, false]);
+  // The threshold: half covered.
+  mat.opacity = 0.5;
+  expect(surfaceOccludes(c.surface)).toBe(true);
+  mat.opacity = 0.49;
+  expect(surfaceOccludes(c.surface)).toBe(false);
+  // Opaque but not writing depth, or writing depth though marked transparent: still covers.
+  mat.opacity = 1;
+  mat.transparent = false;
+  expect(surfaceOccludes(c.surface)).toBe(true);
+  mat.transparent = true;
+  mat.opacity = 0.12;
+  mat.depthWrite = true;
+  expect(surfaceOccludes(c.surface)).toBe(true);
+  // Not shown: hides nothing.
+  c.surface.visible = false;
+  expect(surfaceOccludes(c.surface)).toBe(false);
+});
+
+
+test('W7(a) reservedBoxes: Reset view, the toolbar and the core-slice lens (pointer-transparent, still kept clear) in scene px; hover read-outs placed at the pointer and empty boxes skipped', () => {
+  const root = document.createElement('div');
+  root.innerHTML = `<div class="hf-scene__canvas"></div><div class="hf-scene__overlay"><figure class="plasma-lens" style="pointer-events:none"></figure>`
+    + `<output class="geo-probe" style="left: 40px; top: 50px"></output><div class="hf-readout" style="left: 10px; top: 10px"></div><div class="empty"></div></div>`
+    + `<div class="geo-inspect-tools" data-scene-reserved=""></div><button class="hf-scene__reset" data-scene-reserved=""></button>`;
+  document.body.append(root);
+  const rects: Record<string, [number, number, number, number]> = {
+    'hf-scene__canvas': [100, 200, 875, 605], 'plasma-lens': [110, 461, 238, 595], 'geo-probe': [140, 250, 300, 300],
+    'hf-readout': [110, 210, 300, 300], 'geo-inspect-tools': [106, 206, 276, 234], 'hf-scene__reset': [785, 208, 867, 232], empty: [0, 0, 0, 0],
+  };
+  for (const el of root.querySelectorAll<HTMLElement>('*')) {
+    const r = rects[el.classList[0]!];
+    if (r) el.getBoundingClientRect = () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3], width: r[2] - r[0], height: r[3] - r[1], x: r[0], y: r[1], toJSON() {} });
+  }
+  expect(reservedBoxes(root, root.querySelector('.hf-scene__canvas')!)).toEqual([
+    { x0: 10, y0: 261, x1: 138, y1: 395 },
+    { x0: 6, y0: 6, x1: 176, y1: 34 },
+    { x0: 685, y0: 8, x1: 767, y1: 32 },
+  ]);
+  root.remove();
 });

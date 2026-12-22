@@ -112,11 +112,20 @@
   cursor: pointer;
 }
 .geo-assignments__trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--lab-space-2);
+  flex: none;
   padding-inline: var(--lab-space-3);
   font: inherit;
   font-size: var(--lab-font-size-sm);
   font-weight: var(--lab-font-weight-medium);
   white-space: nowrap;
+}
+.geo-assignments__icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* Narrower than a full-width header: the chip icon alone (its name is in aria-label and title), so it never squeezes the
+   tabs and never shows a truncated "GPU". */
+@media (max-width: 1179px) {
+  .geo-assignments__trigger { min-width: 44px; padding-inline: var(--lab-space-2); }
+  .geo-assignments__trigger-detail { display: none; }
 }
 .geo-assignments__trigger:hover, .geo-assignments__close:hover { background: var(--lab-color-surface-hover); }
 .geo-assignments__trigger[aria-expanded='true'] {
@@ -136,7 +145,6 @@
 .geo-assignments__close { display: grid; min-width: var(--lab-space-8); place-items: center; }
 @media (max-width: 520px) {
   .geo-assignments__trigger, .geo-assignments__close { min-width: 44px; min-height: 44px; }
-  .geo-assignments__trigger-detail { display: none; }
 }
 
 .geo-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lab-space-2); }
@@ -334,6 +342,10 @@
 .particle-readout h2 { font-size: 1.05rem; margin: 0 0 .65rem; }
 .particle-readout table { width: 100%; border-collapse: collapse; font: .72rem/1.5 var(--lab-font-mono); }
 .particle-readout th, .particle-readout td { padding: .3rem .1rem; text-align: right; white-space: nowrap; }
+/* W7: headers wrap at their <br>s and spaces so the table fits a narrow column; the numbers stay on one line. */
+.particle-readout thead th { white-space: normal; vertical-align: bottom; padding-inline: .3rem; }
+.particle-readout td:nth-child(2) { white-space: normal; }
+.tracer-pick[aria-disabled=true] { cursor: not-allowed; color: var(--lab-color-text-subtle); border-style: dashed; }
 .particle-readout th:first-child, .particle-readout :is(th,td):nth-child(2) { text-align: left; }
 .particle-readout thead th { color: var(--lab-color-text-muted); font: inherit; }
 .particle-readout tr + tr, .particle-readout tbody { border-top: 1px solid var(--lab-color-border); }
@@ -477,11 +489,14 @@
 /* "How the heat moves" (D-039): the story of the 3D heat comets in plain words, each with the mark it explains. */
 .heat-story { list-style: none; margin: .25rem 0 0; padding: .6rem .8rem; display: grid; gap: .35rem; font-size: .82rem; line-height: 1.35;
   color: var(--lab-color-text); background: var(--lab-color-surface-sunken); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); }
-.heat-story li { display: grid; grid-template-columns: 1.4rem 1fr; align-items: center; gap: .5rem; }
+.heat-story li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; gap: .5rem; }
+.heat-story li > .heat-story__icon { margin-top: .15rem; }
 .heat-story__icon { width: 1.1rem; height: 1.1rem; border-radius: 50%; justify-self: center; }
 .heat-story__icon--comet { width: 1.3rem; height: .45rem; border-radius: .3rem; }
 .heat-story__icon--push { border-radius: 0; width: 1.2rem; height: .8rem; clip-path: polygon(0 35%, 60% 35%, 60% 0, 100% 50%, 60% 100%, 60% 65%, 0 65%); }
-p.heat-story { display: grid; grid-template-columns: 1.4rem 1fr; align-items: center; gap: .5rem; }
+/* W1: the icon and ONE text span (a bare text node or <sub> would each become a grid cell). */
+p.heat-story { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; gap: .5rem; }
+p.heat-story > .heat-story__icon { margin-top: .15rem; }
 .particle-readout__note { margin: .2rem 0 .5rem; font-size: .75rem; color: var(--lab-color-text-subtle); }
 /* Version 14 (D-056): the edge-tile event (live), the build's event report (read-only), the control coils note. */
 .geo-limits { margin: 0; padding: var(--lab-space-2) var(--lab-space-3) var(--lab-space-3); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface-sunken); }
@@ -502,3 +517,42 @@ p.heat-story { display: grid; grid-template-columns: 1.4rem 1fr; align-items: ce
 .geo-tm5h__table td[data-over=true] { color: var(--lab-status-mismatch-fg); background: var(--lab-status-mismatch-bg); font-weight: 650; }
 .geo-tm5h__over { font-weight: 400; font-size: .72rem; }
 .geo-tm5h__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
+
+/* W5: one plain line on what the view is, and short glosses behind an expander. */
+.geo-intro { margin: 0; max-width: 75ch; font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text); }
+.geo-terms { font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+.geo-terms > summary { min-height: 24px; cursor: pointer; color: var(--lab-color-accent-text); font-weight: var(--lab-font-weight-medium); }
+.geo-terms dl { margin: var(--lab-space-1) 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--lab-space-1) var(--lab-space-4); }
+.geo-terms dt { display: inline; font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text); }
+.geo-terms dt::after { content: ': '; }
+.geo-terms dd { display: inline; margin: 0; }
+.geo-layout abbr[title] { text-decoration: underline dotted; cursor: help; }
+
+
+/* W12: what a new heating choice set back to Off, said once and outlined briefly. */
+.geo-reset-notice { flex: 1 1 100%; display: flex; align-items: center; gap: var(--lab-space-1); margin: 0; padding: var(--lab-space-1) var(--lab-space-2);
+  font-size: var(--lab-font-size-xs); color: var(--lab-callout-info-fg); background: var(--lab-callout-info-bg);
+  border: 1px solid var(--lab-callout-info-border); border-radius: var(--lab-radius-sm); }
+.reactor-controls[data-reset-loop=true] .auto-feedback__switch,
+.reactor-controls__correction[data-reset-seeding=true] .geo-seeding .lab-seg {
+  outline: 2px solid var(--lab-color-accent); outline-offset: 2px; border-radius: var(--lab-radius-sm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reactor-controls[data-reset-loop=true] .auto-feedback__switch,
+  .reactor-controls__correction[data-reset-seeding=true] .geo-seeding .lab-seg { animation: geo-reset-flash 2.4s var(--lab-motion-easing) 2 both; }
+}
+@keyframes geo-reset-flash { 0%, 100% { outline-color: transparent; } 20%, 70% { outline-color: var(--lab-color-accent); } }
+
+/* W4: the event fixtures carry long state claims ("overloaded at 22–32 kA, acceptable at 43 kA"): always the stacked
+   layout (name, then claimed / computed / delta, then the outcome), never the one-row table whose max-content value
+   columns squeeze the name to one word per line. */
+.geo-flow__fixture-list .lab-fixture { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--lab-space-3); }
+.geo-flow__fixture-list .lab-fixture__label,
+.geo-flow__fixture-list .lab-fixture__outcome { grid-column: 1 / -1; }
+.geo-flow__fixture-list .lab-fixture__cell { align-items: flex-start; }
+.geo-flow__fixture-list .lab-fixture__range { white-space: normal; }
+.geo-flow__fixture-list .lab-fixture__v { overflow-wrap: anywhere; }
+
+/* S5: the "End tiles: coils off vs the loop" heading's provenance pill (a nowrap pill, heatfield's EventComparison) wraps
+   in a narrow view instead of pushing the page sideways; it keeps its words, its border and its status colours. */
+.plasma-explorer .hf-details h3 .lab-pill { white-space: normal; height: auto; min-height: 20px; max-width: 100%; padding-block: 1px; }

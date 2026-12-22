@@ -147,16 +147,21 @@ class LedgerStore:
     def load(self) -> guard.Ledger:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-            return guard.Ledger(billed=raw["billedUsd"], pending=raw["pendingUsd"], reconciled=raw["reconciled"] is True)
+            # `pendingSource` (optional, wording only): "reserved" while pending holds Labyrinth's own reservations
+            billed, pending, reconciled = raw["billedUsd"], raw["pendingUsd"], raw["reconciled"] is True  # TypeError if not a dict
+            source = guard.SOURCE_RESERVED if raw.get("pendingSource") == guard.SOURCE_RESERVED else guard.SOURCE_RECORDED
+            return guard.Ledger(billed=billed, pending=pending, reconciled=reconciled, source=source)
         except FileNotFoundError:
             # Nothing recorded: the PRD's provisionally posted $8.10 is pending and unreconciled.
-            return guard.Ledger(billed=0.0, pending=POSTED_USD, reconciled=False)
+            return guard.Ledger(billed=0.0, pending=POSTED_USD, reconciled=False, source=guard.SOURCE_PRD_DEFAULT)
         except UNREADABLE:  # an unusable ledger: the guard refuses it
             return guard.Ledger(billed=float("nan"), pending=float("nan"), reconciled=False)
 
     def save(self, ledger: guard.Ledger) -> None:
-        atomic_write(self.path, json.dumps({"billedUsd": ledger.billed, "pendingUsd": ledger.pending,
-                                            "reconciled": ledger.reconciled}, indent=2) + "\n")
+        record = {"billedUsd": ledger.billed, "pendingUsd": ledger.pending, "reconciled": ledger.reconciled}
+        if ledger.source == guard.SOURCE_RESERVED and not ledger.reconciled:
+            record["pendingSource"] = guard.SOURCE_RESERVED  # read back for the refusal wording only
+        atomic_write(self.path, json.dumps(record, indent=2) + "\n")
 
     @contextmanager
     def locked(self, timeout_s: float | None = None) -> Iterator[None]:
@@ -338,13 +343,13 @@ class LiveService:
                 or load_saved_run(self.state_dir, run.saved_run_id) is not None)
             snap = run.snapshot(decision.budget_snapshot(), qualified=qual is not None, saved_run_available=available)
             if not decision.ledger_usable:  # the budget's amounts are stand-ins: say so next to them
-                snap["reason"] += " " + decision.reason
+                snap["reason"] += " " + decision.headline  # the full reason is in snap["budget"]["reason"]
             return snap
         mode, reason, qual = self._gate()
         if run is not None:  # a finished, cleanly terminated session: back to the gate (idle when allowed)
             reason = f"Last session ended: {run.reason} " + reason
         if not decision.approved and (mode == "idle" or not decision.ledger_usable):
-            reason += " " + decision.reason
+            reason += " " + decision.headline  # the full reason is in budget.reason
         saved = qual["savedRunId"] if qual else None
         if mode == "unavailable":
             label = f"Live GX unavailable — playing saved GX run {saved}" if saved else NO_REHEARSAL_LABEL

@@ -142,7 +142,7 @@ once the session thread has ended the API is back at the gate's `idle`/`unavaila
   claim only when the flag is true **and** an `agree` verdict is present (a flag without one is an inconsistency, never a claim). **With the committed archive every verdict
   is "no claim"**: the archive's 200–300 / 300–400 windows are undecidable and their N_eff is not established, so the ≥ 20 gate is not met (D-017); the flag stays false; live means, uncertainty and deltas are still shown.
   The renderer shows it only when `isLive` (Check transport, "Live comparison").
-- `budget` in the snapshot comes from the guard (D-015): `slotEstimateUsd` $2.65, `hardTimeoutS` 1500 s (less when the remaining budget is short). With `budget.json` `guardPlan`
+- `budget` in the snapshot comes from the guard (D-015; optional `reason`, D-063: the guard's own plain-language reason for approving or refusing the next slot, e.g. ledger not reconciled against Modal's usage page, naming where the pending figure came from: the PRD's posted $8.10 when no ledger is recorded, reserved estimates, or recorded figures): `slotEstimateUsd` $2.65, `hardTimeoutS` 1500 s (less when the remaining budget is short). With `budget.json` `guardPlan`
   ($2.65 / $7.73 / $26.21) it **differs from the PRD base $1.53/$13.73/$21.83** — show both, labelled.
 
 ---
@@ -234,7 +234,7 @@ Tests: vitest, jsdom, `pool: 'vmThreads'`, `maxWorkers` = `VITEST_MAX_WORKERS` (
     `terminate(*, confirm_wait_s, on_unconfirmed) → (confirmed, message)`, `shutdown(on_unconfirmed) → bool` (refuses new launches, then terminate with `confirm_wait_s = join_timeout_s`), `saved_run(id)`, `launched_any`.
     `WORST_CASE_STOP_S` = step in flight (max(launch, 2 polls) × 20 s) + `POLL_INTERVAL_S` 2 s + one terminate round (`TERMINATE_ROUND_S` = 7.5 s backoff + 2 workers × 5 attempts × 2 calls × 20 s) = **489.5 s**.
     `RUN_ID` `^(rehearsal|live)-[0-9a-f]{12}$`; `cost_matches()` (exact cent, never raises); `say(line, *, to_stderr=False)` (a dead stdout is silenced); `LedgerStore.locked(timeout_s=None)` (`LOCK_TIMEOUT_S` 5 s).
-    State dir `$LABYRINTH_STATE_DIR` (default `~/.labyrinth`): `ledger.json` (`{billedUsd, pendingUsd, reconciled}`, human-reconciled before EACH allocation; a reservation adds to pending and un-reconciles it;
+    State dir `$LABYRINTH_STATE_DIR` (default `~/.labyrinth`): `ledger.json` (`{billedUsd, pendingUsd, reconciled}` plus optional `pendingSource: "reserved"` while a reservation is unreconciled, D-063, wording only; human-reconciled before EACH allocation; a reservation adds to pending and un-reconciles it;
     O_EXCL lock file, never broken automatically; missing = $8.10 pending, unreconciled), `qualification.json`, `runs/<id>.json`.
   - `rehearse`: `run_rehearsal(backend_factory, *, state_dir, confirm_cost_usd, poll_interval_s, phase_timeout_s, started, stop)`, `terminate_phases()`, `StopRequest`, `CONFIRM_WAIT_S` = `WORST_CASE_STOP_S` + 10;
     `main(argv, *, availability_check, backend_factory, poll_interval_s, restore_signals=True)` (keywords test-only; `__main__` passes `restore_signals=False`). Exit 0 only when qualified and every phase confirmed terminated.

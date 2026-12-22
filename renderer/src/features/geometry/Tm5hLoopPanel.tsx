@@ -121,7 +121,7 @@ export function unitWords(u: number): string {
 const argmax = (v: readonly number[]) => v.reduce((b, x, i) => (x > v[b]! ? i : b), 0);
 
 function StatusLine({ now, started, ids }: { now: LiveState; started: boolean; ids: readonly string[] }) {
-  const head = <><b>TM5h, W7-X's middle target</b> (model layer, measured unit shares)</>;
+  const head = <><b>Middle tile TM5h</b>: W7-X's weak spot, a separate, less-cooled tile than the main targets (model layer, measured unit shares)</>;
   if (!started) {
     return <p className="geo-balance-status lab-num" data-testid="tm5h-loop-status" data-state="idle">
       {head}: <span role="status" aria-live="polite" data-testid="tm5h-loop-state">shown once the plasma is started.</span></p>;
@@ -157,14 +157,15 @@ function StatusLine({ now, started, ids }: { now: LiveState; started: boolean; i
 function UnitTable({ now }: { now: LiveState }) {
   const cell = (u: number) => <td key={u} data-testid={`tm5h-unit-${UNIT_IDS[u]}`} data-over={tm5hOverLimit(now.temps[u]!)}>
     {whole(now.temps[u]!)}{tm5hOverLimit(now.temps[u]!) && <span className="geo-tm5h__over"> over {LIMIT}</span>}</td>;
-  return <table className="geo-limits__table geo-tm5h__table lab-num" data-testid="tm5h-units">
+  // W7: a narrow column scrolls the table inside its own region, never the page.
+  return <div className="hf-table-wrap" role="region" aria-label="TM5h now in each divertor unit" tabIndex={0}><table className="geo-limits__table geo-tm5h__table lab-num" data-testid="tm5h-units">
     <caption className="hf-loop__caption">TM5h now (°C) in each of W7-X's ten divertor units; D1–D5 draw the upper units</caption>
     <thead><tr><th scope="col">Unit</th>{MODULE_CENTRES_DEG.map((_, k) => <th scope="col" key={k}>Module {k + 1} (D{k + 1})</th>)}</tr></thead>
     <tbody>
       <tr><th scope="row">Upper (drawn)</th>{MODULE_CENTRES_DEG.map((_, k) => cell(upperUnit(k)))}</tr>
       <tr><th scope="row">Lower</th>{MODULE_CENTRES_DEG.map((_, k) => cell(k))}</tr>
     </tbody>
-  </table>;
+  </table></div>;
 }
 
 export function Tm5hLoopPanel({ loop, art, started, ids }: { loop: Tm5hLoopSim; art: HeatfieldArtifact; started: boolean; ids: readonly string[] }) {

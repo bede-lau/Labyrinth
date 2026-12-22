@@ -171,24 +171,25 @@ export function DivertorBalanceStatus({ sim, started, ids, loopOwned = false }: 
     // Just after Start no heating has reached the edge: every share is 0, so there is no hottest, coolest or Rstd yet.
     return (
       <p className="geo-balance-status lab-num" data-testid="divertor-balance-status" data-state="waiting" role="status" aria-live="polite">
-        Divertor balance (model): no heating has reached the edge yet · correction: {coils}. {setting}
+        <b>Main targets</b>, divertor balance (model): no heating has reached the edge yet · correction: {coils}. {setting}
       </p>
     );
   }
   if (!started || !b) {
     return (
       <p className="geo-balance-status lab-num" data-testid="divertor-balance-status" data-state="idle" role="status" aria-live="polite">
-        Divertor balance (model): shown once the plasma is started · correction: {coils}. {setting}
+        <b>Main targets</b>, divertor balance (model): shown once the plasma is started · correction: {coils}. {setting}
       </p>
     );
   }
   const head = balanceHeading(b);
   const ext = extremesWords(b);
   const limit = formatNumber(sim.model.params.tileLimit, 0);
+  const rating = formatNumber(sim.model.params.ratingMain, 0);
   return (
     <p className="geo-balance-status lab-num" data-testid="divertor-balance-status" data-state={b.withinRating ? 'within' : 'over'}
       data-hottest={b.hottest.id} data-coolest={b.coolest.id} data-overheating={hot.words !== ''} role="status" aria-live="polite">
-      <b>Divertor balance: {head}</b> (model) ·{' '}
+      <b>Main targets (rating {rating} MW/m², tile limit {limit} °C), divertor balance: {head}</b> (model) ·{' '}
       {hot.words
         ? <><span className="geo-balance-status__overheat" data-testid="balance-overheating">{hot.words}</span> ·{' '}</>
         : hot.seen && <><span data-testid="balance-under-limit">every divertor now under the {limit} °C tile limit</span> ·{' '}</>}

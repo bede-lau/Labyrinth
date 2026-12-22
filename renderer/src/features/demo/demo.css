@@ -67,7 +67,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--lab-space-3);
-  min-height: 56px;
+  /* Room for the label and a one-line note, so the note ("standing by") never changes the switch's height. */
+  min-height: calc(var(--lab-line-height-xl) + var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px);
   padding: var(--lab-space-2) var(--lab-space-4);
   font: inherit;
   color: var(--lab-color-text);
@@ -79,7 +80,7 @@
 .demo-switch:hover { background: var(--lab-color-surface-hover); }
 .demo-switch.is-on { border-color: var(--lab-color-accent); background: var(--lab-color-accent-subtle); }
 .demo-switch__text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
-.demo-switch__note { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); }
+.demo-switch__note { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); white-space: nowrap; }
 .demo-switch__label {
   font-size: var(--lab-font-size-xl);
   line-height: var(--lab-line-height-xl);
@@ -118,7 +119,8 @@
   50% { box-shadow: 0 0 0 8px var(--lab-callout-warn-border); }
 }
 .demo-switch__state {
-  min-width: 3ch;
+  /* As wide as "OFF", so ON / OFF never changes the switch's width. */
+  min-width: 2.2em;
   font-size: var(--lab-font-size-xl);
   font-weight: var(--lab-font-weight-bold);
 }
@@ -139,22 +141,61 @@
 }
 .demo-button:hover { background: var(--lab-color-surface-hover); }
 
-/* The status banner: colour, icon and words. */
+/*
+ * The status banner: colour, icon and words, on a fixed grid so its height never depends on the status (D2): the title on one
+ * line (an ellipsis guard; the font steps down with the width so it fits), then the detail (two lines reserved) beside a
+ * countdown slot of fixed width that stays (empty) when there is no countdown.
+ */
 .demo-banner {
-  flex: 1 1 420px;
-  min-height: 56px;
-  display: flex;
+  /* Its own row under the switches until there is room for it beside them (see the wide query below). */
+  flex: 1 1 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon title title' 'icon detail count';
   align-items: center;
-  gap: var(--lab-space-3);
+  column-gap: var(--lab-space-3);
   padding: var(--lab-space-2) var(--lab-space-4);
   border: 2px solid;
   border-left-width: 8px;
   border-radius: var(--lab-radius-md);
 }
-.demo-banner p { margin: 0; }
-.demo-banner__title { font-size: var(--lab-font-size-2xl); line-height: var(--lab-line-height-2xl); margin-right: var(--lab-space-2); }
-.demo-banner__detail { display: block; font-size: var(--lab-font-size-md); color: var(--lab-color-text); }
-.demo-banner__icon { flex: none; }
+.demo-banner__icon { grid-area: icon; flex: none; }
+.demo-banner__title {
+  grid-area: title;
+  min-width: 0;
+  font-size: var(--lab-font-size-xl);
+  line-height: var(--lab-line-height-xl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.demo-banner__detail {
+  grid-area: detail;
+  align-self: start;
+  min-width: 0;
+  min-height: calc(2 * var(--lab-line-height-md));
+  font-size: var(--lab-font-size-md);
+  line-height: var(--lab-line-height-md);
+  color: var(--lab-color-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+@container (min-width: 760px) {
+  .demo-banner__title { font-size: var(--lab-font-size-2xl); line-height: var(--lab-line-height-2xl); }
+}
+/* Wide: the banner beside the two switches, in one row. */
+@container (min-width: 1180px) {
+  .demo-controls { flex-wrap: nowrap; }
+  .demo-banner { flex: 1 1 0; }
+  .demo-banner__title { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); }
+}
+@container (min-width: 1320px) {
+  .demo-banner__title { font-size: var(--lab-font-size-2xl); line-height: var(--lab-line-height-2xl); }
+}
 .demo-banner--danger { color: var(--lab-status-failed-fg); background: var(--lab-status-failed-bg); border-color: var(--lab-status-failed-fg); }
 .demo-banner--warn { color: var(--lab-callout-warn-fg); background: var(--lab-callout-warn-bg); border-color: var(--lab-callout-warn-border); }
 .demo-banner--safe { color: var(--lab-status-passed-fg); background: var(--lab-status-passed-bg); border-color: var(--lab-status-passed-border); }
@@ -162,12 +203,15 @@
 /* Over the limit but the fix is working: blue, neither the red alarm nor the green all-clear. */
 .demo-banner--recover { color: var(--lab-callout-info-fg); background: var(--lab-callout-info-bg); border-color: var(--lab-callout-info-fg); }
 .demo-banner--recover .demo-banner__detail { color: var(--lab-callout-info-fg); }
-.demo-banner > p { flex: 1 1 auto; min-width: 0; }
-/* Countdown to the limit (amber: until it passes; blue: until it is back under): a draining bar and m:ss, in the banner's colour. */
+/* Countdown to the limit (amber: until it passes; blue: until it is back under): a draining bar and m:ss, in the banner's colour.
+   Its slot keeps the same width with or without it, so the words never re-flow when it appears. */
 .demo-countdown {
-  flex: none;
+  grid-area: count;
+  align-self: center;
+  min-width: 176px;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--lab-space-2);
 }
 .demo-countdown__icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
@@ -187,11 +231,63 @@
   background: currentColor;
 }
 .demo-countdown__time { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); font-weight: var(--lab-font-weight-bold); min-width: 4ch; }
-@container (max-width: 560px) {
-  .demo-banner__title { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); }
-  .demo-switch { flex: 1 1 100%; }
-  .demo-banner { flex-wrap: wrap; }
-  .demo-countdown__track { width: 64px; }
+/*
+ * Narrow (phones): a compact banner ABOVE the switches (it is not focusable, so the tab order is unchanged), then the switches,
+ * so the schematic sits right under them and a flip's effect shows without scrolling. The title may take two lines (both
+ * reserved), the detail two smaller lines beside a smaller countdown slot.
+ */
+@container (max-width: 599px) {
+  .demo-controls { gap: var(--lab-space-2); }
+  .demo-banner {
+    order: -1;
+    /* The countdown gets a row of its own (kept, empty, when there is none): title and detail use the full width. */
+    grid-template-areas: 'icon title title' 'detail detail detail' 'count count count';
+    column-gap: var(--lab-space-2);
+    row-gap: var(--lab-space-1);
+    padding: var(--lab-space-2) var(--lab-space-3);
+    border-left-width: 6px;
+  }
+  .demo-banner__icon { width: 20px; height: 20px; }
+  .demo-banner__title {
+    font-size: var(--lab-font-size-lg);
+    line-height: var(--lab-line-height-lg);
+    min-height: calc(2 * var(--lab-line-height-lg));
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .demo-banner__detail { font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); min-height: calc(2 * var(--lab-line-height-xs)); }
+  .demo-countdown { min-width: 0; min-height: var(--lab-line-height-lg); justify-content: flex-start; gap: var(--lab-space-1); }
+  .demo-countdown__icon { width: 16px; height: 16px; }
+  .demo-countdown__track { width: 32px; height: 10px; }
+  .demo-countdown__time { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); }
+  .demo-switch {
+    flex: 1 1 100%;
+    min-height: calc(var(--lab-line-height-lg) + var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px);
+  }
+  .demo-switch__label, .demo-switch__state { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); }
+}
+/* The smallest phones: three detail lines reserved, so the longest detail is never cut. */
+@container (max-width: 380px) {
+  .demo-banner__detail { min-height: calc(3 * var(--lab-line-height-xs)); -webkit-line-clamp: 3; line-clamp: 3; }
+}
+/*
+ * Mid widths (600–1179 px), where the switches share a row and the banner sits under them: two equal columns, the note may
+ * wrap and the Control-loop switch reserves its two lines, so the note appearing never widens or grows a switch.
+ */
+@container (min-width: 600px) and (max-width: 1179px) {
+  .demo-switch { flex: 1 1 0; min-width: 0; }
+  .demo-switch__text { min-width: 0; }
+  .demo-switch__note { white-space: normal; }
+  .demo-switch--note-slot { min-height: calc(var(--lab-line-height-xl) + 2 * var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px); }
+}
+/* The narrowest phones: the note ("standing by — no heat to spread") wraps instead of widening the page; its two lines are
+   reserved on the switch that can carry it, so it appearing never moves what is below. */
+@container (max-width: 320px) {
+  .demo-switch__note { white-space: normal; }
+  .demo-switch--note-slot { min-height: calc(var(--lab-line-height-lg) + 2 * var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px); }
 }
 .demo-banner--danger .demo-banner__detail { color: var(--lab-status-failed-fg); }
 
@@ -255,14 +351,16 @@
 .demo-field-chip.is-on {
   color: var(--lab-color-accent-text);
   background: var(--lab-color-accent-subtle);
-  border: 2px solid var(--lab-color-accent);
+  border-color: var(--lab-color-accent);
+  /* Drawn 2 px wide without changing the chip's size (a thicker border would move the drawing under it). */
+  box-shadow: 0 0 0 1px var(--lab-color-accent);
 }
 .demo-field-chip__icon { flex: none; }
 .demo-field-chip__icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .demo-schematic__svg {
   display: block;
   width: 100%;
-  aspect-ratio: 636 / 524;
+  aspect-ratio: 636 / 472;
   max-height: 92vw;
 }
 .demo-schematic__label { font-size: 22px; font-weight: 700; fill: var(--lab-color-text); }
@@ -485,11 +583,11 @@
   border-radius: var(--lab-radius-sm);
 }
 .demo-thermo__value {
-  font-size: clamp(10px, 2.6cqi, 15px);
+  font-size: clamp(var(--lab-font-size-2xs), 2.6cqi, 15px);
   color: var(--lab-color-text);
   white-space: nowrap;
 }
-.demo-thermo.is-hottest { border-color: var(--lab-color-border-strong); }
+/* The hottest reading is bold, but not boxed: a box reads as "selected", and only the unit the banner names is ringed. */
 .demo-thermo.is-hottest .demo-thermo__value { font-weight: var(--lab-font-weight-bold); }
 .demo-thermo.is-over .demo-thermo__value { color: var(--lab-status-failed-fg); font-weight: var(--lab-font-weight-bold); }
 .demo-thermo.is-over { border-color: var(--lab-status-failed-fg); }
@@ -526,26 +624,30 @@
   border: 1px solid var(--lab-color-border);
   border-radius: var(--lab-radius-md);
 }
-.demo-chart__svg { display: block; width: 100%; max-height: 34vh; }
+/* The plot box sets the drawing's size (the SVG is laid out at it in px): tall enough to see the gap to the limit. */
+.demo-chart__plot { position: relative; height: clamp(200px, 48vw, 280px); min-width: 0; }
+.demo-chart__svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .demo-chart__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--lab-space-2); margin-bottom: var(--lab-space-2); }
 .demo-chart__head .demo-card-title { margin: 0; }
+.demo-chart__keys { display: inline-flex; flex-wrap: wrap; gap: var(--lab-space-1) var(--lab-space-4); }
 .demo-chart__key { display: inline-flex; align-items: center; gap: var(--lab-space-1); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+.demo-chart__key--limit { color: var(--lab-status-failed-fg); }
 .demo-chart__key-line { width: 24px; height: 8px; }
-/* The model's forecast of the hottest divertor: grey dashes, thicker than the limit's thin red dashes. */
+/* The model's forecast of the hottest divertor: dark dashes, thicker than the limit's thin red dashes. */
 .demo-chart__forecast { fill: none; stroke: var(--lab-color-text-muted); stroke-width: 2.5px; stroke-dasharray: 7 4; }
 /* Where the forecast crosses the limit, in the banner's colour: amber on the way up, blue on the way back under. */
 .demo-chart__cross { fill: var(--lab-color-surface); stroke-width: 3px; }
 .demo-chart__cross--warning { stroke: var(--lab-callout-warn-fg); }
 .demo-chart__cross--recovering { stroke: var(--lab-callout-info-fg); }
 .demo-chart__grid { stroke: var(--lab-plot-grid); stroke-width: 1px; }
-.demo-chart__tick { font-size: 15px; fill: var(--lab-color-text-muted); }
-.demo-chart__axis { font-size: 15px; fill: var(--lab-color-text-muted); }
+.demo-chart__tick { font-size: var(--lab-font-size-sm); fill: var(--lab-color-text-muted); font-variant-numeric: tabular-nums; }
+.demo-chart__axis { font-size: var(--lab-font-size-sm); fill: var(--lab-color-text-muted); }
 .demo-chart__limit { stroke: var(--lab-status-failed-fg); stroke-width: 2px; stroke-dasharray: 5 3; }
-.demo-chart__limit-label { font-size: 15px; font-weight: 600; fill: var(--lab-status-failed-fg); }
+.demo-chart__limit-label { font-size: var(--lab-font-size-sm); font-weight: var(--lab-font-weight-bold); fill: var(--lab-status-failed-fg); font-variant-numeric: tabular-nums; }
 .demo-chart__marker { stroke: var(--lab-color-accent); stroke-width: 1.5px; }
 .demo-chart__marker--off { stroke: var(--lab-color-border-strong); stroke-dasharray: 4 3; }
 .demo-chart__on-span { fill: var(--lab-color-accent-subtle); }
-.demo-chart__marker-label { font-size: 15px; fill: var(--lab-color-accent-text); }
+.demo-chart__marker-label { font-size: var(--lab-font-size-sm); fill: var(--lab-color-accent-text); }
 .demo-chart__halo { paint-order: stroke; stroke: var(--lab-color-surface); stroke-width: 5px; stroke-linejoin: round; }
 .demo-chart__line { fill: none; stroke: var(--lab-color-text); stroke-width: 2.5px; stroke-linejoin: round; }
 
@@ -579,23 +681,28 @@
   .demo-schematic { min-height: 0; }
   .demo-schematic__svg { flex: 1; min-height: 0; height: 100%; aspect-ratio: auto; max-height: none; }
   .demo-side { min-height: 0; }
-  .demo-thermos { flex: 3 1 0; min-height: 0; }
+  .demo-thermos { flex: 1 1 0; min-height: 0; }
   .demo-thermos__pair { min-height: 0; }
   .demo-thermo { min-height: 0; }
   .demo-thermo__tube { flex: 1; height: auto; min-height: 40px; }
-  .demo-chart { flex: 2 1 0; min-height: 0; display: flex; flex-direction: column; }
-  .demo-chart__svg { flex: 1; min-height: 0; height: 100%; max-height: none; }
+  .demo-chart { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .demo-chart__plot { flex: 1; min-height: 160px; height: auto; }
 }
 
 /* How it works. */
+/* Two readable columns on wide screens (the story left, the small print right), one column otherwise. */
 .demo-how {
-  max-width: 80ch;
-  display: flex;
-  flex-direction: column;
-  gap: var(--lab-space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 75ch);
+  align-items: start;
+  gap: var(--lab-space-2) var(--lab-space-8);
   font-size: var(--lab-font-size-md);
   line-height: 1.6;
   color: var(--lab-color-text);
+}
+.demo-how__story { display: flex; flex-direction: column; gap: var(--lab-space-2); min-width: 0; }
+@container (min-width: 1000px) {
+  .demo-how { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 160ch; }
 }
 .demo-how h2 { margin: var(--lab-space-2) 0 var(--lab-space-1); font-size: var(--lab-font-size-lg); }
 .demo-how p { margin: 0; }
@@ -604,9 +711,14 @@
 
 /* Narrow (≤ 480 px): the drawings scale down, so their text is drawn larger to stay legible (≥ 11 px on screen). */
 @container (max-width: 480px) {
-  /* The drawing renders at about half scale here: 24-unit numbers are already ≥ 12 px; the names need 22 units for 11 px. */
-  .demo-tile-name { font-size: 22px; }
+  /* The drawing renders at about half scale here (0.52 at 390 px): 28-unit numbers give ≈ 15 px, 24-unit names ≈ 12.5 px. */
+  .demo-tile-temp { font-size: 28px; }
+  .demo-tile-name { font-size: 24px; transform: translateY(4px); }
   .demo-schematic__label { font-size: 26px; }
   .demo-schematic__sublabel { font-size: 22px; transform: translateY(8px); }
-  .demo-chart__tick, .demo-chart__axis, .demo-chart__limit-label, .demo-chart__marker-label { font-size: 22px; }
+}
+/* Narrow thermometers (≤ 480 px box): the readings stay ≥ 11 px; the ▲ / ▼ moves above the number so it fits its column. */
+@container (max-width: 480px) {
+  .demo-thermo__where { display: block; font-size: 1em; line-height: 1; margin: 0; text-align: center; }
+  .demo-thermo__value { text-align: center; }
 }

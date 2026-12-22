@@ -404,11 +404,20 @@
   color: var(--lab-color-accent-fg);
   font-weight: var(--lab-font-weight-semibold);
 }
-/* Disabled: struck through in the subtle text token (still ≥ 4.5:1). No opacity: it would dim below what the tokens guarantee. */
-.lab-seg__opt:disabled { cursor: not-allowed; text-decoration: line-through; color: var(--lab-color-text-subtle); }
+/* Disabled (a choice locked, e.g. while a run is in progress): reduced emphasis in the subtle text token (still ≥ 4.5:1)
+ * and the not-allowed cursor. Never struck through: a locked option is still a fact to read, not a deleted one.
+ * No opacity: it would dim below what the tokens guarantee. */
+.lab-seg__opt:disabled { cursor: not-allowed; color: var(--lab-color-text-subtle); }
+/* Selected and disabled: the option in force keeps the selected fill and its text pair (accent-fg on accent, gated
+ * ≥ 4.5:1 in both themes) and gains a ● marker, so it is told apart from the locked unselected ones by fill, weight
+ * and the marker, not by colour alone. The marker is decorative (empty alt text): aria-checked carries the state. */
+.lab-seg__opt[aria-checked='true']:disabled { background: var(--lab-color-accent); color: var(--lab-color-accent-fg); }
+.lab-seg__opt[aria-checked='true']:disabled::before { content: '●' / ''; margin-inline-end: var(--lab-space-1); }
 /* The standard ring, 2px outside the segment: the track colour shows between the selected fill and
  * the ring, so the ring reads even where focus and accent are the same teal. */
 .lab-seg__opt:focus-visible { outline-offset: 2px; border-radius: var(--lab-radius-sm); }
+/* A fully locked group is itself the tab stop (SegmentedControl): the same ring, following the track's corners. */
+.lab-seg:focus-visible { outline-offset: 2px; border-radius: var(--lab-radius-md); }
 
 /* ---- Callout -------------------------------------------------------------------------------- */
 .lab-callout {

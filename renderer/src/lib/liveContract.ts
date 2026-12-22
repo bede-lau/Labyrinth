@@ -78,7 +78,16 @@ export interface LiveStatus {
   mode: LiveMode;
   reason: string;
   qualified?: boolean;
-  budget: { ceilingUsd: number; billedUsd: number; pendingUsd: number; slotEstimateUsd: number; slotFits: boolean; hardTimeoutS?: number };
+  budget: {
+    ceilingUsd: number;
+    billedUsd: number;
+    pendingUsd: number;
+    slotEstimateUsd: number;
+    slotFits: boolean;
+    hardTimeoutS?: number;
+    /** D-063: the budget guard's own plain-language reason for approving or refusing the next slot. Optional. */
+    reason?: string;
+  };
   workers: LiveWorker[];
   fallback: { active: boolean; label: string; savedRunId: string | null };
   provenance?: LiveProvenance;
@@ -257,7 +266,7 @@ const liveStatus = object(
     reason: str,
     budget: object(
       { ceilingUsd: num, billedUsd: num, pendingUsd: num, slotEstimateUsd: num, slotFits: bool },
-      { hardTimeoutS: int },
+      { hardTimeoutS: int, reason: str },
     ),
     workers: array(
       object(

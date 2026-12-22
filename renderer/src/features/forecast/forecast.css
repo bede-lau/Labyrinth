@@ -49,3 +49,4 @@
 
 .fc-accuracy__fixtures { display: flex; flex-direction: column; gap: var(--lab-space-2); }
 .fc-accuracy__fixtures h4 { margin: 0; font-size: var(--lab-font-size-sm); }
+.fc-accuracy__fixnote { margin: 0; font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); color: var(--lab-color-text-muted); }

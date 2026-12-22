@@ -816,3 +816,57 @@ $ git diff --stat a9b12b2 3d477f0 -- main/labyrinth_main/features/budget rendere
 2. Not run: verify.sh, the full backend suite, browser screenshots, live API.
 
 Verdict: PASS
+
+## Run 6 — whole task
+Verifier run: 2026-12-22, commit 6b2ea94
+
+Tree state: the D-063 changes are uncommitted on base 6b2ea94 (branch control-loop-hysteresis); other engineers were still editing `renderer/src/features/heatfield/**` and `live-gx/**`, which this run ignores except where stated. Windows, no WSL: `verify.sh` was NOT run; the native commands below stand in. Python used `PYTHONUTF8=1 PYTHONPATH=<S>\pydeps;<S>\plug` with `-p winsig`. Safety: nothing was launched, no POST was sent to `/api/live/launch`, no Modal credentials exist.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| B1 | Live demo ledger arithmetic recomputed | `test_B1_*` in test_budget.py | test_budget.py 25 passed with test_contracts; `artifacts/budget.json` not in the D-063 diff | PASS |
+| B2 | Stella CPU-hours 46,368 | `test_B2_*` | same 25 passed; budget feature backend untouched by D-063 | PASS |
+| B3 | Full-grid estimates in PRD ranges | `test_B3_*` | same; backend untouched | PASS |
+| B4 | GX benchmark is prd-reported context | `test_B4_*` | same; backend untouched | PASS |
+| B5 | Pricing constants exported | `test_B5_*` | `budget_guard.py` imports `CEILING_USD, LIVE_RATE_USD_PER_H, LIVE_SLOT_MIN, REHEARSAL_H` unchanged and `-k L1` 99 passed | PASS |
+| B6 | Ledger bar to the $40 ceiling | `BudgetView.test.tsx` (src/features/budget passed within 1548) | mutation: in a scratch copy `guardRefusal` stopped returning `budgetReason`; vitest then showed 1 failed (`V1 (D-063) the guard panel quotes budget.reason ...`) of 74; Edge /#/advance shows the guard line with billed, pending, ceiling, slot | PASS (BudgetView is not routed since D-050, so the guard figures were seen on Advance plasma and the component by test) |
+| B7 | Scenario cards, prd-reported vs derived | `BudgetView.test.tsx` | tsc exit 0, build exit 0; model.ts diff only adds `reason: string or null` to GuardView | PASS |
+
+### Real output
+```
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1
+99 passed, 134 deselected in 9.26s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L2 or L3 or L4 or L5"
+31 passed, 202 deselected in 7.43s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L7 or L8 or L11"
+28 passed, 205 deselected in 8.77s
+$ python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py
+25 passed in 1.89s
+$ python -m pytest -q -p winsig main/tests/test_server.py
+15 failed, 21 passed in 13.41s      (same 15 H1/H6 platform failures as on base 6b2ea94, see Findings)
+$ python scripts/check_boundaries.py
+boundary: OK (302 files scanned)
+$ cd renderer; npx vitest run src/features/live-gx src/features/budget src/lib src/design
+ Test Files  19 passed (19)
+      Tests  1548 passed (1548)
+$ npx tsc --noEmit -p .          (exit 0)
+$ npm run -s build               (exit 0, built in 4.17s)
+$ curl http://127.0.0.1:8787/api/live/status | jsonschema-validate contracts/live-status.schema.json
+VALID; mode unavailable; budget = {ceilingUsd 40.0, billedUsd 0.0, pendingUsd 8.1, slotEstimateUsd 2.65, slotFits false, hardTimeoutS 1500,
+ reason "Budget guard refused: ledger not reconciled (billed $0.00, pending $8.10). No ledger.json has been recorded yet, so pending ($8.10)
+ is the PRD's provisionally posted figure: not a Modal bill and not a Labyrinth estimate. No slot may start, however much budget looks left,
+ until a person checks billed and pending against Modal's usage page and records them in ledger.json with reconciled set to true. If the
+ checked figures match these, the next slot ($2.65) would bring the total to $10.75 of the $40.00 ceiling, which fits."}
+$ Edge (playwright, channel msedge) http://localhost:5173/#/advance
+"Replay · $0" occurrences in body text: 1; visible line: "Budget guard: billed $0.00 + pending $8.10 of the $40.00 ceiling · next slot $2.65 ... · next slot refused by the budget guard: ledger not reconciled (billed $0.00, pending $8.10)"
+expanders: "Why? (the API's own words)", "Why refused?", "What do these words mean?"; "Why refused?" opened shows the full API reason above; non-GET requests sent: none; Launch shown disabled: Launch needs mode "idle"; the API reports "unavailable".
+```
+
+### Findings
+1. D-063 changes to owned files (`BudgetView.tsx`, `model.ts`, `budget.css`, tests) are the optional `reason` plumbing plus a "Pending" explanation (hover title and visible note). Wording is honest: it says pending can be the PRD's provisional figure, and the served reason says which one applies.
+2. BudgetView is not reachable in the app (D-050); the budget guard panel is therefore exercised by component tests, and the reason was observed through the Advance view's own use of the same field.
+3. `scripts/check_docs.py` printed DOCS ERROR for tasks 03 and 05 (stale after their uncommitted owned-file edits); none for 04, 06 or 07 at the time of the run. After the commit the 04 verified-commit line will still name 6b2ea94, which is the base, so the maintainer must re-point or re-run after committing.
+4. Not checked: `verify.sh` (no WSL), real Modal/billing.
+
+Verdict: PASS

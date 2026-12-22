@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { PlotLayout } from '../../design';
 import {
   liveStatusStore,
   type LiveComparison,
@@ -171,10 +172,18 @@ test('L9 unreachable / unavailable / fallback show an unmistakable label and pla
   });
   const b = render(<LiveView pollMs={60_000} autoPlay={false} />);
   expect(await screen.findByText('REPLAY — live GX unavailable')).toBeInTheDocument();
-  expect(screen.getByText(/No Modal credentials/)).toBeInTheDocument();
+  // V2 (D-063): one plain line; the API's own reason is kept, one click away under it.
+  expect(screen.getByTestId('mode-banner')).toHaveTextContent('Live GPU runs are not available right now, so saved results are played instead.');
+  const apiReason = screen.getByTestId('api-reason');
+  expect(apiReason.tagName).toBe('DETAILS');
+  expect(within(apiReason).getByText(/No Modal credentials/)).toBeInTheDocument();
+  expect(within(apiReason).getByText(/No Modal credentials/)).not.toBeVisible();
+  await userEvent.click(within(apiReason).getByText(/the API's own words/));
+  expect(within(apiReason).getByText(/No Modal credentials/)).toBeVisible();
   // The backend's own fallback label is part of the state label, not only of the player.
   expect(screen.getByTestId('mode-banner')).toHaveTextContent('No qualified GX rehearsal recorded — showing archived stella/GENE evidence');
-  expect(await screen.findByTestId('playback-label')).toHaveTextContent('No qualified GX rehearsal recorded');
+  // V6 (D-063): the player does not repeat it.
+  expect(await screen.findByTestId('playback-label')).toHaveTextContent(/^Playing: archived stella\/GENE evidence$/);
   expect(screen.queryByText(/^LIVE/)).toBeNull();
   b.unmount();
 
@@ -589,11 +598,16 @@ test('L9 a saved run with a broken shape is rejected by the loader and archived 
   }
 });
 
-test('DS-21 replay panel: one "Replay · $0" pill, an icon on the mode banner, and "latest Q" carries its unit', async () => {
+test('DS-21 V6 one "Replay · $0" pill (the mode pill), a plain Replay pill on the replay panel, an icon on the mode banner, and "latest Q" carries its unit', async () => {
   render(<LiveView pollMs={60_000} autoPlay={false} />);
   await screen.findByTestId('playback-label');
   const replay = screen.getByRole('region', { name: 'Replay: archived stella and GENE bean traces' });
-  expect(within(replay).getAllByText('Replay · $0')).toHaveLength(1);
+  // V6 (D-063): "Replay · $0" appears once on the page, as the mode pill; the replay panel's pill says "Replay" and its subtitle "at $0".
+  expect(screen.getAllByText('Replay · $0')).toHaveLength(1);
+  expect(within(pills()).getByText('Replay · $0')).toBeInTheDocument();
+  expect(within(replay).queryByText('Replay · $0')).toBeNull();
+  expect(within(replay).getByText('Replay')).toBeInTheDocument();
+  expect(replay).toHaveTextContent('Saved evidence played back at $0.');
   expect(screen.getByTestId('mode-banner').querySelector('svg[data-icon="replay"]')).not.toBeNull();
   const notes = [...replay.querySelectorAll('.lab-stat__note')].filter((n) => /latest Q/.test(n.textContent ?? ''));
   expect(notes).toHaveLength(2); // stella and GENE
@@ -1261,4 +1275,70 @@ test('FE2-3 an accepted launch whose status still reads idle is titled as a laun
   expect(pillList()).toEqual(['rehearsal:Launching…']);
   expect(screen.getByTestId('mode-banner')).toHaveTextContent('LAUNCHING — launch accepted; the API still reports idle');
   expect(screen.queryByText('Replay · $0')).toBeNull();
+});
+
+/* ============================== D-063 newcomer fixes ========================================== */
+
+test('V1 (D-063) the budget line names the guard\'s reason beside its figures, with and without budget.reason', async () => {
+  const reason =
+    "Budget guard refused: ledger not reconciled (billed $0.00, pending $8.10). No person has checked the spend ledger against Modal's usage page since it was created or since the last reservation, so no new slot may start, however much budget looks left.";
+  server.status = status('idle', {
+    qualified: true,
+    budget: { ceilingUsd: 40, billedUsd: 0, pendingUsd: 8.1, slotEstimateUsd: 2.65, slotFits: false, hardTimeoutS: 1500, reason },
+  });
+  const a = render(<LiveView pollMs={60_000} autoPlay={false} />);
+  const line = await screen.findByTestId('budget-line');
+  await waitFor(() => expect(line).toHaveTextContent('next slot refused by the budget guard: ledger not reconciled (billed $0.00, pending $8.10)'));
+  // "pending" explains itself on hover.
+  expect(within(line).getByText('pending')).toHaveAttribute('title', expect.stringMatching(/^Money counted as possibly spent but not yet checked against Modal's bill: .*the PRD's provisional figure/));
+  expect(within(screen.getByTestId('glossary')).getByText(/^Money counted as possibly spent/)).toBeInTheDocument(); // keyboard / touch
+  // The whole reason is one click away, not a wall of text.
+  const full = screen.getByTestId('budget-reason-full');
+  expect(within(full).getByText(reason)).not.toBeVisible();
+  await userEvent.click(within(full).getByText('Why refused?'));
+  expect(within(full).getByText(reason)).toBeVisible();
+  // Launch says the same, in one clause, and is still the guard's refusal (never a ceiling claim).
+  expect(screen.getByText(/^Launch disabled:/)).toHaveTextContent('Launch disabled: The budget guard refuses this slot: ledger not reconciled (billed $0.00, pending $8.10).');
+  a.unmount();
+
+  // An older payload without budget.reason and without a clause in the status reason: no invented reason.
+  server.status = status('idle', { qualified: true, budget: { ...status('idle').budget, slotFits: false } });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(screen.getByTestId('budget-line')).toHaveTextContent(/next slot refused by the budget guard$/));
+  expect(screen.queryByTestId('budget-reason')).toBeNull();
+  expect(screen.queryByTestId('budget-reason-full')).toBeNull();
+});
+
+test('V1 (D-063) an approval shows its reason too', async () => {
+  server.status = status('idle', {
+    qualified: true,
+    budget: { ...status('idle').budget, reason: 'Budget guard approves: billed $8.10 + pending $0.00 + slot $2.65 = $10.75 <= $40.00, leaving $29.25; the slot is cut off after a hard timeout of 1500 s so it cannot spend more.' },
+  });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() =>
+    expect(screen.getByTestId('budget-line')).toHaveTextContent('next slot approved by the budget guard: billed $8.10 + pending $0.00 + slot $2.65 = $10.75 <= $40.00, leaving $29.25'),
+  );
+  expect(within(screen.getByTestId('budget-reason-full')).getByText('More about the approval')).toBeInTheDocument();
+});
+
+test('V2 (D-063) a closed glossary explains the view\'s words in plain language', async () => {
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  const glossary = await screen.findByTestId('glossary');
+  expect(glossary.tagName).toBe('DETAILS');
+  expect(glossary).not.toHaveAttribute('open');
+  for (const term of ['GX', 'stella, GENE', 'Flux tube', 'Q (Q_gB,i)', 't (a/v_th,i)', 'Pending', 'Unrehearsed']) {
+    expect(within(glossary).getByText(term)).toBeInTheDocument();
+  }
+});
+
+test('V5 V6 V10 (D-063) the replay chart: hover header rounded with its unit, legend entries spaced, no toolbar tab stops', async () => {
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await screen.findByTestId('playback-label');
+  await waitFor(() => expect(plotly.react).toHaveBeenCalled());
+  const [, data, layout, config] = plotly.react.mock.calls.at(-1)! as [HTMLElement, Record<string, unknown>[], PlotLayout, Record<string, unknown>];
+  expect(layout.xaxis.unifiedhovertitle).toEqual({ text: 't = %{x:.0f} a/v<sub>th,i</sub>' });
+  expect(layout.xaxis.hoverformat).toBe('.0f');
+  expect(layout.legend).toMatchObject({ entrywidth: 190, entrywidthmode: 'pixels' });
+  expect(data.map((d) => d.hovertemplate)).toEqual(['stella bean (archive): Q = %{y:.3f}<extra></extra>', 'GENE bean (archive): Q = %{y:.3f}<extra></extra>']);
+  expect(config).toMatchObject({ displayModeBar: false, displaylogo: false });
 });

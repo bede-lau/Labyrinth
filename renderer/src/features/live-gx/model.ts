@@ -152,11 +152,34 @@ const LAUNCH_LOCKED: Record<NonNullable<LiveState['launchPhase']>, string> = {
 export const LOCAL_TERMINATE_UNCONFIRMED = 'The last Terminate sent from this page was not confirmed; GPUs may still be billing.';
 
 /**
+ * D-063: the budget guard's own reason, when the API gives one: `budget.reason`, else the guard's clause in the status
+ * reason (service.py appends it to an idle status), else null.
+ */
+export function budgetGuardReason(d: LiveStatus): string | null {
+  const own = d.budget.reason?.trim();
+  if (own) return own;
+  const at = d.reason.search(/budget guard (refused|approves)/i);
+  return at >= 0 ? d.reason.slice(at).trim() : null;
+}
+
+/**
+ * The first clause of a guard reason, without its "Budget guard refused:" prefix: what fits on the budget line
+ * ("ledger not reconciled (billed $0.00, pending $8.10)"). The whole reason stays one click away.
+ */
+export function shortGuardReason(reason: string): string {
+  const body = reason.replace(/^budget guard (refused|approves):?\s*/i, '').trim();
+  const end = body.search(/[.;:]\s/);
+  return (end >= 0 ? body.slice(0, end) : body.replace(/\.$/, '')).trim();
+}
+
+/**
  * cross-RX-5: `budget.slotFits` is the budget guard's approval (ledger reconciled, values usable, and under the
- * ceiling: budget_guard.py `"slotFits": self.approved`), not a ceiling fit. Quote the guard's own clause when
- * the reason carries it (service.py appends it to an idle status).
+ * ceiling: budget_guard.py `"slotFits": self.approved`), not a ceiling fit. With `budget.reason` (D-063) its first
+ * clause is named (the budget line holds the rest); otherwise the guard's clause in the status reason is quoted.
  */
 function guardRefusal(d: LiveStatus): string {
+  const own = d.budget.reason?.trim();
+  if (own) return `The budget guard refuses this slot: ${shortGuardReason(own)}.`;
   const at = d.reason.search(/budget guard refused/i);
   return at >= 0 ? `The budget guard refuses this slot: "${d.reason.slice(at).trim()}"` : 'The budget guard refuses this slot (the API gives no reason).';
 }

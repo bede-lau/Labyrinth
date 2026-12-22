@@ -130,3 +130,4 @@
   .bg-src { display: block; }
   .bg-src__sep { display: none; }
 }
+.bg-term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }

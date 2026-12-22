@@ -34,6 +34,15 @@ export function sourceLabel(source: RouteDef['source']): string {
   return source === 'live' ? 'GX run · gated' : source === 'model' ? 'illustrative model' : 'replay';
 }
 
+/** The same words in plain language, shown as a tooltip on the nav's source label. */
+export function sourceHint(source: RouteDef['source']): string {
+  return source === 'live'
+    ? 'Can start a real GX plasma simulation on paid cloud GPUs. Nothing starts without your confirmation, and spending is capped.'
+    : source === 'model'
+      ? 'A simplified model running in your browser, not measured W7-X data.'
+      : 'Saved results from earlier runs, played back.';
+}
+
 export const DEFAULT_ROUTE: RouteId = 'demo';
 
 export function hrefFor(id: RouteId): string {

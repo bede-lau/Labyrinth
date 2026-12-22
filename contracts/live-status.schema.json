@@ -23,7 +23,8 @@
         "pendingUsd": { "type": "number" },
         "slotEstimateUsd": { "type": "number" },
         "slotFits": { "type": "boolean" },
-        "hardTimeoutS": { "type": "integer" }
+        "hardTimeoutS": { "type": "integer" },
+        "reason": { "type": "string", "description": "Plain-language reason the budget guard approved or refused the next slot (D-063)." }
       }
     },
     "workers": {

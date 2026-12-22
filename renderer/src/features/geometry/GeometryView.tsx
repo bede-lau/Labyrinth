@@ -22,8 +22,8 @@ import { CalculationLog } from './CalculationLog';
 import type { LoopDecision } from '../heatfield/ControlLoop';
 import { ColorBar } from './ColorBar';
 import { CrossSectionInset } from './CrossSectionInset';
-import { PlasmaExplorer } from './PlasmaExplorer';
-import { buildSceneModel, tubeById, tubeMarkers } from './model';
+import { MK, PlasmaExplorer, type ResetNotice } from './PlasmaExplorer';
+import { buildSceneModel, phiLabel, tubeById, tubeMarkers } from './model';
 import { checkGeometry, type GeometryArtifact, type TubeId } from './types';
 import { TubePlan } from './TubePlan';
 import { attachTm5hLoop } from './tm5hLoop';
@@ -79,11 +79,15 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
   const [followed, setFollowed] = useState<number | null>(null);
   const [feedback, setFeedback] = useState(false);
   const [decision, setDecision] = useState<LoopDecision | null>(null);
+  // W12: whether the plasma is on (the particle table's Follow buttons wait for it) and which controls the last heating
+  // change returned to Off (shown, so the reset is not silent).
+  const [powered, setPowered] = useState(false);
+  const [resetNotice, setResetNotice] = useState<ResetNotice | null>(null);
   const lanes = useMemo(() => art && sim
     ? (['bean','triangular'] as const).map(id => createTubeField(art, sim, tubeById(g,id), s.rho))
     : null, [art,sim,g,s.rho]);
   const response = lanes?.find(lane => lane.tube.id === selected);
-  // Eyebrows are uppercased by CSS, which would turn ζ into a capital zeta that reads as "Z".
+  // Eyebrows are uppercased by CSS, which would turn φ into a capital phi; the tube name carries no angle.
   const eyebrow = selected === 'bean' ? 'Bean tube' : 'Triangular tube';
   const range = tube.bmagRange;
 
@@ -125,7 +129,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
       <summary>Model controls</summary>
       {toolbar}
       <div className="geo-scene__keys">
-        <ColorBar range={range} theme={theme} tubeLabel={tube.label} />
+        <ColorBar range={range} theme={theme} tubeLabel={phiLabel(tube.label)} />
         <ul className="geo-markers" aria-label="Scene key">
           <li className="geo-key">
             <span className={`geo-glyph geo-glyph--square geo-glyph--${selected}`} aria-hidden="true" /> start θ* =
@@ -140,7 +144,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
             π
           </li>
           <li className="geo-key">
-            <span className={`geo-swatch geo-swatch--${other.id}`} aria-hidden="true" /> {other.label}, muted
+            <span className={`geo-swatch geo-swatch--${other.id}`} aria-hidden="true" /> {phiLabel(other.label)}, muted
           </li>
           <li className="geo-key">
             <span className="geo-swatch geo-swatch--surface" aria-hidden="true" /> surface, unsampled context
@@ -159,16 +163,20 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
             <PlasmaExplorer key={run}
               onPowerOff={() => {
                 carried.current = null;
+                setResetNotice(null);
                 setFeedback(false);
                 setFollowed(null);
                 setDecision(null);
                 setRun(n => n + 1);
               }}
               scenario={scenario}
+              resetNotice={resetNotice}
+              onPowered={setPowered}
               onScenario={(next) => {
                 if (next === scenario) return;
                 // D-061: the ECRH scenario's correction belongs to its loop, so it is not carried into another discharge.
                 carried.current = scenario === 'ecrh' ? null : sim.correction;
+                setResetNotice({ loop: feedback, seeding: sim.seeding > sim.model.params.fRad });
                 setFeedback(false);
                 setFollowed(null);
                 setDecision(null);
@@ -183,7 +191,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
               onDecision={setDecision}
               theme={theme}
               model={model}
-              label={`3D view of the ${tube.label} field line`}
+              label={`3D view of the ${phiLabel(tube.label)} field line`}
               art={art}
               sim={sim}
               slice={plane}
@@ -194,7 +202,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
             <>
               <FluxScene
                 model={model}
-                label={`3D view of the ${tube.label} field line on the ρ ${formatNumber(s.rho, 1)} surface`}
+                label={`3D view of the ${phiLabel(tube.label)} field line on the ρ ${formatNumber(s.rho, 1)} surface`}
               />
               {renderModelControls()}
             </>
@@ -205,7 +213,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
       <Panel
         className="geo-layout__inset"
         eyebrow={eyebrow}
-        title={`Cross-section at ζ = ${formatNumber(angle, 0)}°`}
+        title={`Slice at φ = ${formatNumber(angle, 0)}°`}
         density="compact"
       >
         <CrossSectionInset
@@ -218,8 +226,8 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
           controls={
             art && (
               <div className="geo-section-tools">
-                <label>
-                  Toroidal angle{' '}
+                <label title="Toroidal angle φ: how far round the ring the slice is (360° is the same place as 0°)">
+                  Toroidal angle φ{' '}
                   <input
                     type="range"
                     min="0"
@@ -250,7 +258,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
                       <i style={{ background: 'linear-gradient(to right,' + plasmaMaterials.temperature.join(',') + ')' }} />
                       <LogTicks lo={toMK(ranges.sliceT[0])} hi={toMK(ranges.sliceT[1])} scale="linear" />
                     </span>
-                    <span>{toMK(ranges.sliceT[1]).toFixed(1)} MK</span>
+                    <span>{toMK(ranges.sliceT[1]).toFixed(1)} <MK /></span>
                   </div>
                 )}
               </div>
@@ -264,12 +272,16 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
       <div className="geo-comparison" key={run}>
         {sim && <FieldChangeCard sim={sim} />}
         {lanes && sim && <CalculationLog tubes={lanes} decision={decision} sim={sim} enabled={feedback} />}
-        {tracks && sim && <ParticleReadout tracks={tracks} sim={sim} followed={followed} onFollow={setFollowed} />}
+        {tracks && sim && <ParticleReadout tracks={tracks} sim={sim} followed={followed} onFollow={setFollowed} started={powered} />}
       </div>
       {assignmentsAnchor && createPortal(
         <Popover.Root>
-          <Popover.Trigger className="geo-assignments__trigger" aria-label="GPU assignments">
-            GPU<span className="geo-assignments__trigger-detail"> assignments</span>
+          <Popover.Trigger className="geo-assignments__trigger" aria-label="GPU assignments" title="GPU assignments: which GPU computes which field-line tube">
+            <svg className="geo-assignments__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="6" y="6" width="12" height="12" rx="1.5" /><rect x="9.5" y="9.5" width="5" height="5" />
+              <path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9h3.5M2.5 15h3.5M18 9h3.5M18 15h3.5" />
+            </svg>
+            <span className="geo-assignments__trigger-detail">GPU assignments</span>
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Positioner className="geo-assignments__positioner" align="end" sideOffset={8}>

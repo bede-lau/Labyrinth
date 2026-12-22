@@ -675,3 +675,30 @@ Not run: `verify.sh all` (no WSL), test_live_gx and test_server, the full render
 3. Info: F5 claims "computed from revealed window means only"; accuracy.test.ts covers that (test name at line 14).
 
 Verdict: PASS
+
+
+## Run 9 — whole task
+Verifier run: 2026-12-22, commit 6b2ea94 (working tree on base; uncommitted D-063 edits to renderer/src/features/forecast/*)
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps over 1500-1900, init 1450-1500 | `test_forecast.py::test_F1_*` (not runnable here, see Findings) | artifacts/forecast.json has 8 steps; sha256 equals the manifest entry (88f753423da1); backend files unmodified | PASS |
+| F2 | Persistence and frozen forecasts, errors, MAE, method text | `test_forecast.py` (not runnable here) | Artifact unchanged since Run 8, which recomputed MAE from steps | PASS |
+| F3 | Claimed 0.0444 / 0.0423 vs computed, mismatch kept | `test_forecast.py` (not runnable here) | Artifact fixtures: computed 0.04396792 and 0.04179437, matches false for both; browser shows Mismatch with 0.0440 / 0.0418 | PASS |
+| F4 | Opens on all windows; Start replay Predict / Reveal / Update; Run to end pauses, resumes, label "Play from start" at completion | `ForecastView.test.tsx` F4 tests | Browser: opens 8 / 8 with "Play from start" and "Start replay"; click gives 1 / 8 with Pause shown; step button cycled Reveal observed, Update, Predict. Mutation in a scratch copy (label back to "Run to end") failed 2 ForecastView tests | PASS |
+| F5 | MAPE, 95 % CI, paired t-test labelled computed here; PRD claimed vs recomputed with mismatch flagged | `ForecastView.test.tsx`, `accuracy.test.ts` | Browser text: "computed here from the archived window means · 8 of 8 windows", claimed 0.0444 / 0.0423, recomputed 0.0440 / 0.0418, Mismatch | PASS |
+| F6 | `errorStats` equals recomputation from steps | `test_F6_*` (not runnable here) | Artifact hash equals manifest, unchanged since Run 8 | PASS |
+| F7 | Predicted and Actual as step lines, window means as flat segments, no undrawn values, lazy Plotly | `chart.test.ts`, `ForecastView.test.tsx`, `lazyLoad.test.ts` | Read chart.ts windowSegments: three points per window at the mean, null break between windows, shape linear. Mutation (shape back to spline) failed 3 chart.test.ts tests | PASS |
+| F8 | Model MSE, RMSE, ranges equal errorStats | `model.test.ts` F8 tests | Part of the 1497 passing renderer tests | PASS |
+### Real output
+`renderer` `npx vitest run src/features/forecast src/features/spatial src/lib src/design`: `Test Files 23 passed (23)`, `Tests 1497 passed (1497)`.
+`npx tsc --noEmit -p .`: exit 0. `npm run -s build`: `built in 2.56s`, exit 0.
+`python scripts/check_boundaries.py`: `boundary: OK (302 files scanned)`. `python scripts/check_docs.py`: `docs: OK (11 task folders)`.
+Scratch-copy mutation run: `Tests 6 failed` across chart.test.ts (3), ForecastView.test.tsx (2) and SpatialView.test.tsx (1) with the three mutations applied together. The copy was deleted.
+Browser (Edge, Playwright, dev server :5173): no page or console errors on #/forecast and #/spatial.
+### Findings
+1. `python -m pytest main/tests/test_forecast.py` fails at collection here: `ModuleNotFoundError: No module named 'netCDF4'` (environment, not code). Backend files and artifacts are unmodified in the working tree and artifacts/forecast.json matches its manifest hash, so backend outcomes rest on the Run 8 result plus that check. verify.sh was not run (no WSL). API :8787 was down; the forecast view uses the saved artifact and worked.
+2. V4 and V7 of BUGS.md are fixed as intended: flat segments, hover shows the window range, label "Play from start".
+3. Honesty labels intact: replay wording, computed-here label, and PRD mismatches visible.
+
+Verdict: PASS

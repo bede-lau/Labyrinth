@@ -42,7 +42,9 @@ import {
   type HeatSceneGeometry,
   type LabelPlacement,
   type Orbit,
+  type PlateGeometry,
   type Projector,
+  type ScreenBox,
 } from './scene';
 import type { Simulation } from './sim';
 
@@ -387,6 +389,53 @@ export function hiddenBehindSurface(
   return ray.intersectObject(surface, false).length > 0;
 }
 
+/** Opacity from which a see-through surface counts as hiding what is behind it (it then covers it more than half). */
+export const OCCLUDING_OPACITY = 0.5;
+
+/**
+ * Whether the surface hides what lies behind it: it is shown and either writes depth, is opaque, or, see-through, is
+ * at least OCCLUDING_OPACITY opaque. The W7-X Model view's plasma (plasmaLayers: transparent, no depth writes, drawn
+ * after the opaque pass) is blended over whatever is behind it at its opacity: at 0.94 (Field change on, or once the
+ * core has filled) a plate behind it shows only faintly and loses its label; at the start (0.12 + 0.82 × fill, faint
+ * until the core fills) the plates behind it are plainly seen through it and keep theirs (W7 follow-up: from below,
+ * every label but D5's had gone though every plate was in plain view).
+ */
+export function surfaceOccludes(surface: Mesh): boolean {
+  const mat = surface.material as import('three').Material | import('three').Material[];
+  const covers = (m: import('three').Material) => m.depthWrite || !m.transparent || m.opacity >= OCCLUDING_OPACITY;
+  return surface.visible && (Array.isArray(mat) ? mat.some(covers) : covers(mat));
+}
+
+/**
+ * Whether a plate is hidden behind the surface, and the point its leader starts from (HF3-2, W7 follow-up). The plate
+ * is hidden only when its outer end and the middles of four sample rows of its fill (a quarter, half, three quarters of
+ * the way and the inner end) are all behind the surface, so a plate whose outer end has turned behind the bean but
+ * whose face is in view keeps its label; the leader then starts from the visible point nearest the outer end instead
+ * of from a hidden one. At most five raycasts a plate, and only when the camera moves.
+ */
+export function plateOcclusion(
+  THREE: Three,
+  camera: import('three').Camera,
+  surface: Mesh,
+  plate: Pick<PlateGeometry, 'outerEnd' | 'fill'>,
+): { hidden: boolean; end: PlateGeometry['outerEnd'] } {
+  if (!surfaceOccludes(surface)) return { hidden: false, end: plate.outerEnd };
+  if (!hiddenBehindSurface(THREE, camera, surface, plate.outerEnd)) return { hidden: false, end: plate.outerEnd };
+  const ps = plate.fill.positions;
+  const rows = ps.length / 6;
+  const mid = (r: number): [number, number, number] => [0, 1, 2].map((d) => (ps[r * 6 + d]! + ps[r * 6 + 3 + d]!) / 2) as [number, number, number];
+  // From the row at the outer end inwards (the outer end is the first or the last row).
+  const first = mid(0);
+  const fromStart = Math.hypot(first[0] - plate.outerEnd[0], first[1] - plate.outerEnd[1], first[2] - plate.outerEnd[2])
+    <= Math.hypot(mid(rows - 1)[0] - plate.outerEnd[0], mid(rows - 1)[1] - plate.outerEnd[1], mid(rows - 1)[2] - plate.outerEnd[2]);
+  const steps = [...new Set([0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (rows - 1))))];
+  for (const i of steps) {
+    const pt = mid(fromStart ? i : rows - 1 - i);
+    if (!hiddenBehindSurface(THREE, camera, surface, pt)) return { hidden: false, end: pt };
+  }
+  return { hidden: true, end: plate.outerEnd };
+}
+
 /** The LCFS grid cell under normalised device coordinates (−1…1), or null when the ray misses the surface. */
 export function pickCell(THREE: Three, camera: import('three').Camera, surface: Mesh, ndc: { x: number; y: number }): number | null {
   const ray = new THREE.Raycaster();
@@ -436,10 +485,62 @@ export const eventLabels = (sim: Simulation) => !!sim.event?.started;
  * Version 14 (D-056): the target label box, wider whenever an event is attached (the box is laid out and styled from
  * the same flag, kept for the whole view so it does not jump when the plasma starts and the end-tile reading appears).
  */
-export function targetLabelBox(showTemperatures: boolean | undefined, event: boolean) {
+export function targetLabelBox(showTemperatures: boolean | undefined, event: boolean, sceneWidth?: number, custom = false) {
   const base = showTemperatures === false ? compactTargetLabel : thermalLabel;
   // " · end 0.47× ⚠" (the ⚠ only over rating): about 14 characters.
-  return event ? { ...base, width: base.width + 100 } : base;
+  const full = event ? { ...base, width: base.width + 100 } : base;
+  return sceneWidth !== undefined && compactLabels(sceneWidth, full.width) ? compactLabelBox(showTemperatures, custom) : full;
+}
+
+/**
+ * W7(b): a scene narrower than this many full target labels side by side (five ~228 px labels in a ~340 px phone or
+ * tablet scene) shows compact labels, which would otherwise be stacked over each other and over the plasma.
+ */
+export const COMPACT_LABEL_SPAN = 3;
+export const compactLabels = (sceneWidth: number, fullWidth: number) => sceneWidth < COMPACT_LABEL_SPAN * fullWidth;
+
+/**
+ * W7(b): the compact label box, sized for its longest text at ~7 px per character of 12 px bold plus the border:
+ * "D1 1234°C ⚠" (compactReading), or a custom reading such as "D5 TM5h 2201°C" (shown whole: it names which part the
+ * temperature is of). Without temperatures, just the id (and the ⚠, or "TM5h").
+ */
+export function compactLabelBox(showTemperatures: boolean | undefined, custom = false) {
+  const chars = 2 + (custom ? 5 : 2) + (showTemperatures === false ? 0 : 7);
+  return { ...thermalLabel, width: Math.max(compactTargetLabel.width, chars * 7 + 4) };
+}
+
+/**
+ * W7(b): the compact text of a target label, e.g. "D1 194°C": the id and the whole-target temperature only (the MW
+ * share and the end-tile ratio are read in the status lines beside the view, Divertor balance and the end-tile line:
+ * the label layer is aria-hidden and pointer-transparent, so the full text kept in its title is for tests and tools,
+ * not a way for a reader to see it), plus
+ * " ⚠" when the end tile is over its rating, so a narrow scene never hides a warning.
+ */
+export function compactReading(id: string, opts: { showTemperatures?: boolean; temperatureC: number; endRatio?: number }) {
+  const { showTemperatures, temperatureC, endRatio } = opts;
+  const t = showTemperatures === false ? '' : ' ' + temperatureC.toFixed(0) + '°C';
+  return id + t + (endRatio !== undefined && Number.isFinite(endRatio) && endRatio > 1 ? ' ⚠' : '');
+}
+
+/**
+ * W7(a): the boxes (px, from the scene's top left) of what is drawn over the scene and must not be covered by a label:
+ * the Reset view button, the inspection toolbar and the overlay (the core-slice lens), each marked data-scene-reserved
+ * or a child of the overlay. The hover read-outs (placed at the pointer by their inline left/top) and empty boxes are
+ * skipped, so the labels do not jump as the pointer moves. The core-slice lens is pointer-transparent but still kept clear.
+ */
+export const RESERVED_SELECTOR = '[data-scene-reserved], .hf-scene__overlay > *';
+export function reservedBoxes(root: HTMLElement, host: HTMLElement): ScreenBox[] {
+  const origin = host.getBoundingClientRect();
+  const out: ScreenBox[] = [];
+  const els = root.querySelectorAll<HTMLElement>(RESERVED_SELECTOR);
+  els.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return;
+    // A hover read-out is placed at the pointer by its own inline left/top: not a fixed control, skipped.
+    if (el.style.left || el.style.top) return;
+    out.push({ x0: r.left - origin.left, y0: r.top - origin.top, x1: r.right - origin.left, y1: r.bottom - origin.top });
+  });
+  return out;
 }
 
 /**
@@ -526,6 +627,9 @@ export function labelBoxStyle(size: { width: number; height: number }): CSSPrope
 export function HeatScene(props: HeatSceneProps) {
   const { geom, sim, theme, label, describedBy, overlay, sliceJ } = props;
   const hostRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const reservedCache = useRef<{ key: string; boxes: ScreenBox[]; observer?: ResizeObserver }>({ key: '', boxes: [] });
   const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const leaderRefs = useRef<(SVGGElement | null)[]>([]);
   const sliceLabelRef = useRef<HTMLSpanElement | null>(null);
@@ -544,10 +648,11 @@ export function HeatScene(props: HeatSceneProps) {
    * Which labels name something hidden behind the torus (HF3-2), worked out again only when the camera, the scene
    * size, the slice plane or the content changes (raycasts against the LCFS), never on a plain model step.
    */
-  const occlusion = useRef<{ key: string; content: SceneContent | null; plates: boolean[]; slice: boolean[] }>({
+  const occlusion = useRef<{ key: string; content: SceneContent | null; plates: boolean[]; ends: PlateGeometry['outerEnd'][]; slice: boolean[] }>({
     key: '',
     content: null,
     plates: [],
+    ends: [],
     slice: [],
   });
 
@@ -578,6 +683,35 @@ export function HeatScene(props: HeatSceneProps) {
     const el = hostRef.current;
     const w = el?.clientWidth || 600;
     const hh = el?.clientHeight || 400;
+    // W7(a): the controls drawn over the scene, measured before any label is written this frame, and only again when
+    // the scene's size, the slice (the lens's caption) or the number of fixed overlay elements changes (a hover read-out,
+    // placed at the pointer, does not count), or one of them resizes: not one layout read a frame.
+    const root = rootRef.current;
+    let reserved: ScreenBox[] = [];
+    if (el && root) {
+      const cache = reservedCache.current;
+      let fixed = 0;
+      for (const c of overlayRef.current?.children ?? []) if (!((c as HTMLElement).style.left || (c as HTMLElement).style.top)) fixed++;
+      const rkey = `${w},${hh},${p.sliceJ},${fixed},${p.inspection}`;
+      if (cache.key !== rkey) {
+        cache.key = rkey;
+        cache.boxes = reservedBoxes(root, el);
+        // An overlay that changes size on its own (the lens's canvas once drawn) measures again on the next frame.
+        cache.observer?.disconnect();
+        if (typeof ResizeObserver === 'function') {
+          cache.observer = new ResizeObserver(() => {
+            const host = hostRef.current;
+            if (!host) return;
+            const boxes = reservedBoxes(root, host);
+            if (JSON.stringify(boxes) === JSON.stringify(cache.boxes)) return;
+            cache.key = '';
+            draw.current();
+          });
+          root.querySelectorAll(RESERVED_SELECTOR).forEach((e) => cache.observer!.observe(e));
+        }
+      }
+      reserved = cache.boxes;
+    }
     const distance = Math.hypot(x, y, z);
     applyFrame(h.content, p.geom, {
       T: p.sim.state.T,
@@ -605,11 +739,14 @@ export function HeatScene(props: HeatSceneProps) {
     };
     const sliceTargets = sliceLabelTargets(p.geom, p.sliceJ);
     const occ = occlusion.current;
-    const key = `${cx},${cy},${cz},${x},${y},${z},${w},${hh},${p.sliceJ},${h.content.surface.visible}`;
+    const occludes = surfaceOccludes(h.content.surface);
+    const key = `${cx},${cy},${cz},${x},${y},${z},${w},${hh},${p.sliceJ},${occludes}`;
     if (occ.key !== key || occ.content !== h.content) {
       const surface = h.content.surface;
-      occ.plates = p.geom.plates.map((pl) => surface.visible && hiddenBehindSurface(h.THREE, h.camera, surface, pl.outerEnd));
-      occ.slice = sliceTargets.map((t) => project(t.end).inView && project(t.anchor).inView && (!surface.visible || !hiddenBehindSurface(h.THREE, h.camera, surface, t.end)));
+      const plates = p.geom.plates.map((pl) => plateOcclusion(h.THREE, h.camera, surface, pl));
+      occ.plates = plates.map((o) => o.hidden);
+      occ.ends = plates.map((o) => o.end);
+      occ.slice = sliceTargets.map((t) => project(t.end).inView && project(t.anchor).inView && (!occludes || !hiddenBehindSurface(h.THREE, h.camera, surface, t.end)));
       occ.key = key;
       occ.content = h.content;
     }
@@ -652,25 +789,41 @@ export function HeatScene(props: HeatSceneProps) {
       const overheated = temperature >= model.params.tileLimit || Boolean(own?.hot);
       return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text};
     }) : [];
+    // W7(b): in a narrow scene the target labels go compact ("D1 194°C"); the MW share and end-tile ratio stay in the
+    // status lines beside the view.
+    const compact = !!p.inspection && compactLabels(w, targetLabelBox(p.showTemperatures, !!p.sim.event).width);
+    const plateBox = p.inspection ? targetLabelBox(p.showTemperatures, !!p.sim.event, w, !!custom) : LABEL;
     const labels = layoutSceneLabels(
-      p.geom.plates,
+      // A plate whose outer end is behind the bean but whose face is in view: the leader starts from its visible part.
+      p.geom.plates.map((pl, k) => occ.ends[k] && occ.ends[k] !== pl.outerEnd ? { ...pl, outerEnd: occ.ends[k]! } : pl),
       occ.plates.map((hidden,k) => hidden && !roles[k]?.overheated),
       sliceTargets.filter((_, i) => occ.slice[i]),
       project,
       { width: w, height: hh },
-      p.inspection ? targetLabelBox(p.showTemperatures, !!p.sim.event) : LABEL,
+      plateBox,
+      reserved,
     );
-    if (p.inspection) labelRefs.current.forEach((el,k) => {
-      if (!el) return;
-      const {temperature, share, endRatio, hot, text} = roles[k]!;
-      for (const node of [el, leaderRefs.current[k]]) {
-        if (!node) continue;
-        node.dataset.hot = String(hot);
-        node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
-      }
-      const reading = text ?? targetReading(p.geom.plates[k]!.id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
-      if (el.textContent !== reading) el.textContent = reading;
-    });
+    if (p.inspection) {
+      const style = labelBoxStyle(plateBox);
+      labelRefs.current.forEach((el,k) => {
+        if (!el) return;
+        const {temperature, share, endRatio, hot, text} = roles[k]!;
+        for (const node of [el, leaderRefs.current[k]]) {
+          if (!node) continue;
+          node.dataset.hot = String(hot);
+          node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
+        }
+        const id = p.geom.plates[k]!.id;
+        const full = text ?? targetReading(id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
+        const reading = compact && text === undefined ? compactReading(id, { showTemperatures: p.showTemperatures, temperatureC: temperature, endRatio }) : full;
+        if (el.textContent !== reading) el.textContent = reading;
+        const title = compact ? full : '';
+        if (el.title !== title) el.title = title;
+        el.dataset.compact = String(compact);
+        // The box is sized here, from the same numbers it was laid out with (HF3-4), as it changes with the scene width.
+        if (el.style.width !== style.width) Object.assign(el.style, style);
+      });
+    }
     labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], p.visiblePlates?.[k] === false ? null : place));
     show(sliceLabelRef.current, sliceLeaderRef.current, labels.slice);
   };
@@ -723,6 +876,10 @@ export function HeatScene(props: HeatSceneProps) {
     return () => {
       disposed = true;
       ro?.disconnect();
+      reservedCache.current.observer?.disconnect();
+      reservedCache.current.observer = undefined;
+      // A remount (StrictMode) measures again and observes the new elements.
+      reservedCache.current.key = '';
       handle.current?.dispose();
       handle.current = null;
     };
@@ -809,7 +966,7 @@ export function HeatScene(props: HeatSceneProps) {
   };
 
   return (
-    <div className="hf-scene" data-expanded={expanded}>
+    <div ref={rootRef} className="hf-scene" data-expanded={expanded}>
       <div
         ref={hostRef}
         className="hf-scene__canvas"
@@ -861,7 +1018,8 @@ export function HeatScene(props: HeatSceneProps) {
               labelRefs.current[k] = el;
             }}
             className="hf-scene__label"
-            style={labelBoxStyle(props.inspection ? targetLabelBox(props.showTemperatures, !!props.sim.event) : LABEL)}
+            // Inspection view: sized in draw, where the scene width picks the full or compact box (W7(b)).
+            style={props.inspection ? undefined : labelBoxStyle(LABEL)}
             hidden
           >
             {p.id}
@@ -871,14 +1029,14 @@ export function HeatScene(props: HeatSceneProps) {
           Slice φ {formatNumber((360 * (((sliceJ % geom.nPhi) + geom.nPhi) % geom.nPhi)) / geom.nPhi, 0)}°
         </span>
       </div>
-      {overlay}
-      {props.inspection && <div className="geo-inspect-tools">
+      <div ref={overlayRef} className="hf-scene__overlay">{overlay}</div>
+      {props.inspection && <div className="geo-inspect-tools" data-scene-reserved="">
         <button type="button" className="hf-btn" aria-label="Zoom in" onClick={()=>setOrbit(orbitForKey(orbit.current,'+')!)}>+</button>
         <button type="button" className="hf-btn" aria-label="Zoom out" onClick={()=>setOrbit(orbitForKey(orbit.current,'-')!)}>−</button>
         <button type="button" className="hf-btn" onClick={()=>{inspectSlice.current=true;setOrbit({...orbit.current,azimuth:-0.65,elevation:0.52,distance:2.65});}}>Inspect slice</button>
         <button type="button" className="hf-btn" aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? 'Collapse' : 'Expand'}</button>
       </div>}
-      <button type="button" className="hf-btn hf-scene__reset" onClick={reset}>
+      <button type="button" className="hf-btn hf-scene__reset" data-scene-reserved="" onClick={reset}>
         Reset view
       </button>
       {error && (

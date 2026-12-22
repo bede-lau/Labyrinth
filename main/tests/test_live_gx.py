@@ -155,6 +155,83 @@ def test_L1_refuses_unreconciled_or_invalid_ledger():
     assert reserved == guard.Ledger(8.10, 2.65, False)  # every reservation forces a new reconciliation
 
 
+def test_L1_budget_snapshot_carries_the_guards_plain_language_reason(validator):
+    """D-063: every budget snapshot carries the guard's own reason, so a refusal next to figures far under the ceiling
+    is explained. The unreconciled refusal names the reconciliation against Modal's usage page and says where pending
+    came from (only what is known: PRD default, Labyrinth's reservations, or recorded figures; neutral otherwise); each
+    path gives its dollar figures; the wording never changes a rule; every snapshot validates against live-status."""
+    est = guard.slot_estimate_usd()
+    cases = {
+        "prd-default": guard.Ledger(0.0, 8.10, False, source=guard.SOURCE_PRD_DEFAULT),
+        "reserved": guard.Ledger(8.10, 0.0, True).reserve(est),
+        "recorded": guard.Ledger(0.0, 8.10, False, source=guard.SOURCE_RECORDED),
+        "unknown": guard.Ledger(0.0, 8.10, False),
+        "over": guard.Ledger(37.36, 0.0, True),
+        "approved": guard.Ledger(8.10, 0.0, True),
+        "unusable": guard.Ledger(float("nan"), 0.0, True),
+    }
+    decisions = {k: guard.evaluate(v) for k, v in cases.items()}
+    snaps = {k: d.budget_snapshot() for k, d in decisions.items()}
+    for k, snap in snaps.items():
+        d = decisions[k]
+        assert snap["reason"] == d.reason and d.reason.startswith(d.headline) and len(d.headline) < len(d.reason), k
+        assert_valid(validator, {"schemaVersion": 1, "mode": "idle", "reason": "x", "budget": snap, "workers": [],
+                                 "fallback": {"active": False, "label": "", "savedRunId": None}})
+    # the wording follows the source but no rule does: the same figures get the same decision
+    assert {k: (d.approved, d.hard_timeout_s) for k, d in decisions.items() if k in ("prd-default", "recorded", "unknown")} \
+        == {k: (False, decisions["unknown"].hard_timeout_s) for k in ("prd-default", "recorded", "unknown")}
+    assert cases["reserved"].source == guard.SOURCE_RESERVED and cases["reserved"] == guard.Ledger(8.10, est, False)
+    for k in ("prd-default", "reserved", "recorded", "unknown"):
+        r = snaps[k]["reason"]
+        assert r.startswith("Budget guard refused: ledger not reconciled") and snaps[k]["slotFits"] is False, k
+        assert "Modal's usage page" in r and "reconciled set to true" in r and f"${est:.2f}" in r, k
+    r = snaps["prd-default"]["reason"]
+    assert "No ledger.json has been recorded yet" in r and "PRD's provisionally posted figure" in r and "$8.10" in r
+    assert "not a Labyrinth estimate" in r and "reserved" not in r and "rounded up" not in r
+    assert f"${8.10 + est:.2f} of the $40.00 ceiling, which fits" in r
+    assert "Labyrinth reserved since the last check" in snaps["reserved"]["reason"]
+    assert f"${est:.2f}" in snaps["reserved"]["reason"] and "rounded up" in snaps["reserved"]["reason"]
+    for k in ("recorded", "unknown"):  # nothing known about a reservation or the PRD: no such claim
+        assert not any(w in snaps[k]["reason"] for w in ("PRD", "reserved", "rounded up", "estimate:")), k
+    assert "would still not fit" in guard.evaluate(guard.Ledger(38.0, 1.0, False)).reason
+    assert "exceeds the $40.00 ceiling" in snaps["over"]["reason"] and "Only $2.64 is left" in snaps["over"]["reason"]
+    assert "Use replay" in snaps["over"]["reason"] and "next slot (15 min)" in snaps["over"]["reason"]
+    assert snaps["approved"]["reason"].startswith("Budget guard approves") and "leaves $29.25" in snaps["approved"]["reason"]
+    assert "hard timeout of 1500 s" in snaps["approved"]["reason"] and snaps["approved"]["slotFits"] is True
+    assert "not read from the ledger" in decisions["unusable"].headline
+    assert "fixes or restores the file" in snaps["unusable"]["reason"]
+    # the rehearsal allocation is named as such, never as a "slot"
+    reh = guard.evaluate(guard.Ledger(39.0, 0.0, True), slot_min=pricing.REHEARSAL_H * 60.0, setups=guard.REHEARSAL_SETUPS,
+                         label="rehearsal allocation")
+    assert "rehearsal allocation" in reh.reason and "slot" not in reh.reason
+
+
+def test_L1_ledger_store_records_where_pending_came_from(qualified_template, tmp_path, validator):
+    """D-063 review: with no ledger.json the PRD's provisionally posted $8.10 is pending; the served reason says so and
+    never calls it a guard estimate or a reservation. A reservation is written down as one and read back as one."""
+    tmp_path = tmp_path / "state"
+    shutil.copytree(qualified_template, tmp_path)
+    (tmp_path / "ledger.json").unlink()
+    svc = service.LiveService(state_dir=tmp_path, availability_check=available)
+    st = svc.status()
+    assert_valid(validator, st)
+    assert st["mode"] == "idle"
+    r = st["budget"]["reason"]
+    assert st["budget"]["pendingUsd"] == 8.10 and "PRD's provisionally posted figure" in r and "$8.10" in r
+    assert "not a Labyrinth estimate" in r and "reserved" not in r and "rounded up" not in r
+    assert st["reason"].count("Budget guard refused") == 1 and "PRD" not in st["reason"]  # the short form at top level
+    store = service.LedgerStore(tmp_path / "ledger.json")
+    store.save(guard.Ledger(8.10, 0.0, True).reserve(guard.slot_estimate_usd()))
+    assert json.loads((tmp_path / "ledger.json").read_text())["pendingSource"] == "reserved"
+    assert store.load().source == guard.SOURCE_RESERVED
+    assert "Labyrinth reserved since the last check" in svc.status()["budget"]["reason"]
+    (tmp_path / "ledger.json").write_text('{"billedUsd": 8.1, "pendingUsd": 0.0, "reconciled": false}')
+    assert store.load().source == guard.SOURCE_RECORDED
+    assert "not marked as checked" in svc.status()["budget"]["reason"]
+    store.save(guard.Ledger(8.10, 0.0, True))
+    assert "pendingSource" not in json.loads((tmp_path / "ledger.json").read_text())
+
+
 def test_L1_hard_timeout_is_planned_duration_capped_by_remaining_budget():
     d = guard.evaluate(guard.Ledger(8.10, 0.0, True))
     assert d.approved and d.hard_timeout_s == int((15 + 5 + 5) * 60)
@@ -2560,7 +2637,8 @@ def test_L1_an_unusable_ledger_is_reported_as_the_whole_budget_spent_never_as_ze
     assert st["mode"] == gate
     ceiling = pricing.CEILING_USD
     assert st["budget"] == {"ceilingUsd": ceiling, "billedUsd": ceiling, "pendingUsd": 0.0,
-                            "slotEstimateUsd": guard.slot_estimate_usd(), "slotFits": False, "hardTimeoutS": 0}
+                            "slotEstimateUsd": guard.slot_estimate_usd(), "slotFits": False, "hardTimeoutS": 0,
+                            "reason": guard.evaluate(guard.Ledger(float("nan"), 0.0, True)).reason}
     assert "Budget guard refused: ledger.json is unusable" in st["reason"] and "not read from the ledger" in st["reason"]
     assert st["reason"].count("Budget guard refused") == 1
 

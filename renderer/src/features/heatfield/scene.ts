@@ -389,6 +389,8 @@ export interface SceneLabels {
  * the other visible plates and of the D labels already placed; `hidden[k]` (plate k behind the torus, HF3-2) hides
  * label k. "Slice φ …" goes beyond the first of `sliceTargets` it fits the view from (DZ3-1), clear of every visible
  * D label and plate; when it fits from none, beyond the first (clamped into the view).
+ * W7(a): `reserved` are the scene's own controls drawn over it (Reset view, the zoom/expand toolbar, the core-slice lens),
+ * in the same px; every label is pushed clear of them like any other obstacle, so none hides under a button.
  */
 export function layoutSceneLabels(
   plates: readonly PlateGeometry[],
@@ -397,6 +399,7 @@ export function layoutSceneLabels(
   project: Projector,
   view: Viewport,
   plateLabel = LABEL,
+  reserved: readonly ScreenBox[] = [],
 ): SceneLabels {
   const plateTargets: LabelTarget[] = plates.map((p) => ({ shapes: [p.fill.positions, p.edge.positions], end: p.outerEnd, anchor: p.anchor }));
   const plateBoxes = plateTargets.map((t) => {
@@ -406,12 +409,12 @@ export function layoutSceneLabels(
   const labels: ScreenBox[] = [];
   const placed = plateTargets.map((t, k) => {
     const others = plateBoxes.filter((_, i) => i !== k && !hidden[i]);
-    const place = placeLabel(t, project, plateLabel, [...labels, ...others], view);
+    const place = placeLabel(t, project, plateLabel, [...labels, ...others, ...reserved], view);
     const visible = place.visible && !hidden[k];
     if (visible) labels.push(place.box);
     return { ...place, visible };
   });
-  const obstacles = [...labels, ...plateBoxes.filter((_, i) => placed[i]!.visible)];
+  const obstacles = [...labels, ...plateBoxes.filter((_, i) => placed[i]!.visible), ...reserved];
   let slice: LabelPlacement | null = null;
   for (const t of sliceTargets) {
     const place = placeLabel(t, project, SLICE_LABEL, obstacles, view);

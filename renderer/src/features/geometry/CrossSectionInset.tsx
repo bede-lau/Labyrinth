@@ -32,7 +32,7 @@ export function CrossSectionInset({ tube, boundary, centre, section = tube.cross
         aria-labelledby={`${id}-t`}
         aria-describedby={`${id}-d`}
       >
-        <title id={`${id}-t`}>{`Cross-section at ζ = ${zeta}°: sampled ρ 0.8 surface and plasma boundary, R and Z in metres`}</title>
+        <title id={`${id}-t`}>{`Slice at φ = ${zeta}°: sampled ρ 0.8 surface and plasma boundary, R and Z in metres`}</title>
         <desc id={`${id}-d`}>
           {`Solid line: the sampled flux surface (ρ 0.8). Dashed line: the plasma boundary (s = 1)${boundary ? '' : ', not available'}. ` +
             (showCentre ? `Dot: the tube centre at R ${formatNumber(centre.R, 3)} m, Z ${formatNumber(centre.Z, 3)} m.` : '')}

@@ -6,7 +6,8 @@ import { particleColours, type ParticleTracks } from './particleTracks';
 /** Divertors taking less than this (MW) carry no plasma to judge (the power panel's threshold). */
 const MIN_MW = 0.005;
 
-export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulation; tracks: ParticleTracks; followed: number | null; onFollow: (id: number | null) => void}) {
+/** `started` (W12): whether the plasma is on; before it, Follow has nothing to follow, so the buttons wait (with a tooltip). */
+export function ParticleReadout({sim, tracks, followed, onFollow, started = true}: {sim: Simulation; tracks: ParticleTracks; followed: number | null; onFollow: (id: number | null) => void; started?: boolean}) {
   const [rows,setRows] = useState(() => tracks.read());
   const judge = (): TargetRegime[] => sweepRegimes(sim.model, sim.state.n, sim.coils, sim.f, sim.correction, MIN_MW).regimes;
   const [regimes, setRegimes] = useState(judge);
@@ -36,11 +37,12 @@ export function ParticleReadout({sim, tracks, followed, onFollow}: {sim: Simulat
         is the load on the divertor each tracer is passing.
       </p>;
     })()}
-    <div className="particle-readout__scroll" tabIndex={0} role="region" aria-label="Plasma particles table"><table><thead><tr><th>Tracer</th><th>Near</th><th>Divertor peak flux<br/>MW/m² (model)</th><th>|B| (T)</th><th>T (keV, model)</th></tr></thead>
+    <div className="particle-readout__scroll" tabIndex={0} role="region" aria-label="Plasma particles table"><table><thead><tr><th title="A marked particle drawn so you can follow its path round the ring">Tracer</th><th>Near</th><th title="The peak heat load (model) on the divertor the tracer is passing">Peak flux<br/>MW/m² (model)</th><th>|B| (T)</th><th title="Plasma temperature at the tracer (model), in kilo-electronvolts: 1 keV is about 11.6 million K">T (keV,<br/>model)</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><button type="button" className="tracer-pick" aria-label={'Follow particle P'+row.id}
-          title={'Follow particle P'+row.id} aria-pressed={followed === row.id}
-          onClick={() => onFollow(followed === row.id ? null : row.id)}>
+          title={started ? 'Follow particle P'+row.id+': highlight it and its divertor in the 3D view' : 'Start the plasma to follow a particle'}
+          aria-pressed={followed === row.id} aria-disabled={!started || undefined}
+          onClick={() => { if (started) onFollow(followed === row.id ? null : row.id); }}>
           <i style={{background: particleColours[row.id-1]}}/>P{row.id}
         </button></th>
         <td>{'D'+(row.from+1)}{regimes[row.from] === 'detached' && <small className="geo-detached" data-testid={'tracer-detached-'+row.id}> detached</small>}{regimes[row.from] === 'near' && <small className="geo-outside" data-testid={'tracer-near-'+row.id}> outside the attached model (near detachment)</small>}</td><td>{row.flux.toFixed(2)}</td>

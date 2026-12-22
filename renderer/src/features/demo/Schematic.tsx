@@ -51,6 +51,28 @@ export const HALO_KEY_BORDER = { more: 'solid', less: 'dashed' } as const;
 /** The status the banner names a tile for (its target ring takes that status's colour). */
 export type TargetTone = 'warning' | 'overheating' | 'recovering';
 
+/** The drawing's box (drawing units): the tiles' labels and target rings fit inside it. */
+export const SCHEMATIC_VIEWBOX = { x: -318, y: -236, w: 636, h: 472 } as const;
+/** Radius of the tile centres, and of the target ring round the tile the banner names (it pulses up to ×TARGET_PULSE). */
+const TILE_R = 196;
+export const TARGET_R = 40;
+export const TARGET_PULSE = 1.08;
+/** Gap (drawing units) between a tile's target ring at its largest and the tile's label. */
+const LABEL_GAP = 6;
+
+/**
+ * Where a tile's temperature and name go: beside the tile on its outer side (left of the left-hand tiles, right of the
+ * right-hand ones), clear of the tile's target ring even at the top of its pulse, so the ring never runs through a number.
+ */
+export function tileLabelPlacement(u: number): { tileX: number; tileY: number; x: number; y: number; anchor: 'start' | 'end' } {
+  const a = angleOf(u % 5) + sideOffset(u);
+  const [tileX, tileY] = pol(TILE_R, a);
+  const right = Math.cos(a * RAD) >= 0;
+  const dx = TARGET_R * TARGET_PULSE + LABEL_GAP;
+  // The temperature's baseline just under the tile's centre line, the name under it: the pair is centred on the tile.
+  return { tileX, tileY, x: tileX + (right ? dx : -dx), y: tileY + 3, anchor: right ? 'start' : 'end' };
+}
+
 /** Stream runs from the plasma edge to the tile, along the local x axis (drawing units). */
 const S0 = 112, S1 = 176;
 /** Chevron spacing (drawing units) at full power, and how fast they travel (units/s) at full power. */
@@ -92,11 +114,11 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, cues, 
         <span className={`demo-field-chip${corrected ? ' is-on' : ''}`} data-testid="demo-field-chip">
           <svg viewBox="0 0 16 16" aria-hidden="true" className="demo-field-chip__icon"><circle cx="8" cy="8" r="5.5" /><path d="M2 8h12" /></svg>
           {corrected
-            ? <span>Magnetic field: <b>corrected</b> — control coils {formatNumber(icc, 0)} A</span>
+            ? <span>Magnetic field: <b>corrected</b> — control coils {formatNumber(icc, 0)}{'\u00a0'}A</span>
             : <span>Magnetic field: <b>partly corrected</b> — control coils off</span>}
         </span>
       </figcaption>
-      <svg viewBox="-318 -262 636 524" className="demo-schematic__svg" role="img"
+      <svg viewBox={`${SCHEMATIC_VIEWBOX.x} ${SCHEMATIC_VIEWBOX.y} ${SCHEMATIC_VIEWBOX.w} ${SCHEMATIC_VIEWBOX.h}`} className="demo-schematic__svg" role="img"
         aria-label={`Schematic of the machine from above. Plasma ${heating ? 'heated' : 'not heated'}; control coils ${corrected ? 'on, reshaping the magnetic field' : 'off'}.`}>
         <defs>
           {/* The chevrons stay inside their stream: a clip in each stream's own (rotated) frame. */}
@@ -157,20 +179,15 @@ export function Schematic({ temps, powersMW, refMW, coilsA, icc, heating, cues, 
         {/* Divertor tiles, with the temperature beside each. */}
         {UNIT_IDS.map((id, u) => {
           const a = angleOf(u % 5) + sideOffset(u);
-          const [x, y] = pol(196, a);
+          const { tileX: x, tileY: y, x: lx, y: ly, anchor } = tileLabelPlacement(u);
           const T = temps[u]!;
           const hot = T >= TM5H_LIMIT_C;
           const cue = cues?.[u] ?? null;
-          // The number sits just outside the tile; on the sides it reads outward from it.
-          const c = Math.cos(a * RAD);
-          const anchor = c > 0.45 ? 'start' : c < -0.45 ? 'end' : 'middle';
-          const [lx, ly0] = pol(anchor === 'middle' ? 236 : 226, a);
-          const ly = anchor === 'middle' ? ly0 + (Math.sin(a * RAD) > 0 ? 8 : -6) : ly0;
           const tile = `translate(${x} ${y}) rotate(${a + 90})`;
           return <g key={id}>
             <title>{`Divertor ${(u % 5) + 1} ${u >= 5 ? 'top' : 'bottom'}: ${formatNumber(T, 0)} °C`}</title>
             {/* The tile the banner names: a pulsing round target (round, so it is never read as a change halo). */}
-            {target?.unit === u && <circle cx={x} cy={y} r={50} className={`demo-tile-target demo-tile-target--${target.tone}`} data-testid={`demo-target-${id}`} />}
+            {target?.unit === u && <circle cx={x} cy={y} r={TARGET_R} className={`demo-tile-target demo-tile-target--${target.tone}`} data-testid={`demo-target-${id}`} />}
             {/* After a switch: a soft pulsing glow and a crisp ring, solid and warm for more heat, dashed and cool for less
                 (the solid thick red border on the tile itself means over the limit). */}
             {cue && <g key={`h${changeSeq}`} className={`demo-tile-halo demo-tile-halo--${cue}`} data-testid={`demo-halo-${id}`} data-cue={cue}>

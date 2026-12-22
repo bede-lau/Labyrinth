@@ -1,0 +1,9 @@
+/* Plain-words glossary expander and hover terms (D-063). Tokens only. Prefix: gl-. */
+.gl-glossary { margin-top: var(--lab-space-3); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); }
+.gl-glossary > summary { color: var(--lab-color-accent-text); font-weight: var(--lab-font-weight-medium); }
+.gl-glossary dl { display: grid; gap: var(--lab-space-2); margin: var(--lab-space-2) 0 0; padding: var(--lab-space-3) var(--lab-space-4); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface-sunken); }
+.gl-glossary__row { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--lab-space-3); }
+.gl-glossary dt { color: var(--lab-color-text); font-weight: var(--lab-font-weight-semibold); }
+.gl-glossary dd { margin: 0; color: var(--lab-color-text); }
+@media (max-width: 550px) { .gl-glossary__row { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.gl-term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }

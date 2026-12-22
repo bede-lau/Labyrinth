@@ -4,20 +4,31 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import type { HeatfieldArtifact } from '../heatfield/types';
-import { HottestChart } from './Readouts';
+import { CHART_DEFAULT_SIZE, HottestChart, hottestUnit } from './Readouts';
 import { DemoSim } from './demoSim';
 
 const trace = Array.from({ length: 301 }, (_, t) => ({ t, hottestC: 30 + 711 * (1 - Math.exp(-t / 60)) }));
 const num = (el: Element, a: string) => Number(el.getAttribute(a));
 
-test('A7 the limit label sits at the left end just under the dashed line, on a halo, and the loop-on label above the curve', () => {
+test('D3 the limit is named where the curve cannot strike through it: a red "650" tick left of the plot and a key in the header; the loop-on label above the curve', () => {
   render(<HottestChart trace={trace} events={[{ t: 60, on: true }]} nowS={300} />);
-  const limitLine = document.querySelector('.demo-chart__limit')!;
+  const limitLine = document.querySelector('.demo-chart__svg .demo-chart__limit')!;
   const limit = screen.getByTestId('demo-chart-limit-label');
-  expect(limit).toHaveAttribute('text-anchor', 'start');
-  expect(num(limit, 'x')).toBeLessThan(num(limitLine, 'x1') + 10);
-  expect(num(limit, 'y')).toBeGreaterThan(num(limitLine, 'y1'));
-  expect(limit).toHaveClass('demo-chart__halo');
+  expect(limit).toHaveTextContent(/^650$/);
+  // In the axis gutter (right-aligned before the plot's left edge), level with the limit line.
+  expect(limit).toHaveAttribute('text-anchor', 'end');
+  expect(num(limit, 'x')).toBeLessThan(num(limitLine, 'x1'));
+  expect(Math.abs(num(limit, 'y') - num(limitLine, 'y1'))).toBeLessThan(6);
+  // Every point of the curve is right of the plot's left edge, so it can never cross the gutter label.
+  const xs = document.querySelector('.demo-chart__line')!.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
+  expect(Math.min(...xs)).toBeGreaterThanOrEqual(num(limitLine, 'x1') - 0.05);
+  // The words are in the header key, outside the drawing; the drawing holds no "650 °C limit" text.
+  expect(screen.getByTestId('demo-chart-limit-key')).toHaveTextContent('650 °C limit');
+  expect(screen.getByTestId('demo-chart-limit-key').closest('svg')).toBeNull();
+  expect(document.querySelector('.demo-chart__svg')!.textContent).not.toMatch(/limit/);
+  // No "600" tick beside the red "650", so the two never crowd each other.
+  const ticks = [...document.querySelectorAll('.demo-chart__tick:not(.demo-chart__xtick)')].map((t) => t.textContent);
+  expect(ticks).toEqual(['0', '200', '400', '800']);
   const on = screen.getByTestId('demo-chart-event-label');
   expect(on).toHaveAttribute('text-anchor', 'start');
   // Its baseline sits above the highest point of the curve (smaller y is higher).
@@ -90,7 +101,7 @@ test('A7 forecast: a dashed path from now forward with an amber-classed dot wher
   const dot = screen.getByTestId('demo-chart-cross');
   expect(dot).toHaveClass('demo-chart__cross--warning');
   expect(dot).not.toHaveClass('demo-chart__cross--recovering');
-  const limitY = Number(document.querySelector('.demo-chart__limit')!.getAttribute('y1'));
+  const limitY = Number(document.querySelector('.demo-chart__svg .demo-chart__limit')!.getAttribute('y1'));
   expect(Number(dot.getAttribute('cy'))).toBeCloseTo(limitY, 6);
   // At the computed crossing time: the axis is 0–5 min over 64..548.
   const tCross = sim.t + sim.secondsToLimit()!;
@@ -121,4 +132,43 @@ test('A7 forecast: with a forecast the window reaches 2 min past now, so the for
   expect(ticks[ticks.length - 1]).toBe('17');
   const pts = screen.getByTestId('demo-chart-forecast').getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
   expect(Math.max(...pts) - Math.min(...pts)).toBeGreaterThan(80);
+});
+
+test('D3/D4 the chart is drawn at its box size (true-px text, no letterboxing), taller by default, with fewer minute labels when narrow', () => {
+  // Without a layout (jsdom): the default size, taller than the old 560 x 160.
+  const { unmount } = render(<HottestChart trace={trace} events={[]} nowS={300} />);
+  const svg = () => document.querySelector('.demo-chart__svg')!;
+  expect(svg().getAttribute('viewBox')).toBe(`0 0 ${CHART_DEFAULT_SIZE.w} ${CHART_DEFAULT_SIZE.h}`);
+  expect(CHART_DEFAULT_SIZE.h).toBeGreaterThanOrEqual(200);
+  unmount();
+  // With a layout: a phone-sized box of 330 x 200 px.
+  class FakeRO {
+    cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+    observe() { this.cb([{ contentRect: { width: 330, height: 200 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver); }
+    disconnect() {}
+    unobserve() {}
+  }
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  try {
+    const long = Array.from({ length: 901 }, (_, t) => ({ t, hottestC: 600 }));
+    render(<HottestChart trace={long} events={[]} nowS={900} />);
+    expect(svg().getAttribute('viewBox')).toBe('0 0 330 200');
+    expect(svg().getAttribute('width')).toBe('330');
+    expect(svg().getAttribute('height')).toBe('200');
+    // The 10 min window (5 → 15 min) would put the minutes ~25 px apart: only every other one is labelled.
+    const xt = [...document.querySelectorAll('.demo-chart__xtick')].map((t) => Number(t.textContent));
+    expect(xt).toEqual([6, 8, 10, 12, 14]);
+    const xs = [...document.querySelectorAll('.demo-chart__xtick')].map((t) => Number(t.getAttribute('x')));
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(28);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('D6 the hottest unit is named only when it stands out at the shown precision', () => {
+  expect(hottestUnit([30, 30, 30])).toBeNull();
+  expect(hottestUnit([30.2, 29.9, 30.1])).toBeNull(); // all read 30°
+  expect(hottestUnit([30, 31, 30])).toBe(1);
+  expect(hottestUnit([600, 741, 741])).toBeNull();
 });

@@ -281,3 +281,7 @@
 .auto-feedback input::before { content: ''; display: block; margin: .12rem; height: .79rem; width: .79rem; border-radius: 50%; background: var(--lab-color-text-muted); }
 .auto-feedback input:checked { background: var(--lab-color-text); }
 .auto-feedback input:checked::before { transform: translateX(.8rem); background: var(--lab-color-surface); }
+
+/* W7(a): the overlay (core-slice lens, hover read-outs) adds no box of its own; HeatScene reads its children's boxes so
+   the labels keep clear of them. The labels stay pointer-transparent (a drag that starts on one still turns the view). */
+.hf-scene__overlay { display: contents; }

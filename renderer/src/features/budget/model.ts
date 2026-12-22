@@ -115,6 +115,8 @@ export interface GuardView {
   slotFits: boolean;
   hardTimeoutS: number | null;
   mode: string;
+  /** D-063: the guard's own plain-language reason (`budget.reason`), when the API gives one. */
+  reason: string | null;
 }
 
 /** The live budget guard's own numbers — only when /api/live/status answered. */
@@ -132,6 +134,7 @@ export function guardView(s: LiveState): GuardView | null {
     slotFits: b.slotFits,
     hardTimeoutS: b.hardTimeoutS ?? null,
     mode: s.data.mode,
+    reason: b.reason?.trim() || null,
   };
 }
 
@@ -159,8 +162,12 @@ export function guardSegments(g: GuardView): { segments: GuardSegment[]; overUsd
   return { segments, overUsd };
 }
 
-/** The guard's own refusal clause ("Budget guard refused: …") when the status reason carries one. */
-export function guardRefusal(reason: string | null | undefined): string | null {
+/**
+ * The guard's own refusal: `budget.reason` (D-063) when the API gives one, else the refusal clause ("Budget guard
+ * refused: …") when the status reason carries one.
+ */
+export function guardRefusal(reason: string | null | undefined, budgetReason: string | null = null): string | null {
+  if (budgetReason) return budgetReason;
   const i = (reason ?? '').indexOf('Budget guard refused:');
   return i < 0 ? null : (reason as string).slice(i).trim();
 }

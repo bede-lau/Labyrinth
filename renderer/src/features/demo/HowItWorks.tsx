@@ -13,6 +13,7 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
   const inWindow = n.onsetMW.trim <= ECRH_HEATING_MW && ECRH_HEATING_MW < n.onsetMW.cc;
   return (
     <div className="demo-how">
+      <div className="demo-how__story">
       <section>
         <h2>What you're looking at</h2>
         <p>
@@ -45,19 +46,20 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
       <section data-testid="demo-how-signs">
         <h2>Signs on the screen</h2>
         <ul>
-          <li>The grey dashed line on the chart is the model's forecast of the hottest divertor; a dot marks where it would cross {TM5H_LIMIT_C} °C.</li>
+          <li>The dashed line on the chart is the model's forecast of the hottest divertor; a dot appears only where it is forecast to cross {TM5H_LIMIT_C} °C.</li>
           <li>The draining bar and clock in the banner are the model's prediction of the experiment time left until that crossing (amber), or until every tile is back under (blue).</li>
           <li>A solid ring round a tile: it now gets more heat. A dashed ring: less.</li>
           <li>A circle marks the divertor the banner names, on the drawing and the thermometers; a glowing switch is the one that fixes it.</li>
           <li>A coil lights up while it carries current; + and − show the current's direction.</li>
         </ul>
       </section>
+      </div>
       <section className="demo-how__small-print">
         <h2>The honest small print</h2>
         <ul>
           <li>
             This is a <b>model</b> built from measurements made on the Wendelstein 7-X stellarator, running in your browser. It is not a
-            live machine. Scenario: {ECRH_HEATING_MW} MW of microwave (ECRH) heating, of which a fraction {formatNumber(fRad, 1)} is radiated
+            live machine. Scenario: {ECRH_HEATING_MW} MW of ECRH (heating by microwaves), of which a fraction {formatNumber(fRad, 1)} is radiated
             away before it reaches the divertors; cooling water at {whole(Tcool)} °C. The tile shown is the divertor's middle tile (W7-X's
             &ldquo;TM5h&rdquo;); the divertor's main targets{mainLimitC !== null ? ` are rated for ${whole(mainLimitC)} °C and` : ''} are not shown here.
           </li>
@@ -67,7 +69,7 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
           </li>
           <li data-testid="demo-how-window">
             Real W7-X operation has not shown this yet: Naujoks et al. 2026 report this tile &ldquo;loaded to the limit in almost all plasma
-            discharges&rdquo;, despite use of the trim and control coils. In this model, below{' '}
+            discharges&rdquo;, despite use of the trim and control coils (trim coils: extra magnets that already even out the field in part; on throughout here). In this model, below{' '}
             <span className="lab-num">{formatNumber(n.onsetMW.trim, 1)}</span> MW the tile stays under {TM5H_LIMIT_C} °C without the control
             coils; between <span className="lab-num">{formatNumber(n.onsetMW.trim, 1)}</span> and{' '}
             <span className="lab-num">{formatNumber(n.onsetMW.cc, 1)}</span> MW the coils are needed and enough (the demo runs at{' '}
@@ -82,13 +84,13 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
             (an assumption).
           </li>
           <li>
-            The {TM5H_LIMIT_C} °C limit and the tiles' warm-up (time constant {TM5H_TAU_S} s, &ldquo;thermal equilibrium within about 3
+            The {TM5H_LIMIT_C} °C limit and the tiles' warm-up (time constant {TM5H_TAU_S} s: how fast a tile warms; &ldquo;thermal equilibrium within about 3
             minutes&rdquo;) are from Naujoks et al., Contrib. Plasma Phys. (2026). A single time constant is a simplification: a real tile
             surface warms faster at first.
           </li>
           <li data-testid="demo-how-uncertainty">
-            Uncertainty: the heat load on the tile comes from a published computer calculation (EMC3-Lite, Naujoks et al. 2026), read as{' '}
-            {formatNumber(n.peak, 1)} MW/m² and uncertain between {formatNumber(lo, 1)} and {formatNumber(hi, 1)} MW/m². Across that range the hottest
+            Uncertainty: the heat load on the tile comes from a published computer calculation (EMC3-Lite, a computer model of where the heat lands; Naujoks et al. 2026), read as{' '}
+            {formatNumber(n.peak, 1)} MW/m² (megawatts of heat per square metre of tile) and uncertain between {formatNumber(lo, 1)} and {formatNumber(hi, 1)} MW/m². Across that range the hottest
             middle tile settles at <span className="lab-num">{whole(n.band.off[0])}–{whole(n.band.off[1])} °C</span> with the loop off and{' '}
             <span className="lab-num">{whole(n.band.on[0])}–{whole(n.band.on[1])} °C</span> with it on.
             {n.band.off[0] < TM5H_LIMIT_C && ' At the low end nothing would overheat even without the loop;'}

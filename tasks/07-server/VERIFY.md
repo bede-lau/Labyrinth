@@ -605,3 +605,55 @@ Line numbers are those of commit `3faed3a`. No new defect found in `main/labyrin
   uncheckable here.
 
 Verdict: PASS
+
+## Run 4 — whole task
+Verifier run: 2026-12-22, commit 6b2ea94
+
+Tree state: the D-063 changes are uncommitted on base 6b2ea94 (branch control-loop-hysteresis); other engineers were still editing `renderer/src/features/heatfield/**` and `live-gx/**`, which this run ignores except where stated. Windows, no WSL: `verify.sh` was NOT run; the native commands below stand in. Python used `PYTHONUTF8=1 PYTHONPATH=<S>\pydeps;<S>\plug` with `-p winsig`. Safety: nothing was launched, no POST was sent to `/api/live/launch`, no Modal credentials exist.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Server serves on 127.0.0.1:8787, stdlib only | `test_H1_*` | the running server answers on 127.0.0.1:8787; 8 H1 tests need POSIX signals and fail natively, identically on base 6b2ea94 (Findings 1) | PASS (platform caveat in Findings) |
+| H2 | `/api/health` ok and version | `test_H2_*` | `curl /api/health` returned `{"ok": true, "version": "0.1.0"}` | PASS |
+| H3 | `/api/live/status` schema-valid | `test_H3_*` | live response validated with jsonschema against the modified `live-status.schema.json`, includes `budget.reason` | PASS |
+| H4 | SSE stream of snapshots | `test_H4_*` | `curl -N /api/live/stream` printed `data: {schemaVersion 1, mode unavailable, ...}` | PASS |
+| H5 | Launch needs exact confirmed cost and a passing guard | `test_H5_launch_requires_exact_confirmed_cost_and_passing_guard` (passes; new asserts: approved reason starts `Budget guard approves`; after a stop the served reason starts `Budget guard refused: ledger not reconciled`, names Modal's usage page and Labyrinth's own reservation) | mutation: scratch copy without `budget.reason` makes this test fail; no POST to launch was sent live (safety) | PASS |
+| H6 | Artifacts served with traversal protection | `test_H6_*` | `curl --path-as-is /artifacts/../data/raw/x` gave 404; `/artifacts/%2e%2e/main/tests/test_server.py` gave 404; `/artifacts/budget.json` gave 200; the symlink test fails natively (Windows symlink privilege), identically on base | PASS (platform caveat in Findings) |
+
+### Real output
+```
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1
+99 passed, 134 deselected in 9.26s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L2 or L3 or L4 or L5"
+31 passed, 202 deselected in 7.43s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L7 or L8 or L11"
+28 passed, 205 deselected in 8.77s
+$ python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py
+25 passed in 1.89s
+$ python -m pytest -q -p winsig main/tests/test_server.py
+15 failed, 21 passed in 13.41s      (same 15 H1/H6 platform failures as on base 6b2ea94, see Findings)
+$ python scripts/check_boundaries.py
+boundary: OK (302 files scanned)
+$ cd renderer; npx vitest run src/features/live-gx src/features/budget src/lib src/design
+ Test Files  19 passed (19)
+      Tests  1548 passed (1548)
+$ npx tsc --noEmit -p .          (exit 0)
+$ npm run -s build               (exit 0, built in 4.17s)
+$ curl http://127.0.0.1:8787/api/live/status | jsonschema-validate contracts/live-status.schema.json
+VALID; mode unavailable; budget = {ceilingUsd 40.0, billedUsd 0.0, pendingUsd 8.1, slotEstimateUsd 2.65, slotFits false, hardTimeoutS 1500,
+ reason "Budget guard refused: ledger not reconciled (billed $0.00, pending $8.10). No ledger.json has been recorded yet, so pending ($8.10)
+ is the PRD's provisionally posted figure: not a Modal bill and not a Labyrinth estimate. No slot may start, however much budget looks left,
+ until a person checks billed and pending against Modal's usage page and records them in ledger.json with reconciled set to true. If the
+ checked figures match these, the next slot ($2.65) would bring the total to $10.75 of the $40.00 ceiling, which fits."}
+$ Edge (playwright, channel msedge) http://localhost:5173/#/advance
+"Replay · $0" occurrences in body text: 1; visible line: "Budget guard: billed $0.00 + pending $8.10 of the $40.00 ceiling · next slot $2.65 ... · next slot refused by the budget guard: ledger not reconciled (billed $0.00, pending $8.10)"
+expanders: "Why? (the API's own words)", "Why refused?", "What do these words mean?"; "Why refused?" opened shows the full API reason above; non-GET requests sent: none; Launch shown disabled: Launch needs mode "idle"; the API reports "unavailable".
+```
+
+### Findings
+1. Platform, not regression: `main/tests/test_server.py` on the working tree gave 15 failed, 21 passed (H1 signal, shutdown, dead-stdout tests and `test_H6_symlink_escaping_artifacts_is_refused`). On `git archive 6b2ea94 main contracts artifacts` extracted to scratch the same 15 fail, plus one more (`test_H6_artifacts_served_with_path_traversal_protection`) only because the extract lacks `data/raw`; on the real tree that test passes. Identical failure set, so these are native-Windows limits.
+2. The only server-side change under D-063 is test assertions in test_server.py:266 and 293-299 plus the `reason` field coming from the live service; `labyrinth_main/server/` itself is unmodified.
+3. `verify.sh` not run (no WSL). Real Modal unverifiable.
+
+Verdict: PASS

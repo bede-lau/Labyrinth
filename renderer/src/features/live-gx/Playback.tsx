@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useViewActive } from '../../lib/viewActive';
 import { Stat, Unit, formatNumber, useResolvedTheme } from '../../design';
-import { PlotlyChart } from '../transport/PlotlyChart';
+import { PlotlyChart } from './PlotlyChart';
 import { FLUX_UNIT, TIME_UNIT, playFigure } from './chart';
 import { countUpTo, type PlaySeries } from './model';
 

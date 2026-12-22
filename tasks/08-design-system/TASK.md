@@ -17,7 +17,7 @@ design-lead (`renderer/src/design/`)
 | D1–D6 | `renderer/src/design/**/*.test.ts(x)` (D6 tests named `D6 …`) |
 
 ## Status
-DONE
+DONE: verified on the working tree on 6b2ea94 (D-063), 2026-12-22. See the final run in [VERIFY.md](VERIFY.md).
 
 Independent verification passed at `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

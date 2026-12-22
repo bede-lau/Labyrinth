@@ -748,3 +748,32 @@ test('DS-1 / DS-19 fixture rows reflow by the width of their card, and the scena
   // Money columns align right.
   expect(css).toMatch(/\.bg-compare__row\s*>\s*:not\(:first-child\)\s*\{[^}]*text-align:\s*right/);
 });
+
+test('V1 (D-063) the guard panel quotes budget.reason when the API gives one, explains "pending" on hover, and works without it', async () => {
+  const reason =
+    "Budget guard refused: ledger not reconciled (billed $0.00, pending $8.10). No person has checked the spend ledger against Modal's usage page since it was created or since the last reservation, so no new slot may start, however much budget looks left.";
+  const fresh = snap('unavailable', 'Live GX unavailable: no Modal credentials.', [], {
+    qualified: false,
+    budget: { ceilingUsd: 40, billedUsd: 0, pendingUsd: 8.1, slotEstimateUsd: 2.65, slotFits: false, hardTimeoutS: 1500, reason },
+  });
+  serve(fresh);
+  const first = render(<BudgetView livePollMs={60_000} />);
+  let guard = await screen.findByTestId('guard-live');
+  expect(within(guard).getByTestId('guard-fits')).toHaveTextContent(/^Next slot refused by the budget guard, not by the ceiling — replay only · hard timeout 1500 s$/);
+  expect(within(guard).getByTestId('guard-reason')).toHaveTextContent(`The guard’s reason: “${reason}”`);
+  // The existing disclosure stays.
+  expect(within(guard).getByTestId('guard-why')).toHaveTextContent('= $10.75 is within the $40.00 ceiling');
+  // "Pending" is not claimed to be a Labyrinth estimate: it may be the PRD's provisional figure (D-063 review).
+  expect(within(guard).getByText('Pending').closest('dt')).toHaveAttribute('title', expect.stringMatching(/^Money counted as possibly spent but not yet checked against Modal's bill: .*the PRD's provisional figure\. The guard's reason says which\.$/));
+  expect(within(guard).getByTestId('pending-meaning')).toHaveTextContent(/^Pending: Money counted as possibly spent/);
+  expect(guard).not.toHaveTextContent(/cautious estimate/);
+  first.unmount();
+
+  // Without budget.reason (an older backend) nothing is invented.
+  const { reason: _r, ...older } = fresh.budget;
+  serve({ ...fresh, budget: older });
+  render(<BudgetView livePollMs={60_000} />);
+  guard = await screen.findByTestId('guard-live');
+  expect(within(guard).queryByTestId('guard-reason')).toBeNull();
+  expect(within(guard).getByTestId('guard-why')).toBeInTheDocument();
+});

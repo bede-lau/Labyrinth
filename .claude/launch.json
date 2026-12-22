@@ -4,8 +4,24 @@
     {
       "name": "labyrinth-renderer",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "renderer", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "renderer",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "labyrinth-api",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-X",
+        "utf8",
+        "-c",
+        "import sys,runpy; sys.path.insert(0,'main'); runpy.run_module('labyrinth_main.server', run_name='__main__')"
+      ],
+      "port": 8787
     }
   ]
 }

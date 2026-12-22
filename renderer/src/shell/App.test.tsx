@@ -1,7 +1,10 @@
 import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { App } from './App';
-import { DEFAULT_ROUTE, ROUTES, sourceLabel } from './routes';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { THEME_STORAGE_KEY } from '../design';
+import { App, TAGLINE } from './App';
+import { DEFAULT_ROUTE, ROUTES, sourceHint, sourceLabel } from './routes';
 import type { LiveStatus } from '../lib/liveStatus';
 
 // The shell is tested on its own: each view is replaced by a marker so the shell's routing, the live-session bar
@@ -595,4 +598,81 @@ test('A7 the Demo is the default view and the first item in the nav (owner reque
   expect(navLinks()[0]).toHaveAttribute('href', '#/demo');
   expect(navLinks()[0]).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('view:demo')).toBeInTheDocument();
+});
+
+// --------------------------------------------------------------------------------------------- QA pass (newcomer)
+
+test.each([['#/demo/', 'demo'], ['#/forecast/', 'forecast'], ['#/locate/', 'locate']] as const)(
+  'S7 a trailing slash (%s) opens that view and the hash is normalised',
+  async (hash, id) => {
+    history.replaceState(null, '', hash);
+    render(<App />);
+    await waitFor(() => expect(location.hash).toBe(`#/${id}`));
+    expect(screen.getByText(`view:${id}`)).toBeInTheDocument();
+  },
+);
+
+test('S10 the header says in one short line what the app is for, beside the wordmark', () => {
+  render(<App pollMs={60_000} />);
+  const banner = within(screen.getByRole('banner'));
+  const tagline = banner.getByText(TAGLINE);
+  expect(tagline).toHaveClass('shell-tagline');
+  expect(TAGLINE.split(/\s+/).length).toBeLessThanOrEqual(8);
+  // One paragraph, the name first: no extra prose in the header.
+  expect(tagline.closest('.shell-wordmark')?.textContent).toBe(`Labyrinth ${TAGLINE}`);
+});
+
+test('S10 each non-replay source label under a tab explains itself in plain words on hover', () => {
+  render(<App pollMs={60_000} />);
+  // On the link itself, so the hint still shows on phones, where the source line is visually hidden.
+  const links = navLinks();
+  expect(links.map((l) => l.getAttribute('title'))).toEqual([sourceHint('model'), sourceHint('model'), sourceHint('live'), null, null]);
+  expect(sourceHint('model')).toMatch(/not measured W7-X data/);
+  expect(sourceHint('live')).toMatch(/Nothing starts without your confirmation/);
+  // The tooltip does not change what the link is called.
+  expect(navLinks()[1]).toHaveAccessibleName('W7-X Model illustrative model');
+});
+
+test('S2-S4 the header layout bands never hide a tab: the tabs get their own row, then wrap, instead of scrolling', () => {
+  const css = readFileSync(resolve(import.meta.dirname, 'shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const block = (query: string) => {
+    const start = css.indexOf(`@media (${query})`);
+    expect(start, query).toBeGreaterThanOrEqual(0);
+    let depth = 0;
+    for (let i = css.indexOf('{', start); i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) return css.slice(start, i);
+    }
+    return '';
+  };
+  // Below the one-row width the tabs move to a second row of their own, across the full width.
+  expect(block('max-width: 1179.98px')).toMatch(/\.shell-nav\s*\{[^}]*grid-column:\s*1 \/ -1/);
+  // On phones they wrap rather than scroll out of sight, and a long label wraps between words.
+  expect(block('max-width: 760px')).toMatch(/\.shell-nav__list\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(block('max-width: 520px')).toMatch(/\.shell-nav__link\s*\{[^}]*white-space:\s*normal/);
+  // Phones hide the source line from sight only: clipped, never display:none, so it stays in the link's name.
+  expect(block('max-width: 520px')).toMatch(/\.shell-nav__source\s*\{[^}]*clip:\s*rect\(0 0 0 0\)/);
+  expect(block('max-width: 520px')).not.toMatch(/\.shell-nav__source\s*\{[^}]*display:\s*none/);
+  // The assignments slot is budgeted on every view (no :has() or view-dependent rule), so the header keeps its height.
+  expect(css).not.toMatch(/:has\(/);
+});
+
+test('S2 the assignments slot stays just before the theme switch, inside the header actions', () => {
+  render(<App pollMs={60_000} />);
+  const radios = within(screen.getByRole('banner')).getByRole('radiogroup', { name: 'Colour theme' });
+  const slot = radios.previousElementSibling;
+  expect(slot).toHaveClass('shell-header__assignments');
+  expect(slot?.parentElement).toHaveClass('shell-header__actions');
+});
+
+test('S1 the inline start-up script in index.html restores the same key, and only light or dark (no drift from theme.ts)', () => {
+  const html = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).find((s) => s.includes('data-theme'));
+  expect(script, 'inline theme script').toBeDefined();
+  // It runs in <head>, before the module bundle, so a stored Dark paints dark from the first frame.
+  expect(html.indexOf(script!)).toBeLessThan(html.indexOf('</head>'));
+  expect(script).toContain(`getItem('${THEME_STORAGE_KEY}')`);
+  const accepted = [...script!.matchAll(/===\s*'([^']+)'/g)].map((m) => m[1]).sort();
+  expect(accepted).toEqual(['dark', 'light']);
+  expect(script).toMatch(/try\s*\{[\s\S]*\}\s*catch/);
 });

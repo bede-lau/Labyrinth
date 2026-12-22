@@ -22,6 +22,12 @@ function loadPlotly(): Promise<PlotlyApi> {
   return p;
 }
 
+/**
+ * The design system's chart config without Plotly's toolbar (V10, D-063): its eight buttons were tab stops between
+ * the replay controls and the rest of the page. Hover still works; the hidden caption carries every plotted value.
+ */
+export const chartConfig = () => ({ ...plotConfig(), displayModeBar: false });
+
 export interface PlotlyChartProps {
   data: PlotTrace[];
   layout: PlotLayout;
@@ -59,7 +65,7 @@ export function PlotlyChart({ data, layout, label, caption }: PlotlyChartProps) 
     loadPlotly()
       .then((Plotly) => {
         if (cancelled || !ref.current) return;
-        return Plotly.react(ref.current, data, layout, plotConfig());
+        return Plotly.react(ref.current, data, layout, chartConfig());
       })
       .then(
         () => !cancelled && setError(null),

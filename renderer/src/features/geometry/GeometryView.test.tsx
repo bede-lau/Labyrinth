@@ -143,7 +143,7 @@ test('G7 scene: gray closed surface (seam wrapped), selected tube coloured by |B
   const [lo, hi] = tubeById(g, 'bean').bmagRange;
   expect(lo).toBeLessThan(hi);
   expect(colorBarTicks()).toEqual([lo.toFixed(3), ((lo + hi) / 2).toFixed(3), hi.toFixed(3)]);
-  expect(bar).toHaveAccessibleName(`Colour bar: Bean (ζ = 0°) coloured by |B| / B_ref from ${lo.toFixed(3)} (dark) to ${hi.toFixed(3)} (light)`);
+  expect(bar).toHaveAccessibleName(`Colour bar: Bean (φ = 0°) coloured by |B| / B_ref from ${lo.toFixed(3)} (dark) to ${hi.toFixed(3)} (light)`);
   expect(screen.getByRole('list', { name: 'Scene key' })).toHaveTextContent(/start θ\* = −π.*centre θ\* = 0.*end θ\* = π/);
   await userEvent.click(controls);
   expect(controls.parentElement).not.toHaveAttribute('open');
@@ -167,7 +167,7 @@ test('G8 the header GPU assignments popup switches the scene, the |B| plot and t
   const bean = within(group).getByRole('button', { name: /Bean/ });
   expect(bean).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByTestId('scene')).toHaveAttribute('data-selected', 'bean');
-  expect(screen.getByRole('heading', { name: 'Cross-section at ζ = 0°' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Slice at φ = 0°' })).toBeInTheDocument();
 
   bean.focus();
   await user.keyboard('{Tab}{Enter}');
@@ -176,8 +176,8 @@ test('G8 the header GPU assignments popup switches the scene, the |B| plot and t
   expect(tri).toHaveFocus();
   expect(screen.getByTestId('scene')).toHaveAttribute('data-selected', 'triangular');
   expect(last<{ model: SceneModel }>(rec.scene).model.tubes.find((t) => t.selected)?.id).toBe('triangular');
-  expect(screen.getByRole('heading', { name: 'Cross-section at ζ = 36°' })).toBeInTheDocument();
-  expect(screen.getByRole('img', { name: /Cross-section at ζ = 36°/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Slice at φ = 36°' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /Slice at φ = 36°/ })).toBeInTheDocument();
 
   // Everything that depends on the tube follows the switch, not just the headings: the colour-bar range,
   // both inset curves and the centre marker are the triangular tube's (the fixture tubes differ in all of them).
@@ -187,26 +187,26 @@ test('G8 the header GPU assignments popup switches the scene, the |B| plot and t
   const [lo, hi] = triTube.bmagRange;
   expect(colorBarTicks()).toEqual([lo.toFixed(3), ((lo + hi) / 2).toFixed(3), hi.toFixed(3)]);
   expect(screen.getByRole('img', { name: /^Colour bar:/ })).toHaveAccessibleName(
-    `Colour bar: Triangular (ζ = 36°) coloured by |B| / B_ref from ${lo.toFixed(3)} (dark) to ${hi.toFixed(3)} (light)`,
+    `Colour bar: Triangular (φ = 36°) coloured by |B| / B_ref from ${lo.toFixed(3)} (dark) to ${hi.toFixed(3)} (light)`,
   );
   const triCentre = tubeMarkers(triTube)[1]!.sample;
   const wantTri = insetLayout(triTube.crossSection, g.surface.boundary!.triangular, { R: triCentre.R, Z: triCentre.Z }, INSET);
   const wantBean = insetLayout(beanTube.crossSection, g.surface.boundary!.bean, { R: 6, Z: 0 }, INSET);
   expect(wantTri.boundaryPath).not.toBe(wantBean.boundaryPath);
   expect(wantTri.sampledPath).not.toBe(wantBean.sampledPath);
-  const inset = screen.getByRole('img', { name: /Cross-section at ζ = 36°/ });
+  const inset = screen.getByRole('img', { name: /Slice at φ = 36°/ });
   expect(within(inset).getByTestId('inset-boundary')).toHaveAttribute('d', wantTri.boundaryPath!);
   expect(within(inset).getByTestId('inset-sampled')).toHaveAttribute('d', wantTri.sampledPath);
   const dot = inset.querySelector('circle.geo-inset__centre--triangular')!;
   expect(Number(dot.getAttribute('cx'))).toBeCloseTo(wantTri.centre.x, 6);
   expect(Number(dot.getAttribute('cy'))).toBeCloseTo(wantTri.centre.y, 6);
-  expect(screen.getByRole('list', { name: 'Scene key' })).toHaveTextContent('Bean (ζ = 0°), muted');
+  expect(screen.getByRole('list', { name: 'Scene key' })).toHaveTextContent('Bean (φ = 0°), muted');
 
   await user.keyboard('{Shift>}{Tab}{/Shift}{Enter}');
   expect(screen.getByTestId('scene')).toHaveAttribute('data-selected', 'bean');
   const [blo, bhi] = beanTube.bmagRange;
   expect(colorBarTicks()).toEqual([blo.toFixed(3), ((blo + bhi) / 2).toFixed(3), bhi.toFixed(3)]);
-  expect(within(screen.getByRole('img', { name: /Cross-section at ζ = 0°/ })).getByTestId('inset-boundary')).toHaveAttribute('d', wantBean.boundaryPath!);
+  expect(within(screen.getByRole('img', { name: /Slice at φ = 0°/ })).getByTestId('inset-boundary')).toHaveAttribute('d', wantBean.boundaryPath!);
 
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog', { name: 'GPU assignments' })).not.toBeInTheDocument();
@@ -262,7 +262,7 @@ test('G9 cross-section inset (solid sampled surface, dashed boundary) and |B|(θ
 
   serve(g);
   render(<GeometryView />);
-  const inset = await screen.findByRole('img', { name: /Cross-section at ζ = 0°.*R and Z in metres/ });
+  const inset = await screen.findByRole('img', { name: /Slice at φ = 0°.*R and Z in metres/ });
   expect(within(inset).getByTestId('inset-boundary')).toHaveAttribute('stroke-dasharray', '4 3');
   expect(within(inset).getByTestId('inset-sampled')).not.toHaveAttribute('stroke-dasharray');
   // The solid curve is the sampled surface and the dashed one the plasma boundary — not the other way round.

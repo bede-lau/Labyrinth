@@ -53,7 +53,7 @@ test('D-057 balance status: an idle line before Start; no numbers, no warning', 
   render(<DivertorBalanceStatus sim={sim} started={false} ids={IDS} />);
   const status = screen.getByTestId('divertor-balance-status');
   expect(status).toHaveAttribute('data-state', 'idle');
-  expect(status).toHaveTextContent('Divertor balance (model): shown once the plasma is started');
+  expect(status).toHaveTextContent('Main targets, divertor balance (model): shown once the plasma is started');
   expect(status).toHaveTextContent(`correction: trim coils ${formatNumber(P.trimCurrent.value, 0)} A + control coils ${formatNumber(P.controlCurrent.value, 0)} A`);
   expect(status).not.toHaveTextContent(/hottest|coolest|MW\/m²|overheat/i);
   expect(status).toHaveTextContent('per-discharge DC setting');
@@ -65,7 +65,7 @@ test('D-057 balance status just after Start, before heating reaches the edge: wa
   render(<DivertorBalanceStatus sim={sim} started ids={IDS} />);
   const status = screen.getByTestId('divertor-balance-status');
   expect(status).toHaveAttribute('data-state', 'waiting');
-  expect(status).toHaveTextContent('Divertor balance (model): no heating has reached the edge yet');
+  expect(status).toHaveTextContent('Main targets, divertor balance (model): no heating has reached the edge yet');
   expect(status).not.toHaveTextContent(/hottest|coolest|Rstd|uneven|overheat/i);
   // Once the heating reaches the edge, the reading appears.
   act(() => sim.advance(Math.round(2 / sim.model.params.dt)));
@@ -97,6 +97,8 @@ test('D-057 balance status once started: hottest and coolest model divertor (MW,
   expect(screen.getByTestId('balance-rstd')).toHaveTextContent(formatNumber(relativeStd(rows.map((r) => r.share)), 2));
   expect(relativeStd(rows.map((r) => r.share))).toBeGreaterThan(0.1); // uncorrected: visibly uneven
   expect(status).toHaveTextContent('Uneven, within rating');
+  // W3: the card names its part and that part's limit, so it never reads as a contradiction of the TM5h card.
+  expect(status).toHaveTextContent(`Main targets (rating ${formatNumber(sim.model.params.ratingMain, 0)} MW/m², tile limit ${formatNumber(sim.model.params.tileLimit, 0)} °C), divertor balance: Uneven, within rating`);
   expect(status).toHaveTextContent('(model)');
   expect(screen.getByTestId('balance-coils')).toHaveTextContent('no correction: trim and control coils 0 A');
   expect(status).toHaveTextContent('On W7-X the error-field correction is a per-discharge DC setting');

@@ -1343,6 +1343,55 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'Triangular' })).toHaveAttribute('aria-checked', 'true');
     expect(onChange.mock.calls.map((c) => c[0])).toEqual(['triangular', 'both', 'bean', 'both', 'triangular']);
   });
+  test('a partly disabled group keeps its one tab stop on a radio: the group itself is not focusable', () => {
+    render(<Seg />);
+    const group = screen.getByRole('radiogroup', { name: 'Field line' });
+    expect(group).not.toHaveAttribute('tabindex');
+    expect(group).not.toHaveAttribute('aria-disabled');
+    expect(group).not.toHaveAttribute('aria-activedescendant');
+  });
+  test('a fully locked group is still reached by Tab, names the option in force and why, and nothing changes it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <>
+        <button type="button">before</button>
+        <SegmentedControl
+          label="Heating"
+          value="today"
+          onChange={onChange}
+          describedBy="why"
+          options={[
+            { value: 'today', label: 'Today', disabled: true },
+            { value: 'ecrh', label: 'ECRH', disabled: true },
+            { value: 'full', label: 'Full', disabled: true },
+          ]}
+        />
+        <p id="why">Chosen per discharge: power off to change it.</p>
+      </>,
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Heating' });
+    const radios = within(group).getAllByRole('radio');
+    await user.tab();
+    await user.tab();
+    expect(group).toHaveFocus();
+    expect(group).toHaveAttribute('aria-disabled', 'true');
+    expect(group).toHaveAccessibleDescription('Chosen per discharge: power off to change it.');
+    const today = screen.getByRole('radio', { name: 'Today' });
+    expect(group.getAttribute('aria-activedescendant')).toBe(today.id);
+    expect(today.id).not.toBe('');
+    // Keys and clicks change nothing; focus stays on the group.
+    await user.keyboard('{ArrowRight}{ArrowDown}{End}{Home}{ArrowLeft} ');
+    await user.click(screen.getByRole('radio', { name: 'Full' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(today).toHaveAttribute('aria-checked', 'true');
+    // The options keep native `disabled`, so the locked styling (`.lab-seg__opt:disabled`, selected + ●) still applies.
+    for (const r of radios) expect(r).toBeDisabled();
+    expect(radios.filter((r) => r.tabIndex === 0)).toHaveLength(0);
+    // Exactly one tab stop: the next Tab leaves the group.
+    await user.tab();
+    expect(group).not.toHaveFocus();
+  });
   test('other keys are left alone (no selection change, default not prevented)', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

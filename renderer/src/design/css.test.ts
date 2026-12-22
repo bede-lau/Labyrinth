@@ -5,7 +5,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { NON_TEXT_MIN, SURFACE_PROPERTIES, TEXT_MIN, contrastPairs } from './contrastPairs';
-import { declared, drawnColorPairs, parseCss, rulesFor, splitTopLevel, type CssRule, type DrawnPair } from './cssRules';
+import { contrastRatio } from './color';
+import { compareSpecificity, declared, drawnColorPairs, parseCss, rulesFor, splitTopLevel, type CssRule, type DrawnPair } from './cssRules';
 import { THEMES, themeCssVars } from './tokens';
 
 const DESIGN = resolve(import.meta.dirname);
@@ -232,6 +233,50 @@ describe('DS-18 / F6: the segment focus ring is whole and separated from the fil
       );
     });
     expect(offenders.map((r) => r.selectors.join(', '))).toEqual([]);
+  });
+});
+
+describe('W2: a locked (disabled) segment stays readable, and the selected one in force is plain to see', () => {
+  const disabled = '.lab-seg__opt:disabled';
+  const lockedSelected = ".lab-seg__opt[aria-checked='true']:disabled";
+  const all = (sel: string) => rulesFor(components, sel, null);
+  test('no segment rule strikes text through; a disabled option is reduced emphasis with the not-allowed cursor', () => {
+    const segRules = components.filter((r) => r.selectors.some((s) => s.includes('.lab-seg')));
+    expect(segRules.filter((r) => /line-through/.test(r.decl['text-decoration'] ?? '') || /line-through/.test(r.decl['text-decoration-line'] ?? ''))).toEqual([]);
+    expect(declared(components, disabled, 'cursor')).toBe('not-allowed');
+    expect(declared(components, disabled, 'color')).toBe('var(--lab-color-text-subtle)');
+  });
+  test('selected + disabled keeps the selected fill and its text pair, and outranks the plain disabled rule', () => {
+    expect(all(lockedSelected)).toHaveLength(1);
+    expect(declared(components, lockedSelected, 'background')).toBe('var(--lab-color-accent)');
+    expect(declared(components, lockedSelected, 'color')).toBe('var(--lab-color-accent-fg)');
+    expect(compareSpecificity(lockedSelected, disabled)).toBeGreaterThan(0);
+    // It comes after the plain disabled rule too, so it wins on order as well as on specificity.
+    const idx = (sel: string) => components.findIndex((r) => r.at.length === 0 && r.selectors.includes(sel));
+    expect(idx(lockedSelected)).toBeGreaterThan(idx(disabled));
+  });
+  test('the selected locked option is marked by more than colour: a decorative ● and the semibold weight', () => {
+    expect(declared(components, `${lockedSelected}::before`, 'content')).toBe("'●' / ''");
+    expect(declared(components, ".lab-seg__opt[aria-checked='true']", 'font-weight')).toBe('var(--lab-font-weight-semibold)');
+    // No disabled rule resets the weight back to the unselected one.
+    for (const sel of [disabled, lockedSelected]) expect(declared(components, sel, 'font-weight'), sel).toBeUndefined();
+  });
+  test.each(THEMES)('%s: the selected locked text is ≥ 4.5:1 on its fill; the unselected locked text ≥ 4.5:1 on the track', (theme) => {
+    const v = themeCssVars(theme);
+    const fg = v['--lab-color-accent-fg'] as string;
+    const fill = v['--lab-color-accent'] as string;
+    expect(contrastRatio(fg, fill)).toBeGreaterThanOrEqual(TEXT_MIN);
+    expect(contrastRatio(v['--lab-color-text-subtle'] as string, v['--lab-color-surface-sunken'] as string)).toBeGreaterThanOrEqual(TEXT_MIN);
+    // Negative control: the pre-fix pair (subtle text on the accent fill) is what made the running option unreadable.
+    expect(contrastRatio(v['--lab-color-text-subtle'] as string, fill)).toBeLessThan(TEXT_MIN);
+  });
+  test('the geometry W2 workaround, while it exists, agrees with the global rule (same fill, same text, same marker)', () => {
+    const geo = parseCss(readFileSync(resolve(import.meta.dirname, '../features/geometry/geometry.css'), 'utf8'));
+    const local = ".reactor-controls .lab-seg__opt[aria-checked='true']:disabled";
+    if (rulesFor(geo, local, null).length === 0) return; // removed in favour of the global rule: nothing to fight
+    expect(declared(geo, local, 'background')).toBe(declared(components, lockedSelected, 'background'));
+    expect(declared(geo, local, 'color')).toBe(declared(components, lockedSelected, 'color'));
+    expect(declared(geo, `${local}::before`, 'content')).toBe(declared(components, `${lockedSelected}::before`, 'content'));
   });
 });
 

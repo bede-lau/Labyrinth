@@ -104,7 +104,8 @@ def run_rehearsal(backend_factory: Callable[[str, int], WorkerBackend], *, state
     try:
         with store.locked():
             ledger = store.load()
-            decision = guard.evaluate(ledger, slot_min=REHEARSAL_H * 60.0, setups=guard.REHEARSAL_SETUPS)
+            decision = guard.evaluate(ledger, slot_min=REHEARSAL_H * 60.0, setups=guard.REHEARSAL_SETUPS,
+                                      label="rehearsal allocation")
             if not decision.approved:
                 return False, {"reason": decision.reason}
             if not cost_matches(confirm_cost_usd, decision.slot_estimate_usd):
@@ -212,7 +213,7 @@ def main(argv: list[str] | None = None, *, availability_check: Callable[[], tupl
     args = ap.parse_args(argv)
     state_dir = default_state_dir()
     decision = guard.evaluate(LedgerStore(state_dir / "ledger.json").load(), slot_min=REHEARSAL_H * 60.0,
-                              setups=guard.REHEARSAL_SETUPS)
+                              setups=guard.REHEARSAL_SETUPS, label="rehearsal allocation")
     _say(f"Rehearsal estimate ${decision.slot_estimate_usd:.2f}, hard timeout {decision.hard_timeout_s} s. {decision.reason}")
     if args.confirm_cost_usd is None:
         _say("Nothing launched. Re-run with --confirm-cost-usd to launch.")

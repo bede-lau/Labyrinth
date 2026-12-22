@@ -48,11 +48,11 @@ import {
 } from '../../lib/liveStatus';
 import { comparisonSummary, liveComparison } from '../transport/model';
 import { LiveComparisonPanel } from '../transport/LiveComparison';
-import { PlotlyChart } from '../transport/PlotlyChart';
 import type { TransportArtifact } from '../transport/types';
 import { TIME_UNIT, FLUX_UNIT, playFigure } from './chart';
 import {
   EXPECTED_TUBE,
+  budgetGuardReason,
   canLaunch,
   canTerminate,
   clockAdvance,
@@ -63,6 +63,7 @@ import {
   savedRunQualified,
   savedRunSeries,
   savedRunToFetch,
+  shortGuardReason,
   terminateAnswerExpired,
   trackClocks,
   workersPill,
@@ -71,7 +72,9 @@ import {
   type PlaySeries,
   type SavedRun,
 } from './model';
+import { Glossary, Term, type GlossaryEntry } from '../../design/help/Glossary';
 import { Playback } from './Playback';
+import { PlotlyChart } from './PlotlyChart';
 import './live.css';
 
 export interface LiveViewProps {
@@ -131,6 +134,25 @@ interface DangerAlert {
 }
 
 const DASHBOARD = 'check the Modal dashboard until both workers are confirmed stopped.';
+
+/** What "pending" is (D-063): neutral about where the figure comes from; the guard's reason names it. */
+export const PENDING_TIP =
+  "Money counted as possibly spent but not yet checked against Modal's bill: slots Labyrinth reserved, or — before any ledger exists — the PRD's provisional figure. The guard's reason says which.";
+
+/** V2 (D-063): the words this view uses, in plain language. */
+export const ADVANCE_GLOSSARY: readonly GlossaryEntry[] = [
+  { term: 'GX', meaning: 'A plasma turbulence simulation that runs on GPUs. A live GX run is what this page can launch.' },
+  { term: 'stella, GENE', meaning: 'Two established turbulence codes. Their saved results for the same case are what the replay plays.' },
+  { term: 'Flux tube', meaning: 'A thin slice of plasma that follows one magnetic field line. Each GPU simulates one: the bean-shaped or the triangular one.' },
+  { term: 'Q (Q_gB,i)', meaning: 'Ion heat flux: how fast heat leaks out of the plasma, in standard (gyro-Bohm) units. Higher means more heat lost.' },
+  { term: 't (a/v_th,i)', meaning: 'Simulation time, counted in the time an ion takes to cross the plasma radius (about a microsecond for W7-X-like parameters).' },
+  { term: 'Replay', meaning: 'Saved results played back. Nothing is computed and no GPU runs.' },
+  { term: 'Modal', meaning: 'The cloud service that would rent the two A100 GPUs.' },
+  { term: 'Budget guard', meaning: 'A check that must approve every paid GPU slot against the $40 ceiling and a ledger a person has checked.' },
+  { term: 'Pending', meaning: PENDING_TIP },
+  { term: 'Unrehearsed', meaning: 'The live run has never been tested end to end, so only saved results are shown.' },
+];
+
 
 export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false }: LiveViewProps = {}) {
   const live = useLiveStatus(pollMs);
@@ -332,7 +354,7 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
               {live.status === 'ready'
                 ? statusProblem || danger?.kind === 'stop-unconfirmed'
                   ? 'The API reason is quoted in the alert above. This label stays until the API reports the termination as confirmed.'
-                  : live.data.reason
+                  : plainUnavailable(live.data) ?? live.data.reason
                 : live.status === 'connecting'
                   ? 'Waiting for the first status poll.'
                   : danger || live.cause === 'stale'
@@ -340,6 +362,12 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
                     : `${live.message}. No backend is answering (static replay build), so nothing can be launched from here.`}
             </p>
             {data && data.fallback.label && <p className="lg-banner__body lg-banner__fallback">{data.fallback.label}</p>}
+            {data && !statusProblem && danger?.kind !== 'stop-unconfirmed' && plainUnavailable(data) && (
+              <details className="lg-more" data-testid="api-reason">
+                <summary>Why? (the API's own words)</summary>
+                <p>{data.reason}</p>
+              </details>
+            )}
           </div>
         </div>
 
@@ -385,6 +413,7 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
           </p>
         )}
         {dialog && <ConfirmLaunch budget={dialog} onCancel={() => closeDialog(null)} onConfirm={doLaunch} />}
+        <Glossary entries={ADVANCE_GLOSSARY} />
       </Panel>
 
       {/* FE2-1: everything below reads evidence; a failure there must never take the controls above with it. */}
@@ -439,19 +468,40 @@ class SectionBoundary extends Component<{ what: string; resetKey?: unknown; chil
   }
 }
 
+/**
+ * V2 (D-063): mode "unavailable" with nothing running gets one plain line; the API's reason (credentials, package,
+ * decision ids) stays one click away under it. Every other state shows the API's reason as it is.
+ */
+function plainUnavailable(d: LiveStatus): string | null {
+  return d.mode === 'unavailable' && d.workers.length === 0
+    ? 'Live GPU runs are not available right now, so saved results are played instead.'
+    : null;
+}
+
 function BudgetLine({ live }: { live: LiveState }) {
   if (live.status !== 'ready') {
     return <p className="lg-budget">Budget guard: not reachable — no slot estimate available.</p>;
   }
   const b = live.data.budget;
+  // D-063: the guard's own reason (budget.reason, else its clause in the status reason): first clause inline, all of it one click away.
+  const reason = budgetGuardReason(live.data);
   // cross-RX-5: slotFits is the guard's approval (reconciled ledger, usable values, under the ceiling), not a ceiling fit.
   return (
-    <p className="lg-budget lab-num" data-testid="budget-line">
-      Budget guard: billed {usd(b.billedUsd)} + pending {usd(b.pendingUsd)} of the {usd(b.ceilingUsd)} ceiling · next slot{' '}
-      {usdExact(b.slotEstimateUsd)} (incl. setup, idle and storage)
-      {b.hardTimeoutS !== undefined ? ` · hard timeout ${b.hardTimeoutS} s` : ''} ·{' '}
-      <strong>{b.slotFits ? 'next slot approved by the budget guard' : 'next slot refused by the budget guard'}</strong>
-    </p>
+    <div className="lg-budget" data-testid="budget-block">
+      <p className="lab-num" data-testid="budget-line">
+        Budget guard: billed {usd(b.billedUsd)} + <Term tip={PENDING_TIP}>pending</Term> {usd(b.pendingUsd)} of the {usd(b.ceilingUsd)} ceiling ·
+        next slot {usdExact(b.slotEstimateUsd)} (incl. setup, idle and storage)
+        {b.hardTimeoutS !== undefined ? ` · hard timeout ${b.hardTimeoutS} s` : ''} ·{' '}
+        <strong>{b.slotFits ? 'next slot approved by the budget guard' : 'next slot refused by the budget guard'}</strong>
+        {reason && <span data-testid="budget-reason">: {shortGuardReason(reason)}</span>}
+      </p>
+      {reason && (
+        <details className="lg-more" data-testid="budget-reason-full">
+          <summary>{b.slotFits ? 'More about the approval' : 'Why refused?'}</summary>
+          <p>{reason}</p>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -707,15 +757,15 @@ function ReplayPanel({
   }
 
   const because = noGxRunBecause(live, saved);
-  const label =
-    live.status === 'ready' && live.data.fallback.label
-      ? `archived stella/GENE evidence (${live.data.fallback.label})`
-      : `archived stella/GENE evidence (${because})`;
+  // V6 (D-063): why the archive plays is said once, in the subtitle (and the banner's fallback label), not again here.
+  const label = 'archived stella/GENE evidence';
   return (
     <Panel
       title="Replay: archived stella and GENE bean traces"
       subtitle={`${billing ? 'Saved evidence played back.' : 'Saved evidence played back at $0.'} No GX run is shown: none is live, and ${because}.`}
-      status={<StatusPill status="replay">{billing ? 'Replay' : 'Replay · $0'}</StatusPill>}
+      // V6 (D-063): "Replay · $0" is the mode pill's (above); this panel's pill names the evidence only. The subtitle
+      // still says "at $0" only beside that mode pill (REPLAY_PILL, DESIGN.md §5).
+      status={<StatusPill status="replay">Replay</StatusPill>}
       headingLevel={3}
     >
       {saved.status === 'error' && (

@@ -48,15 +48,17 @@ export function DemoView() {
   );
 }
 
-function Switch({ label, on, onChange, onWords, offWords, note, nudge = false }: {
+function Switch({ label, on, onChange, onWords, offWords, note, noteSlot = false, nudge = false }: {
   label: string; on: boolean; onChange: (on: boolean) => void; onWords: string; offWords: string; note?: string | null;
+  /** This switch can carry a note: on the narrowest screens, where the note wraps, its room is reserved so it never grows. */
+  noteSlot?: boolean;
   /** Glow (pulsing unless reduced motion) to point at the switch that fixes the state the banner shows. */
   nudge?: boolean;
 }) {
   // The note is a description, not part of the name: the switch's name stays its label.
   const noteId = useId();
   return (
-    <button type="button" role="switch" aria-checked={on} className={`demo-switch${on ? ' is-on' : ''}${nudge ? ' demo-switch--nudge' : ''}`} onClick={() => onChange(!on)}
+    <button type="button" role="switch" aria-checked={on} className={`demo-switch${on ? ' is-on' : ''}${noteSlot ? ' demo-switch--note-slot' : ''}${nudge ? ' demo-switch--nudge' : ''}`} onClick={() => onChange(!on)}
       aria-label={label} aria-describedby={note ? noteId : undefined}>
       <span className="demo-switch__text">
         <span className="demo-switch__label">{label}</span>
@@ -227,27 +229,33 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
       </div>
       </div>
 
-      <div role="tabpanel" id="demo-panel-demo" aria-labelledby="demo-tab-demo" hidden={tab !== 'demo'} tabIndex={0} className="demo-panel">
+      {/* No tabindex: its first content (the heating switch) takes focus itself (ARIA tabs pattern). */}
+      <div role="tabpanel" id="demo-panel-demo" aria-labelledby="demo-tab-demo" hidden={tab !== 'demo'} className="demo-panel">
         <div className="demo-controls">
           <Switch label="Heating power" on={sim.heating} onWords="ON" offWords="OFF" onChange={switchHeating} />
-          <Switch label="Control loop" on={sim.loop} onWords="ON" offWords="OFF" onChange={switchLoop} note={loopNote} nudge={nudgeLoop} />
+          <Switch label="Control loop" on={sim.loop} onWords="ON" offWords="OFF" onChange={switchLoop} note={loopNote} noteSlot nudge={nudgeLoop} />
           {/* After the switches in tab order; drawn at the top right, beside the tabs, on wide screens. */}
           <div className="demo-tools">
             <span className="demo-clock lab-num" data-testid="demo-clock">Experiment time {clock(sim.t)}</span>
             <button type="button" className="demo-button" onClick={() => setRunning(!running)}>{running ? 'Pause' : 'Resume'}</button>
-            <button type="button" className="demo-button" onClick={() => act(() => { clearCues(); seqRef.current++; sim.restart(); })}>Restart</button>
+            {/* A fresh start replays the story: cold, heating on, loop off. */}
+            <button type="button" className="demo-button" onClick={() => act(() => { clearCues(); seqRef.current++; sim.restart(true, false); })}>Restart</button>
           </div>
+          {/* A fixed grid (title, then detail and countdown slot), so the panels below never move when the status changes. */}
           <div className={`demo-banner demo-banner--${banner.tone}`} role="status" aria-live="polite" data-testid="demo-banner" data-status={status}>
             {banner.icon === 'cooling-down' ? <CoolingDownIcon /> : <Icon name={banner.icon} size={28} className="demo-banner__icon" />}
-            <p><strong className="demo-banner__title">{words.title}</strong> <span className="demo-banner__detail">{words.detail}</span></p>
+            <strong className="demo-banner__title" title={words.title}>{words.title}</strong>{' '}
+            <span className="demo-banner__detail">{words.detail}</span>
             {/* Visual only (the live region must not tick every frame): a bar draining to the crossing, and m:ss of experiment time. */}
             {countdownWords && <span className="lab-visually-hidden" data-testid="demo-countdown-words">{countdownWords}</span>}
-            {countdownS !== null && <span className="demo-countdown" data-testid="demo-countdown" aria-hidden="true"
-              title={`Experiment time until ${status === 'warning' ? 'the limit is passed' : 'back under the limit'} (model forecast)`}>
-              <svg viewBox="0 0 16 16" className="demo-countdown__icon"><circle cx="8" cy="9" r="5.5" /><path d="M8 9V6.2M6.5 2h3M8 2v1.5" /></svg>
-              <span className="demo-countdown__track"><span className="demo-countdown__fill" data-testid="demo-countdown-fill" style={{ width: `${(countdownFrac * 100).toFixed(2)}%` }} /></span>
-              <span className="demo-countdown__time lab-num" data-testid="demo-countdown-time">{clock(Math.ceil(countdownS))}</span>
-            </span>}
+            {countdownS !== null
+              ? <span className="demo-countdown" data-testid="demo-countdown" aria-hidden="true"
+                title={`Experiment time until ${status === 'warning' ? 'the limit is passed' : 'back under the limit'} (model forecast)`}>
+                <svg viewBox="0 0 16 16" className="demo-countdown__icon"><circle cx="8" cy="9" r="5.5" /><path d="M8 9V6.2M6.5 2h3M8 2v1.5" /></svg>
+                <span className="demo-countdown__track"><span className="demo-countdown__fill" data-testid="demo-countdown-fill" style={{ width: `${(countdownFrac * 100).toFixed(2)}%` }} /></span>
+                <span className="demo-countdown__time lab-num" data-testid="demo-countdown-time">{clock(Math.ceil(countdownS))}</span>
+              </span>
+              : <span className="demo-countdown demo-countdown--empty" aria-hidden="true" />}
           </div>
         </div>
 
@@ -267,6 +275,7 @@ export function DemoContent({ Tcool, fRad, mainLimitC = null, clockImpl = rafClo
         </p>
       </div>
 
+      {/* Focusable: it holds only text, so keyboard users can reach and scroll it (ARIA tabs pattern). */}
       <div role="tabpanel" id="demo-panel-how" aria-labelledby="demo-tab-how" hidden={tab !== 'how'} tabIndex={0} className="demo-panel">
         <HowItWorks Tcool={Tcool} fRad={fRad} mainLimitC={mainLimitC} />
       </div>

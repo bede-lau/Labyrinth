@@ -1,11 +1,24 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-19 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-22 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-22: D-063 — newcomer user-testing pass, every finding fixed
+- Owner: "use it like you're actually a user … find bugs and fix it". Four testers (Edge via Playwright, real time, widths 320–1920,
+  both themes, keyboard only) logged 41 issues: shell S1–S10, Demo D1–D9, W7-X Model W1–W12, Advance/Forecast/Spatial V1–V10.
+  No crashes or console errors; 6 majors (theme not remembered; nav squeezed on W7-X Model; shredded Field-change legend;
+  unreadable locked heating options; main-target vs TM5h cards reading as a contradiction — correct physics, now labelled;
+  collapsed Event-fixtures card).
+- Fixed in renderer (shell, Demo, geometry, heatfield, live-gx, forecast, spatial, budget, design) and main (budget guard reason).
+  Contract: live-status `budget.reason` (optional). Not bugs: V9 (replay keeps position while mounted), S6 (sr-only overflow).
+- Open, owner's call: W11 — the W7-X photo (renderer/public/w7x-assembly.jpg) has no recorded source or licence, so no credit
+  can be shown; the 3D view draws plates over the see-through plasma even when they are behind it (rendering decision).
+- Reviewed per area (all APPROVE after fixes). 15 test_server tests and one test_live_gx L6 test fail on native Windows only
+  (signals/symlinks) — identical on the base commit; verify.sh not run (no WSL).
 
 ### 2026-12-19: Demo visual cues so a newcomer can follow it (D-062 amendment)
 - Owner: "do everything to make it so its easier for the user to know whats going on". All visual, no new sentences on the Demo tab:

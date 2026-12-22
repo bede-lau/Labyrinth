@@ -57,6 +57,6 @@ Frontend (HeatFieldView; its route `#/heat`, nav label "Heat & field", was retir
 | H20 | backend `test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown` ; renderer: `heatfield/model.test.ts` (v12 goldens at 2e-6), `geometry/scenarioRegime.test.ts` (view peaks and the overload sentence), `geometry/GeometryView.test.tsx` and `design/components/components.test.tsx` (not-computable and state fixtures), `heatfield/loopHeadless.test.ts` (the loop stays idle at nominal power) |
 
 ## Status
-DONE
+VERIFYING (D-063 newcomer user-testing fixes, 2026-12-22)
 
 Verified at commit ca1871b: tasks/10-heat-field/VERIFY.md, `Verdict: PASS` (external verifier, 2026-11-21; independent numpy re-implementation of MODEL.md reproduces every golden checkpoint to 3.75e-7). Reviewed: backend, heat frontend and design areas (2026-11-21 review rounds, status.md session 4). Lives on branch `heat-field` until it is merged with `origin/main` (status.md).

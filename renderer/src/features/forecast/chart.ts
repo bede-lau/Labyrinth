@@ -26,7 +26,6 @@ import {
   TIME_UNIT,
   nextAction,
   plottedWindows,
-  windowMidpoints,
   type ForecastArtifact,
   type Forecaster,
   type PlottedWindow,
@@ -111,9 +110,29 @@ export function errorLineStyle(fc: Forecaster, selected: Forecaster, theme: Them
   return fc === selected ? { ...p, name } : { name, line: { ...p.line, dash: 'dot' }, marker: { ...p.marker, symbol: 'square' } };
 }
 
-/** One window series as a Plotly trace: the style's line, one marker per window at its midpoint, hover text. */
+/**
+ * Each window mean as a flat segment across its own window (F7, V4/D-063): three points per window (left edge, centre,
+ * right edge) at the mean, then a break, so no line runs between two means and nothing suggests a value between
+ * them. `marked` is true only at the centre point, where the marker sits.
+ */
+export function windowSegments(ws: readonly PlottedWindow[]) {
+  const x: (number | null)[] = [];
+  const y: (number | null)[] = [];
+  const window: (string | null)[] = [];
+  const marked: boolean[] = [];
+  ws.forEach(({ window: [a, b], value }, i) => {
+    if (i > 0) { x.push(null); y.push(null); window.push(null); marked.push(false); }
+    const w = formatWindow([a, b]);
+    for (const [px, m] of [[a, false], [(a + b) / 2, true], [b, false]] as const) {
+      x.push(px); y.push(value); window.push(w); marked.push(m);
+    }
+  });
+  return { x, y, window, marked };
+}
+
+/** One window series as a Plotly trace: a flat segment per window at its mean, one marker at its centre, hover text. */
 function windowTrace(style: SeriesStyle, ws: readonly PlottedWindow[], hover: string, dp: number): PlotTrace {
-  const pts = ws.length > 0 ? windowMidpoints(ws) : NOTHING_YET;
+  const pts = ws.length > 0 ? windowSegments(ws) : { ...NOTHING_YET, marked: [true] };
   return {
     type: 'scatter',
     mode: 'lines+markers',
@@ -121,14 +140,15 @@ function windowTrace(style: SeriesStyle, ws: readonly PlottedWindow[], hover: st
     x: pts.x,
     y: pts.y,
     connectgaps: false,
-    line: style.line,
-    // One marker per window, at its midpoint: the line's shape (dash) and the marker both tell the lines apart.
+    // Straight and flat, never smoothed: a window's mean holds across its window and stops at its edges.
+    line: { ...style.line, dash: 'solid', shape: 'linear' },
+    // One marker per window, at its centre: the line's shape and the marker both tell the lines apart.
     // Opacity is explicit: with per-point sizes Plotly would default to a bubble chart's 0.7.
     marker: {
       ...style.marker,
       opacity: 1,
-      size: pts.x.map((x) => (x !== null || !ws.length ? style.marker.size : 0)),
-      line: { ...style.marker.line, width: pts.x.map((x) => (x !== null || !ws.length ? style.marker.line.width : 0)) },
+      size: pts.marked.map((m) => (m ? style.marker.size : 0)),
+      line: { ...style.marker.line, width: pts.marked.map((m) => (m ? style.marker.line.width : 0)) },
     },
     customdata: pts.window,
     hovertemplate: `${hover}, t %{customdata}: %{y:.${dp}f}<extra></extra>`,
@@ -138,9 +158,7 @@ function windowTrace(style: SeriesStyle, ws: readonly PlottedWindow[], hover: st
 
 function trace(line: ForecastLine, ws: readonly PlottedWindow[], f: Forecaster, theme: ThemeName): PlotTrace {
   const style = forecastStyle(line, theme);
-  const result = windowTrace(style, ws, `${style.name} (${lineMeaning(line, f)})`, MEAN_DP);
-  result.line = { ...style.line, dash: 'solid', shape: 'spline', smoothing: 0.55 };
-  return result;
+  return windowTrace(style, ws, `${style.name} (${lineMeaning(line, f)})`, MEAN_DP);
 }
 
 const list = (ws: readonly PlottedWindow[], dp: number) =>
@@ -171,10 +189,12 @@ function layoutFor(
     showlegend: true,
     // Each window's value is a step (three points): the closest point, not every point at one time.
     hovermode: 'closest',
-    xaxis: { title: { text: axisTitle('Time t', TIME_UNIT) }, range: [t0, t1] },
+    // D-063: no toolbar, so no drag-zoom either (it would have no visible reset): both axes are fixed.
+    xaxis: { title: { text: axisTitle('Time t', TIME_UNIT) }, range: [t0, t1], fixedrange: true },
     yaxis: {
       title: { text: axisTitle(yTitle, FLUX_UNIT) },
       range: yRange,
+      fixedrange: true,
       ...(emptyNote ? { showticklabels: false } : { tickformat }),
     },
     shapes: current ? [windowShape(current.window, theme, 'current window')] : [],
@@ -221,7 +241,7 @@ export function forecastChartSpec(a: ForecastArtifact, s: ReplayState, f: Foreca
   const label =
     `Chart: ion heat flux ${spokenUnit('Q_i')} in ${spokenUnit(FLUX_UNIT)} against time t in ${spokenUnit(TIME_UNIT)}, ${span}, ` +
     `${FORECAST_LABEL.predicted} (${lineMeaning('predicted', f)}) ` +
-    `and ${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}) for the stella bean trace, points at the centres of each ${formatNumber(a.windowWidth, 0)}-unit window`;
+    `and ${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}) for the stella bean trace, each ${formatNumber(a.windowWidth, 0)}-unit window's mean drawn as a flat segment across that window, marked at its centre`;
 
   const caption: CaptionPart[] = empty
     ? [
@@ -267,7 +287,8 @@ export function errorChartSpec(a: ForecastArtifact, s: ReplayState, _f: Forecast
   layout.yaxis = { ...layout.yaxis, title: { ...layout.yaxis.title, text: 'Percentage error (%)' }, ticksuffix: '%' };
   layout.barmode = 'group';
   layout.bargap = 0.35;
-  layout.hovermode = 'x unified';
+  // V4 (D-063): one bar at a time, labelled with its window ("1550–1600"), never the bare midpoint "1575".
+  layout.hovermode = 'closest';
   if (!empty) {
     layout.shapes = [
       ...(layout.shapes ?? []),
@@ -284,7 +305,7 @@ export function errorChartSpec(a: ForecastArtifact, s: ReplayState, _f: Forecast
     y: pct[fc].length ? pct[fc].map((w) => w.abs) : [null],
     customdata: pct[fc].map((w) => formatWindow(w.window)),
     marker: { color: forecasterColor(fc, theme), line: { width: 0 } },
-    hovertemplate: `${FORECASTER_LABEL[fc]}: %{y:.2f}%<extra></extra>`,
+    hovertemplate: `${FORECASTER_LABEL[fc]}, t %{customdata}: %{y:.2f}%<extra></extra>`,
   }));
   const label =
     `Chart: percentage error of the persistence and frozen forecasts against time t in ${spokenUnit(TIME_UNIT)}, ${span}, ` +

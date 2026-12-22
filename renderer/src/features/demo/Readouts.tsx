@@ -1,5 +1,6 @@
 // The Demo's read-outs: ten thermometers with the 650 °C limit, and a small chart of the hottest divertor over time with
 // the model's forecast of it (dashed) and where that forecast crosses the limit.
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { formatNumber } from '../../design';
 import { MODULE_CENTRES_DEG } from '../geometry/tm5hLoop';
 import { TM5H_LIMIT_C, UNIT_IDS, type LoopEvent, type TracePoint } from './demoSim';
@@ -10,19 +11,32 @@ const whole = (v: number) => formatNumber(v, 0);
 const SCALE_MAX_C = 800;
 const pct = (T: number) => `${(Math.max(0, Math.min(SCALE_MAX_C, T)) / SCALE_MAX_C) * 100}%`;
 
+/**
+ * The single hottest unit at the shown (whole-degree) precision, or null when several share the top reading (e.g. all cold at
+ * 0:00): nothing is singled out when there is nothing to point at.
+ */
+export function hottestUnit(temps: readonly number[]): number | null {
+  const shown = temps.map((T) => Math.round(T));
+  const top = Math.max(...shown);
+  return shown.filter((T) => T === top).length === 1 ? shown.indexOf(top) : null;
+}
+
 /** target: the unit the banner names, ringed in the banner's colour like its tile on the schematic (none when null). */
 export function Thermometers({ temps, target = null }: { temps: readonly number[]; target?: { unit: number; tone: string } | null }) {
-  const hottest = temps.indexOf(Math.max(...temps));
+  const hottest = hottestUnit(temps);
   const bar = (u: number) => {
     const T = temps[u]!;
     const over = T >= TM5H_LIMIT_C;
     const where = u >= 5 ? 'top' : 'bottom';
     const name = `Divertor ${(u % 5) + 1} ${where}`;
+    // The hover title reads like the tile's on the schematic.
+    const hover = `${name}: ${whole(T)} °C`;
     return (
       <li key={u} className={`demo-thermo${u === hottest ? ' is-hottest' : ''}${over ? ' is-over' : ''}${target?.unit === u ? ` is-target demo-thermo--${target.tone}` : ''}`} data-testid={`demo-thermo-${UNIT_IDS[u]}`}
         aria-label={`${name}: ${whole(T)} °C${over ? ', over the 650 °C limit' : ''}${u === hottest ? ' (hottest)' : ''}`}>
-        <span className="demo-thermo__value lab-num" aria-hidden="true"><span className="demo-thermo__where">{u >= 5 ? '▲' : '▼'}</span>{whole(T)}°{over ? '!' : ''}</span>
-        <span className="demo-thermo__tube" aria-hidden="true">
+        {/* The titles sit on the hidden visuals, so the hover text is not read a second time as a description. */}
+        <span className="demo-thermo__value lab-num" aria-hidden="true" title={hover}><span className="demo-thermo__where">{u >= 5 ? '▲' : '▼'}</span>{whole(T)}°{over ? '!' : ''}</span>
+        <span className="demo-thermo__tube" aria-hidden="true" title={hover}>
           <span className="demo-thermo__fill" style={{ height: pct(T), background: tempColor(T) }} />
           <span className="demo-thermo__limit" style={{ bottom: pct(TM5H_LIMIT_C) }} />
         </span>
@@ -44,13 +58,39 @@ export function Thermometers({ temps, target = null }: { temps: readonly number[
   );
 }
 
-const W = 560, H = 160, L = 64, R = 12, T = 10, B = 36;
+/**
+ * The plot's size in CSS px: the drawing is laid out at the box's own size, so its text is true px at every width (no
+ * letterboxing, no scaled-down labels). Without a layout (tests, first paint) it is CHART_DEFAULT_SIZE.
+ */
+export const CHART_DEFAULT_SIZE = { w: 560, h: 220 } as const;
+function usePlotSize(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
+  const [size, setSize] = useState<{ w: number; h: number }>(CHART_DEFAULT_SIZE);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => {
+      const r = entry?.contentRect;
+      if (!r || r.width < 120 || r.height < 80) return;
+      const next = { w: Math.round(r.width), h: Math.round(r.height) };
+      setSize((s) => (s.w === next.w && s.h === next.h ? s : next));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+/** Margins (px) round the plot area: tick labels on the left, minute ticks and the axis title below. */
+const L = 64, R = 12, T = 10, B = 40;
+/** The temperature ticks (°C). 600 keeps its grid line but no number: the red "650" limit tick sits there. */
+const Y_TICKS = [0, 200, 400, 600, 800] as const;
+/** The smallest gap (px) between two minute labels before every other one is dropped. */
+const MIN_XTICK_GAP = 28;
 /** The chart's top (°C): above the scale's 800 °C, so the band over the curve holds the "loop on" label. */
 const CHART_MAX_C = 900;
 /** Baseline (°C) of the event label: above any temperature the scenario reaches (settled hottest ≈ 741 °C). */
 const MARKER_LABEL_C = 785;
 /** Width (drawing units) a "loop on" / "loop off" label needs to the right of its marker before it flips to the left. */
-const MARKER_LABEL_W = 84;
+const MARKER_LABEL_W = 64;
 /** The chart shows a 10 min window of experiment (everything, on at least a 5 min axis, until then). */
 export const CHART_WINDOW_S = 600;
 const MIN_SPAN_MIN = 5;
@@ -74,6 +114,8 @@ export interface HottestForecast {
  * off; only the latest is labelled) and the loop-on intervals shaded.
  */
 export function HottestChart({ trace, events, nowS, forecast }: { trace: readonly TracePoint[]; events: readonly LoopEvent[]; nowS: number; forecast?: HottestForecast }) {
+  const plotRef = useRef<HTMLDivElement>(null);
+  const { w: W, h: H } = usePlotSize(plotRef);
   const reachS = nowS + (forecast ? FORECAST_AHEAD_S : 0);
   const startS = Math.max(0, reachS - CHART_WINDOW_S);
   const spanMin = startS > 0 ? CHART_WINDOW_S / 60 : Math.max(MIN_SPAN_MIN, Math.ceil(reachS / 60 - 1e-9));
@@ -101,22 +143,32 @@ export function HottestChart({ trace, events, nowS, forecast }: { trace: readonl
   const latest = marks[marks.length - 1];
   // Whole minutes inside the window, labelled with the experiment's own minute.
   const firstMin = Math.ceil(startS / 60 - 1e-9);
-  const xTicks = Array.from({ length: Math.floor(startS / 60 + spanMin + 1e-9) - firstMin + 1 }, (_, i) => firstMin + i);
+  const everyMin = (W - L - R) / spanMin < MIN_XTICK_GAP ? 2 : 1;
+  const xTicks = Array.from({ length: Math.floor(startS / 60 + spanMin + 1e-9) - firstMin + 1 }, (_, i) => firstMin + i)
+    .filter((m) => m % everyMin === 0);
   const label = `Chart: hottest divertor temperature over experiment time, now ${last ? whole(last.hottestC) : '—'} °C; a line marks the 650 °C limit${marks.length ? `; control loop switched ${marks.map((e) => `${e.on ? 'on' : 'off'} at ${clock(e.t)}`).join(', ')}` : ''}${forecast ? `; a dashed line is the model's forecast${forecast.crossS !== null ? `, crossing the limit at ${clock(nowS + forecast.crossS)}` : ''}` : ''}${startS > 0 ? `; showing ${forecast ? `${(CHART_WINDOW_S - FORECAST_AHEAD_S) / 60} minutes back and ${FORECAST_AHEAD_S / 60} ahead` : `the last ${CHART_WINDOW_S / 60} minutes`}` : ''}.`;
   return (
     <figure className="demo-chart" aria-labelledby="demo-chart-title">
       <figcaption className="demo-chart__head">
         <span id="demo-chart-title" className="demo-card-title">Hottest divertor over time (°C)</span>
-        {forecast && <span className="demo-chart__key" data-testid="demo-chart-forecast-key">
-          <svg viewBox="0 0 24 8" className="demo-chart__key-line" aria-hidden="true"><line className="demo-chart__forecast" x1={1} x2={23} y1={4} y2={4} /></svg>forecast</span>}
+        {/* The keys sit in the header, where the curve can never strike through them. */}
+        <span className="demo-chart__keys">
+          <span className="demo-chart__key demo-chart__key--limit" data-testid="demo-chart-limit-key">
+            <svg viewBox="0 0 24 8" className="demo-chart__key-line" aria-hidden="true"><line className="demo-chart__limit" x1={1} x2={23} y1={4} y2={4} /></svg>{TM5H_LIMIT_C} °C limit</span>
+          {forecast && <span className="demo-chart__key" data-testid="demo-chart-forecast-key">
+            <svg viewBox="0 0 24 8" className="demo-chart__key-line" aria-hidden="true"><line className="demo-chart__forecast" x1={1} x2={23} y1={4} y2={4} /></svg>forecast</span>}
+        </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="demo-chart__svg" role="img" aria-label={label}>
-        {[0, 200, 400, 600, 800].map((c) => <g key={c}>
+      <div ref={plotRef} className="demo-chart__plot">
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="demo-chart__svg" role="img" aria-label={label}>
+        {Y_TICKS.map((c) => <g key={c}>
           <line className="demo-chart__grid" x1={L} x2={W - R} y1={y(c)} y2={y(c)} />
-          <text className="demo-chart__tick" x={L - 4} y={y(c) + 3} textAnchor="end">{c}</text>
+          {c !== 600 && <text className="demo-chart__tick" x={L - 6} y={y(c) + 4} textAnchor="end">{c}</text>}
         </g>)}
+        {/* The limit's own tick, in red, in the axis gutter left of the plot: the curve cannot reach it there. */}
+        <text className="demo-chart__limit-label" data-testid="demo-chart-limit-label" x={L - 6} y={y(TM5H_LIMIT_C) + 4} textAnchor="end">{TM5H_LIMIT_C}</text>
         {xTicks.map((i) => <text key={i} className="demo-chart__tick demo-chart__xtick" x={x(i * 60)} y={H - B + 17} textAnchor="middle">{i}</text>)}
-        <text className="demo-chart__axis" x={(L + W - R) / 2} y={H - 3} textAnchor="middle">experiment time (min)</text>
+        <text className="demo-chart__axis" x={(L + W - R) / 2} y={H - 4} textAnchor="middle">experiment time (min)</text>
         {onSpans.map(([a, b], i) => <rect key={i} className="demo-chart__on-span" data-testid="demo-chart-on-span" x={x(a)} y={T} width={Math.max(0, x(b) - x(a))} height={H - T - B} />)}
         <line className="demo-chart__limit" x1={L} x2={W - R} y1={y(TM5H_LIMIT_C)} y2={y(TM5H_LIMIT_C)} />
         {marks.map((e, i) => <line key={i} data-testid={e.on ? 'demo-chart-loop-on' : 'demo-chart-loop-off'}
@@ -124,9 +176,8 @@ export function HottestChart({ trace, events, nowS, forecast }: { trace: readonl
         {pts && <polyline className="demo-chart__line" points={pts} />}
         {fpts && <polyline className="demo-chart__forecast" data-testid="demo-chart-forecast" points={fpts} />}
         {cross !== null && <circle className={`demo-chart__cross demo-chart__cross--${forecast!.tone}`} data-testid="demo-chart-cross" cx={x(cross)} cy={y(TM5H_LIMIT_C)} r={6} />}
-        {/* Labels last, on a halo, so the curve never hides them: the limit at the left end just under its line; the latest
-            switch ("loop on" / "loop off") at the top of its marker, above the curve, flipped left near the right edge. */}
-        <text className="demo-chart__limit-label demo-chart__halo" data-testid="demo-chart-limit-label" x={L + 4} y={y(TM5H_LIMIT_C) + 16} textAnchor="start">650 °C limit</text>
+        {/* Last, on a halo, so the curve never hides it: the latest switch ("loop on" / "loop off") at the top of its marker,
+            above the curve, flipped left near the right edge. */}
         {latest !== undefined && (() => {
           const mx = x(latest.t);
           const flip = mx + 3 + MARKER_LABEL_W > W - R;
@@ -134,6 +185,7 @@ export function HottestChart({ trace, events, nowS, forecast }: { trace: readonl
             textAnchor={flip ? 'end' : 'start'}>{latest.on ? 'loop on' : 'loop off'}</text>;
         })()}
       </svg>
+      </div>
     </figure>
   );
 }

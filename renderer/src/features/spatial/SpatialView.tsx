@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Panel, ProvenanceBadge } from '../../design';
-import { SpatialReplay } from './SpatialReplay';
+import { Glossary, type GlossaryEntry } from '../../design/help/Glossary';
+import { SCENE_TIPS, SpatialReplay } from './SpatialReplay';
 import { ScaleComparison } from './ScaleComparison';
 import { useArtifact } from '../../lib/artifacts';
 import { ArtifactGate } from '../../shell/ArtifactGate';
@@ -24,6 +25,20 @@ const RUNS_NOTE: Record<Backing['status'], string> = {
   mismatch: ' (tally differs from the reference)',
   unverified: ' (tally unverified)',
 };
+
+/** V2 (D-063): the words this view uses, in plain language. */
+export const spatialGlossary = (fieldDevice: string): readonly GlossaryEntry[] => [
+  { term: 'GENE-X', meaning: 'A plasma turbulence code for the edge of the plasma, here split across two GPUs.' },
+  { term: 'Dommaschk geometry', meaning: 'A simple textbook magnetic field shape used as a benchmark. Not W7-X.' },
+  { term: 'Plane', meaning: 'One slice of the ring-shaped plasma. The ring has six; each GPU computes three.' },
+  { term: 'MPI rank', meaning: 'One of the cooperating programs; here each runs on its own GPU.' },
+  { term: 'Edge data (halo)', meaning: 'The planes at the border between two GPUs; each step they swap them so both stay in sync.' },
+  { term: 'Field solve', meaning: `The step that computes the shared electric field from all planes; here it runs on the ${fieldDevice}.` },
+  // D-063 review: the scene buttons' hover help, also here for keyboard and touch.
+  { term: 'GPU exchange (measured)', meaning: SCENE_TIPS.exchange },
+  { term: 'Proposed control loop (sketch)', meaning: SCENE_TIPS.control },
+  { term: 'MMS values', meaning: 'A test with a known exact answer (method of manufactured solutions), used to check the runs are right.' },
+];
 
 export function SpatialView() {
   const state = useArtifact<SpatialArtifact>('spatial');
@@ -144,8 +159,10 @@ export function SpatialContent({ a }: { a: SpatialArtifact }) {
               <span key={r.rank}>{r.device} · planes {planeRange(r.planes)}</span>)}</figcaption>}
           </figure>
         )}</SpatialReplay>
+        <Glossary entries={spatialGlossary(a.fieldSolve.device)} />
       </Panel>
       <section className="sp-race" aria-label="Runtime comparison">
+        <p className="sp-race__from">GPU exchange · measured</p>
         <h2>Time to finish</h2>
         <div className="sp-result"><strong>{(cpuMeanS / gpuMeanS).toFixed(2)}×</strong> speedup</div>
         <div className="sp-lanes">

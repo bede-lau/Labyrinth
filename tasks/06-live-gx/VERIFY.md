@@ -1468,3 +1468,67 @@ ERROR collecting: AttributeError: module 'signal' has no attribute 'SIGHUP' (Win
 - Real Modal, GPU and billing remain unverified (fakes only). Real browser rendering not checked.
 
 Verdict: PASS
+
+## Run 9 — whole task
+Verifier run: 2026-12-22, commit 6b2ea94
+
+Tree state: the D-063 changes are uncommitted on base 6b2ea94 (branch control-loop-hysteresis); other engineers were still editing `renderer/src/features/heatfield/**` and `live-gx/**`, which this run ignores except where stated. Windows, no WSL: `verify.sh` was NOT run; the native commands below stand in. Python used `PYTHONUTF8=1 PYTHONPATH=<S>\pydeps;<S>\plug` with `-p winsig`. Safety: nothing was launched, no POST was sent to `/api/live/launch`, no Modal credentials exist.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Guard rules, timeout, unreconciled refusal | `test_L1_*` (99 passed incl. new `test_L1_budget_snapshot_carries_the_guards_plain_language_reason`, `test_L1_ledger_store_records_where_pending_came_from`) | mutation dropped `budget.reason`: 18 L1 tests failed; live API returns `reason` that validates and names the $8.10 as the PRD's provisional figure, not a Modal bill; same decision for PRD default, recorded, unknown source (asserted) | PASS |
+| L2 | Concurrent workers on GPU 0 and 1 | `test_L2_*` | with L3 to L5: 31 passed; orchestrator untouched by D-063 | PASS |
+| L3 | Failure gives labelled fallback | `test_L3_*` | same 31 passed | PASS |
+| L4 | No credentials gives unavailable | `test_L4_*` | live API mode `unavailable`, reason names missing credentials and `modal` | PASS |
+| L5 | Checkpoint continuation | `test_L5_*` | same 31 passed | PASS |
+| L6 | Workers terminated after retrieval | `test_L6_*` | the D-063 change here is only `label="rehearsal allocation"` in `rehearse.py`; the 11 L6 tests that complete natively passed; the signal and subprocess L6 tests cannot run on native Windows (see Findings 1) | PASS (platform caveat in Findings, carried from the base) |
+| L7 | Every snapshot validates | `test_L7_*` | 28 passed with L8 and L11; the new L1 test validates 7 budget variants against the schema; live status validated with jsonschema | PASS |
+| L8 | modal_app isolated, gating explained | `test_L8_*` | same 28 passed; `/api/live/status` explains gating | PASS |
+| L9 | Panel polls status, unavailable shows label and replay | `src/features/live-gx` tests (within 1548 passed) | Edge /#/advance: banner `REPLAY — live GX unavailable`, `Replay · $0` once, reason reachable | PASS |
+| L10 | Launch gated on idle, cost confirmation | `LiveView.test.tsx` | Edge: Launch shown disabled with `Launch needs mode "idle"; the API reports "unavailable"`; no non-GET request sent | PASS |
+| L11 | Live comparison | `test_L11_*` (in the 28) | no L11 code changed in the diff | PASS |
+
+### Real output
+```
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1
+99 passed, 134 deselected in 9.26s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L2 or L3 or L4 or L5"
+31 passed, 202 deselected in 7.43s
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L7 or L8 or L11"
+28 passed, 205 deselected in 8.77s
+$ python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py
+25 passed in 1.89s
+$ python -m pytest -q -p winsig main/tests/test_server.py
+15 failed, 21 passed in 13.41s      (same 15 H1/H6 platform failures as on base 6b2ea94, see Findings)
+$ python scripts/check_boundaries.py
+boundary: OK (302 files scanned)
+$ cd renderer; npx vitest run src/features/live-gx src/features/budget src/lib src/design
+ Test Files  19 passed (19)
+      Tests  1548 passed (1548)
+$ npx tsc --noEmit -p .          (exit 0)
+$ npm run -s build               (exit 0, built in 4.17s)
+$ curl http://127.0.0.1:8787/api/live/status | jsonschema-validate contracts/live-status.schema.json
+VALID; mode unavailable; budget = {ceilingUsd 40.0, billedUsd 0.0, pendingUsd 8.1, slotEstimateUsd 2.65, slotFits false, hardTimeoutS 1500,
+ reason "Budget guard refused: ledger not reconciled (billed $0.00, pending $8.10). No ledger.json has been recorded yet, so pending ($8.10)
+ is the PRD's provisionally posted figure: not a Modal bill and not a Labyrinth estimate. No slot may start, however much budget looks left,
+ until a person checks billed and pending against Modal's usage page and records them in ledger.json with reconciled set to true. If the
+ checked figures match these, the next slot ($2.65) would bring the total to $10.75 of the $40.00 ceiling, which fits."}
+$ Edge (playwright, channel msedge) http://localhost:5173/#/advance
+"Replay · $0" occurrences in body text: 1; visible line: "Budget guard: billed $0.00 + pending $8.10 of the $40.00 ceiling · next slot $2.65 ... · next slot refused by the budget guard: ledger not reconciled (billed $0.00, pending $8.10)"
+expanders: "Why? (the API's own words)", "Why refused?", "What do these words mean?"; "Why refused?" opened shows the full API reason above; non-GET requests sent: none; Launch shown disabled: Launch needs mode "idle"; the API reports "unavailable".
+$ mutation (scratch copy of main/ with budget_snapshot's "reason" entry replaced by "x": 0)
+$ python -m pytest -q -p winsig main/tests/test_live_gx.py -k "L1_budget_snapshot or L1_ledger_store or L1_an_unusable"
+18 failed, 215 deselected   (originals: pass)
+$ L6 on native Windows: `-k L6` has 92 tests; 20 completed before the 100 s timeout, 9 FAILED (signal/subprocess/POSIX tests), the full file never finishes
+$ base 6b2ea94 extract: test_L6_rehearse_cli_in_process_pass_and_crash_paths and test_L6_worker_checks_the_kill_switch_on_every_loop_iteration_and_stops_gx -> 2 failed (FileNotFoundError from subprocess), identical
+```
+
+### Findings
+1. Platform: `test_live_gx.py` as a whole does not complete natively on Windows (POSIX signal and subprocess tests hang or fail); it was run in slices: L1 99 passed, L2-L5 31 passed, L7/L8/L11 28 passed, L6 partly (9 failures, all signal/subprocess; the two named ones fail identically on a `git archive 6b2ea94` extract). Tests outside those keyword slices were not completed in this run. `test_L6_rehearse_cli_in_process_pass_and_crash_paths` is the owner-known Windows-only failure; it is not a regression.
+2. The `rehearse.py` change only passes a label into the guard; its CLI behaviour could not be exercised natively (the owner's L6 tests fail on the platform before and after).
+3. `Ledger.source` has `compare=False`, so ledgers compare equal across sources; the new test asserts the wording follows the source but approval and timeout do not (service.py:147-158, budget_guard.py:35-46). No rule changed.
+4. Renderer: `live-gx/**` is also being edited by another engineer (LiveView, Playback, chart.ts, new PlotlyChart.tsx untracked); its tests passed at the time of this run but that tree is not frozen, so L9/L10 reflect the snapshot of this moment.
+5. Real Modal, GPU and billing remain unverified (fakes only). `verify.sh` not run (no WSL).
+
+Verdict: PASS

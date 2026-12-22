@@ -17,6 +17,6 @@ backend: backend-engineer (`main/labyrinth_main/server/`)
 | H1–H6 | `main/tests/test_server.py` (real server on an ephemeral port) |
 
 ## Status
-DONE
+DONE (verified on the working tree on 6b2ea94 (D-063), 2026-12-22)
 
 Verified at commit 3faed3a: tasks/07-server/VERIFY.md final run, `Verdict: PASS` (external verifier, 2026-11-20). Reviewer APPROVE in the 2026-11-20 review round (status.md, Session 3).

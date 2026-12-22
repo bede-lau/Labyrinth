@@ -43,8 +43,8 @@ export function ErrorFieldControl({ sim, locked }: { sim: Simulation; locked?: R
     { value: 'none', label: 'None', disabled: Boolean(locked) },
   ];
   return (
-    <div className="geo-correction" data-testid="error-field-correction" data-locked={Boolean(locked)} aria-describedby={noteId}>
-      <SegmentedControl label="Error-field correction (model)" size="sm" options={options} value={correction}
+    <div className="geo-correction" data-testid="error-field-correction" data-locked={Boolean(locked)}>
+      <SegmentedControl label="Error-field correction (model)" size="sm" options={options} value={correction} describedBy={noteId}
         onChange={(mode) => { if (!locked) sim.setCorrection(mode); }} />
       {locked ? <p className="geo-correction__note" id={noteId} data-testid="correction-locked-note">{locked}</p> : <p className="geo-correction__note" id={noteId}>
         <b>Error-field correction</b> <span className="geo-correction__model">(model)</span>: W7-X's magnets carry a small error field (n = 1 and

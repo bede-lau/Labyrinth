@@ -1301,3 +1301,47 @@ The copy was deleted; the shared tree was never mutated.
 3. Not checked by eye: how the glow, rings, chevrons and the dashed forecast look in a browser; the tests cover DOM classes and attributes. Nothing in the diff presents replayed numbers as live. `verify.sh` not run (no WSL).
 
 Verdict: PASS
+
+## Run 16 — whole task (D-063 newcomer user-testing fixes)
+Verifier run: 2026-12-22, commit 6b2ea94 (uncommitted working tree on top, D-063)
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Navigation across five views, hash, source under label, retired routes open Demo | `shell tests` | #/demo/ normalises to #/demo, #/bogus to #/demo; nav labels full at five widths | PASS |
+| A2 | Session alert from live status, replay without backend | `shell tests` | dev server has no backend: no live marker, no errors | PASS |
+| A3 | Artifact loader with error panel | `lib tests` | suite passes, no console errors on views | PASS |
+| A4 | User decision in the gallery | `Gallery.test.tsx` | suite passes | PASS |
+| A5 | Static build contains dist/artifacts | `build` | npm run build exit 0 | PASS |
+| A6 | Route declares source, nav prints non-replay source | `shell tests` | nav shows illustrative model and GX run gated | PASS |
+| A7 | Demo tab with story, cues, honesty | `features/demo tests` | Edge story walk at four widths, Restart replay, constant banner height; mutation: Restart keeps switches fails 2 tests | PASS |
+### Real output
+```
+$ cd renderer && npx vitest run src/design src/shell src/features/demo
+ Test Files  23 passed (23)
+      Tests  1577 passed (1577)
+$ npx tsc --noEmit -p .   -> TSC=0
+$ npm run -s build        -> built in 2.47s, BUILD=0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ PYTHONUTF8=1 python scripts/check_docs.py       -> docs: OK (11 task folders)
+# Edge via Playwright, dev server http://localhost:5173 (scripts in the scratchpad qa-shell folder: vp.cjs, vq.cjs, vs.cjs)
+hash after #/demo/: #/demo        hash after #/bogus: #/demo
+initial bg rgb(243,245,246) attr=null -> click Dark: rgb(11,19,23) attr=dark -> reload: rgb(11,19,23) dark
+#/forecast reload: still dark; Light then reload: light; Auto then reload: attr=null, localStorage empty
+Nav at 1440/1024/768/390/320 on all five views: 5 links, all labels full, cut=0, no ellipsis, nav scrollWidth == clientWidth
+  (594/729/594/315/252), page overflow 0, header height identical across the five views at each width (93/129/129/149/229)
+Demo story at 1440/1100/768/390 (loop toggled at 16 s, heating toggled at 30 s, Restart at 40 s):
+  warn "Heating up - forecast: divertor 5 (top) will overheat" -> danger "Divertor 5 (top) is overheating!" ->
+  recover "Cooling back down - divertor 5 (top)" -> safe "Control loop is protecting the divertors" -> off "Heating off - cooling down"
+  banner height constant per width (92/92/88/148 px) and .demo-main top constant (261/397/393/557) over every state
+  after Restart: Heating power ON, Control loop OFF, banner back to warn (the story replays). No page or console errors.
+# Mutations (scratch copy of renderer/src plus artifacts, node_modules junction; deleted after)
+ theme.ts line 45 setItem removed:  FAIL themePersist.test.ts > S1 choosing Dark or Light is stored, and Auto clears the stored choice
+ DemoView.tsx Restart -> sim.restart() (keeps switches): FAIL DemoView.test.tsx > A7 Pause stops the clock and Restart goes back to cold at the starting switches
+                                                           FAIL DemoView.test.tsx > D1 Restart replays the story ...   (2 failed, 43 passed)
+```
+### Findings
+- demoSim.ts is unchanged against HEAD (no physics change): `git diff --stat 6b2ea94 -- renderer/src/features/demo/demoSim.ts` is empty, so the crossing time (test asserts 123.58 s, toBeCloseTo 1 digit, demoSim.test.ts:44) and the settled values (740.6 / 575.7 C, probed in Run 15) are unchanged. The Demo draws its numbers from DemoSim and prints nothing as live.
+- `verify.sh` was not run (no WSL). `renderer/src/features/heatfield/**` ignored as instructed. The 86-file working tree is uncommitted, so this run names the base commit and the gate's owned-file staleness check applies to the later commit.
+- Bug lists qa-shell S1, S2, S7 (theme persistence, nav cut at 1280 on W7-X Model, trailing slash) and qa-demo D1, D2 (Restart, banner height) are fixed as seen in the browser. Not rechecked by eye: S3 to S5 table clipping at 390 and the locked SegmentedControl look (read via tests only).
+
+Verdict: PASS

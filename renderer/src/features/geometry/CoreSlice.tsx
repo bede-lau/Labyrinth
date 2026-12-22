@@ -35,7 +35,7 @@ export function CoreSlice({ art, sim, plane, range }: {
     return sim.subscribe(draw);
   }, [art, sim, plane, range, layout]);
   return <figure className="plasma-lens">
-    <figcaption>Core slice <b>{Math.round(360 * plane / art.grid.nPhi)}°</b></figcaption>
+    <figcaption>Slice φ <b>{Math.round(360 * plane / art.grid.nPhi)}°</b></figcaption>
     <canvas width={320} height={280} ref={canvas} role="img" aria-label="Magnified cross-section of model temperature" />
   </figure>;
 }

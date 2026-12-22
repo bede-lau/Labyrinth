@@ -408,3 +408,7 @@ export function splitUnblock(details: string): { reason: string; unblock: string
   if (i < 0) return { reason: details.trim(), unblock: null };
   return { reason: details.slice(0, i).trim(), unblock: details.slice(i + 'Unblock:'.length).trim() };
 }
+
+/** W6: one name for the toroidal angle in this view. The artifact's tube labels write it ζ (VMEC's toroidal angle, the
+ * same geometric angle the 3D slice calls φ); the view prints φ. The artifact itself is unchanged. */
+export const phiLabel = (label: string) => label.replace(/ζ/g, 'φ');

@@ -104,20 +104,55 @@
 
 .shell-wordmark { flex-shrink: 0; gap: var(--lab-space-2); font-size: var(--lab-font-size-2xl); }
 .shell-wordmark img { display: block; object-fit: contain; }
+/* The name with a one-line "what is this" under it, wrapped to two short lines so it costs the nav little width. */
+.shell-wordmark__text { display: flex; flex-direction: column; min-width: 0; }
+.shell-wordmark__name { line-height: var(--lab-line-height-xl); }
+.shell-tagline {
+  max-width: 26ch; text-wrap: balance;
+  font-size: var(--lab-font-size-2xs); line-height: var(--lab-line-height-2xs);
+  font-weight: var(--lab-font-weight-regular); letter-spacing: normal; color: var(--lab-color-text-muted);
+}
 .shell-nav { min-width: 0; flex: 1; padding: 0; border: 0; }
 .shell-nav__link { display: flex; flex-direction: row; align-items: center; padding: var(--lab-space-2) var(--lab-space-3); border-radius: var(--lab-radius-sm); border: 0; }
 .shell-nav__link[aria-current='page'] { background: var(--lab-color-accent-subtle); color: var(--lab-color-accent-text); }
 .shell-main { width: 100%; max-width: 1510px; margin-inline: auto; padding: var(--lab-space-5) clamp(1rem, 4vw, 4rem) var(--lab-space-8); }
 .shell-title { font-size: clamp(1.7rem, 3vw, 2.75rem); line-height: 1.15; letter-spacing: -0.04em; margin: 0 0 var(--lab-space-5); }
 
-@media (max-width: 1050px) {
+/*
+ * The header never squeezes the tabs (QA S2-S4). Its width bands are fixed by the viewport, never by the view, so the
+ * header keeps one height on every view; the W7-X Model's "GPU assignments" button (a portal into
+ * .shell-header__assignments) is budgeted for on every view.
+ *   >= 1500 px      one row: wordmark | tabs with icons | actions side by side
+ *   1180-1499 px    one row: tabs without icons; the actions stack (assignments over the theme switch)
+ *   761-1179 px     two rows: wordmark and actions, then the tabs across the full width
+ *   <= 760 px       as above, the tagline hidden, and the tabs wrap onto a second line instead of scrolling
+ *   <= 520 px       the tabs in two even columns, a long label wrapping between words, never cut
+ * The nav keeps its sideways scroller and edge fade only as a fallback (large text zoom).
+ */
+@media (max-width: 1499.98px) and (min-width: 1180px) {
   .shell-nav__icon { display: none; }
-  .shell-header { column-gap: var(--lab-space-3); }
+  .shell-header { column-gap: var(--lab-space-4); }
+  .shell-header__actions {
+    flex-direction: column; align-items: flex-end; justify-content: center; gap: var(--lab-space-1);
+    min-height: calc(2 * var(--lab-space-8) + var(--lab-space-1));
+  }
+}
+@media (max-width: 1179.98px) {
+  .shell-header { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--lab-space-2); }
+  .shell-nav { grid-column: 1 / -1; grid-row: 2; }
+  .shell-header__actions { min-height: var(--lab-space-8); }
+  /* The first row has room: the tagline sits beside the name. */
+  .shell-wordmark__text { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--lab-space-3); }
+}
+@media (max-width: 900px) {
+  .shell-nav__icon { display: none; }
 }
 @media (max-width: 760px) {
-  .shell-header { grid-template-columns: minmax(0, 1fr) auto; gap: var(--lab-space-2); }
-  .shell-nav { grid-column: 1 / -1; grid-row: 2; }
-  .shell-nav__list { min-width: 100%; }
+  .shell-header { gap: var(--lab-space-2); }
+  .shell-tagline { display: none; }
+  /* The tallest thing that can sit in the first row: the 44 px touch target of the assignments button. */
+  .shell-header__actions { min-height: 44px; }
+  .shell-nav__list { min-width: 100%; width: auto; flex-wrap: wrap; }
   .shell-nav__list > li { flex: 1 0 auto; }
   .shell-nav__link { justify-content: center; height: 100%; min-height: 44px; text-align: center; }
   .shell-nav__text { align-items: center; }
@@ -146,4 +181,34 @@
 .shell-photo-dialog figure { margin: 0; }
 .shell-photo-dialog figcaption { display: flex; justify-content: space-between; align-items: center; padding: .4rem .7rem .4rem 1rem; }
 .shell-photo-dialog img { display: block; width: 100%; height: auto; max-height: calc(92dvh - 4rem); object-fit: contain; }
-@media (max-width: 760px) { .shell-nav__scroll { flex: 1; } }
+@media (max-width: 760px) {
+  .shell-nav__scroll { flex: 1; }
+  /* The photo button ends the last row of tabs. */
+  .shell-nav { align-items: flex-end; }
+}
+/* Phones: a compact header so the view starts near the top. The tabs drop their source line from sight (it stays in the
+   link's accessible name and its tooltip) and wrap between words, never mid-word; the wordmark shrinks. */
+@media (max-width: 520px) {
+  .shell-header { row-gap: var(--lab-space-1); padding-block: var(--lab-space-2); }
+  .shell-wordmark { font-size: var(--lab-font-size-xl); }
+  .shell-wordmark img { width: 28px; height: 28px; }
+  .shell-nav { gap: var(--lab-space-1); }
+  .shell-nav__list { gap: var(--lab-space-1); }
+  .shell-nav__link { padding-inline: var(--lab-space-2); white-space: normal; min-height: 40px; }
+  .shell-nav__source {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .shell-photo-trigger { width: 40px; height: 40px; }
+}
+/* The smallest phones: the assignments button goes over the theme switch rather than over the name, on every view
+   the same height. */
+@media (max-width: 360px) {
+  .shell-header { padding-inline: var(--lab-space-3); column-gap: var(--lab-space-1); }
+}
+@media (max-width: 355px) {
+  .shell-header__actions {
+    flex-direction: column; align-items: flex-end; justify-content: center; gap: var(--lab-space-1);
+    min-height: calc(44px + var(--lab-space-1) + var(--lab-space-8));
+  }
+}

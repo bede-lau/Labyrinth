@@ -7,8 +7,8 @@ import userEvent from '@testing-library/user-event';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { ViewActive } from '../../lib/viewActive';
 import { DemoContent, DemoView, type DemoClock } from './DemoView';
-import { DemoSim, TIME_ACCEL, TM5H_LIMIT_C, demoNumbers } from './demoSim';
-import { STREAM_STOPS, streamColor } from './Schematic';
+import { DemoSim, TIME_ACCEL, TM5H_LIMIT_C, TM5H_TAU_S, demoNumbers } from './demoSim';
+import { SCHEMATIC_VIEWBOX, STREAM_STOPS, TARGET_PULSE, TARGET_R, streamColor, tileLabelPlacement } from './Schematic';
 import { clock as mss } from './Readouts';
 import { TEMP_STOPS, tempColor } from './tempColor';
 import { plasmaMaterials } from '../../design';
@@ -144,7 +144,7 @@ test('A7 heating off: the banner says cooling down and the coils go dark even wi
   expect(parseFloat(screen.getByTestId('demo-stream-5u').style.strokeWidth)).toBe(0);
 });
 
-test('A7 Pause stops the clock and Restart goes back to cold with the switches as chosen', async () => {
+test('A7 Pause stops the clock and Restart goes back to cold at the starting switches (heating on, loop off)', async () => {
   const user = userEvent.setup();
   const clock = manualClock();
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
@@ -156,8 +156,27 @@ test('A7 Pause stops the clock and Restart goes back to cold with the switches a
   await user.click(loop());
   await user.click(screen.getByRole('button', { name: 'Restart' }));
   expect(screen.getByTestId('demo-clock')).toHaveTextContent('Experiment time 0:00');
-  expect(loop()).toHaveAttribute('aria-checked', 'true');
+  expect(loop()).toHaveAttribute('aria-checked', 'false');
   expect(heating()).toHaveAttribute('aria-checked', 'true');
+});
+
+test('D1 Restart replays the story: from heating off + loop on it goes back to 0:00, heating on, loop off, and the warning plays again', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  await user.click(heating());
+  await user.click(loop());
+  clock.tick(250, 8);
+  expect(banner()).toHaveAttribute('data-status', 'cooling');
+  await user.click(screen.getByRole('button', { name: 'Restart' }));
+  expect(screen.getByTestId('demo-clock')).toHaveTextContent('Experiment time 0:00');
+  expect(heating()).toHaveAttribute('aria-checked', 'true');
+  expect(loop()).toHaveAttribute('aria-checked', 'false');
+  expect(banner()).toHaveAttribute('data-status', 'warning');
+  expect(screen.getByTestId('demo-field-chip')).toHaveTextContent('partly corrected — control coils off');
+  expect(screen.queryAllByTestId('demo-chart-loop-on')).toHaveLength(0);
+  clock.tick(250, 40); // the story plays again: overheating with the loop off
+  expect(banner()).toHaveAttribute('data-status', 'overheating');
 });
 
 test('A7 the footnote says model, not a live machine, ×20, and its link opens How it works with the computed numbers', async () => {
@@ -260,9 +279,21 @@ test('A7 How it works pauses the simulation; going back resumes it (and a pause 
   expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
 });
 
-test('A7 the tab panels are focusable and the field chip does not announce (the banner does)', () => {
+test('D7/S9 the Demo panel is no extra tab stop (its first content, the heating switch, takes focus); How it works, text only, is focusable', async () => {
+  const user = userEvent.setup();
   render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
-  expect(screen.getByRole('tabpanel', { name: 'Demo' })).toHaveAttribute('tabindex', '0');
+  const panel = screen.getByRole('tabpanel', { name: 'Demo' });
+  expect(panel).not.toHaveAttribute('tabindex');
+  screen.getByRole('tab', { name: 'Demo' }).focus();
+  await user.tab();
+  expect(heating()).toHaveFocus();
+  expect(document.querySelector('#demo-panel-how')).toHaveAttribute('tabindex', '0');
+  expect(document.querySelector('#demo-panel-how')!.querySelector('button, a, input, [tabindex]')).toBeNull();
+  expect(screen.getByTestId('demo-field-chip')).not.toHaveAttribute('role');
+});
+
+test('A7 the field chip does not announce (the banner does)', () => {
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
   expect(screen.getByTestId('demo-field-chip')).not.toHaveAttribute('role');
 });
 
@@ -640,7 +671,40 @@ test('A7 How it works explains each new cue in one short line, as the model\'s p
   expect(signs).toHaveTextContent("model's forecast");
   expect(signs).toHaveTextContent("model's prediction");
   expect(signs).toHaveTextContent('A dashed ring: less');
-  expect(signs).toHaveTextContent('grey dashed line on the chart');
+  expect(signs).toHaveTextContent('The dashed line on the chart');
+});
+
+test('D9 How it works describes the forecast line as on screen: no colour word, and the dot only when a crossing is forecast', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  await user.click(screen.getByRole('tab', { name: 'How it works' }));
+  const signs = screen.getByTestId('demo-how-signs');
+  expect(signs).not.toHaveTextContent(/grey|gray/i);
+  expect(signs).toHaveTextContent('a dot appears only where it is forecast to cross 650 °C');
+  // The line's colour is the muted text colour (dark in light theme), not a grey token.
+  expect(rulesFor(CSS, '.demo-chart__forecast', null)[0]!.decl.stroke).toBe('var(--lab-color-text-muted)');
+});
+
+test('D8 the small print glosses its jargon on first use, and How it works uses two columns on wide screens', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  await user.click(screen.getByRole('tab', { name: 'How it works' }));
+  const panel = screen.getByRole('tabpanel', { name: 'How it works' });
+  expect(panel).toHaveTextContent('ECRH (heating by microwaves)');
+  expect(panel).toHaveTextContent('trim coils: extra magnets that already even out the field in part; on throughout here');
+  expect(panel).toHaveTextContent(`time constant ${TM5H_TAU_S} s: how fast a tile warms`);
+  expect(panel).toHaveTextContent('EMC3-Lite, a computer model of where the heat lands');
+  expect(panel).toHaveTextContent('MW/m² (megawatts of heat per square metre of tile)');
+  // Each gloss comes at the term's first use.
+  const text = panel.textContent!;
+  for (const [term, gloss] of [['ECRH', 'ECRH (heating by'], ['trim coils', 'trim coils: extra'], ['MW/m²', 'MW/m² (megawatts'], ['EMC3-Lite', 'EMC3-Lite, a computer'], ['time constant', `time constant ${TM5H_TAU_S} s: how`]] as const) {
+    expect(text.indexOf(term), term).toBe(text.indexOf(gloss));
+  }
+  const wide = rulesFor(CSS, '.demo-how', /min-width: 1000px/);
+  expect(wide).toHaveLength(1);
+  expect(wide[0]!.decl['grid-template-columns']).toBe('minmax(0, 1fr) minmax(0, 1fr)');
+  expect(panel.querySelector('.demo-how__story')).not.toBeNull();
+  expect(panel.querySelector('.demo-how__small-print')!.parentElement).toBe(panel.querySelector('.demo-how'));
 });
 
 test('A7 the countdown is labelled experiment time (title) and screen readers get one fixed sentence per countdown, not a ticking one', async () => {
@@ -664,4 +728,133 @@ test('A7 the countdown is labelled experiment time (title) and screen readers ge
   ref.setLoop(true);
   expect(screen.getByTestId('demo-countdown-words')).toHaveTextContent(
     `The model forecasts it is back under the limit at ${mss(Math.ceil(200 + ref.secondsToLimit()!))} experiment time.`);
+});
+
+test('D2 the banner keeps one height in every state: a fixed grid, one-line title, two reserved detail lines and a countdown slot that stays when empty', async () => {
+  const user = userEvent.setup();
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  const slot = () => banner().querySelector('.demo-countdown');
+  expect(slot()).toHaveAttribute('data-testid', 'demo-countdown'); // warning: the countdown
+  await user.click(loop()); // protected: no countdown, but its slot stays
+  expect(screen.queryByTestId('demo-countdown')).toBeNull();
+  expect(slot()).toHaveClass('demo-countdown--empty');
+  expect(slot()).toHaveAttribute('aria-hidden', 'true');
+  expect(slot()).toBeEmptyDOMElement();
+  // The title carries its full text as a hover title (the ellipsis is only a guard).
+  expect(banner().querySelector('.demo-banner__title')).toHaveAttribute('title', 'Control loop is protecting the divertors');
+  const base = rulesFor(CSS, '.demo-banner', null)[0]!.decl;
+  expect(base.display).toBe('grid');
+  const title = rulesFor(CSS, '.demo-banner__title', null)[0]!.decl;
+  expect(title['white-space']).toBe('nowrap');
+  expect(title['text-overflow']).toBe('ellipsis');
+  expect(rulesFor(CSS, '.demo-banner__detail', null)[0]!.decl['min-height']).toBe('calc(2 * var(--lab-line-height-md))');
+  expect(rulesFor(CSS, '.demo-countdown', null)[0]!.decl['min-width']).toMatch(/^\d+px$/);
+  // The switches' height has room for the "standing by" note, so it never grows when the note appears.
+  expect(rulesFor(CSS, '.demo-switch', null)[0]!.decl['min-height']).toMatch(/line-height-xl\) \+ var\(--lab-line-height-sm\)/);
+  // The field chip's "on" outline is a shadow, not a thicker border (which would move the drawing).
+  expect(rulesFor(CSS, '.demo-field-chip.is-on', null)[0]!.decl['border-width']).toBeUndefined();
+  expect(rulesFor(CSS, '.demo-field-chip.is-on', null)[0]!.decl.border).toBeUndefined();
+});
+
+test('D5 on narrow screens the compact banner sits above the switches (order only: the tab order is unchanged) and reserves two title lines', () => {
+  const narrow = /max-width: 599px/;
+  expect(rulesFor(CSS, '.demo-banner', narrow)[0]!.decl.order).toBe('-1');
+  const t = rulesFor(CSS, '.demo-banner__title', narrow)[0]!.decl;
+  expect(t['min-height']).toBe('calc(2 * var(--lab-line-height-lg))');
+  expect(t['-webkit-line-clamp']).toBe('2');
+  // The banner is not focusable, so moving it does not change the keyboard order (switches first).
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  expect(banner()).not.toHaveAttribute('tabindex');
+  expect(banner().querySelector('button, a, [tabindex]')).toBeNull();
+});
+
+test('D4 narrow thermometer readings stay at least 11 px, with ▲ / ▼ above the number', () => {
+  const value = rulesFor(CSS, '.demo-thermo__value', null)[0]!.decl['font-size'];
+  expect(value).toMatch(/^clamp\(var\(--lab-font-size-2xs\)/);
+  const narrow = rulesFor(CSS, '.demo-thermo__where', /max-width: 480px/);
+  expect(narrow).toHaveLength(1);
+  expect(narrow[0]!.decl.display).toBe('block');
+  expect(narrow[0]!.decl['font-size']).toBe('1em');
+});
+
+test('S8 every tile label clears its own tile\'s target ring (at the top of its pulse), stays inside the drawing and does not overlap another label', () => {
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  const ring = Number(screen.getByTestId('demo-target-5u').getAttribute('r'));
+  expect(ring).toBe(TARGET_R);
+  for (let u = 0; u < 10; u++) {
+    const p = tileLabelPlacement(u);
+    // The text starts at the anchor and runs away from the tile: its nearest point is the anchor's horizontal offset.
+    expect(Math.abs(p.x - p.tileX), `unit ${u}`).toBeGreaterThanOrEqual(TARGET_R * TARGET_PULSE + 4);
+    expect(p.anchor).toBe(p.x > p.tileX ? 'start' : 'end');
+    // Room for "888°" (≈ 4 × 17 units at the narrow 28 px) inside the drawing on either side.
+    const far = p.anchor === 'start' ? p.x + 70 : p.x - 70;
+    expect(far).toBeGreaterThanOrEqual(SCHEMATIC_VIEWBOX.x);
+    expect(far).toBeLessThanOrEqual(SCHEMATIC_VIEWBOX.x + SCHEMATIC_VIEWBOX.w);
+    expect(p.y - 20).toBeGreaterThanOrEqual(SCHEMATIC_VIEWBOX.y);
+    expect(p.y + 22).toBeLessThanOrEqual(SCHEMATIC_VIEWBOX.y + SCHEMATIC_VIEWBOX.h);
+  }
+  // No two labels' boxes (≈ 70 units wide for "888°", from 20 above to 22 below the baseline) overlap.
+  const box = (u: number) => { const p = tileLabelPlacement(u); const x0 = p.anchor === 'start' ? p.x : p.x - 70; return { x0, x1: x0 + 70, y0: p.y - 20, y1: p.y + 22 }; };
+  for (let a = 0; a < 10; a++) for (let b = a + 1; b < 10; b++) {
+    const A = box(a), B = box(b);
+    expect(A.x1 <= B.x0 || B.x1 <= A.x0 || A.y1 <= B.y0 || B.y1 <= A.y0, `labels ${a} and ${b}`).toBe(true);
+  }
+  // The target pulses no further than TARGET_PULSE.
+  const pulse = CSS.find((r) => r.at.some((a) => /keyframes demo-target/.test(a)) && /50%/.test(r.selectors.join()));
+  if (pulse) expect(pulse.decl.transform).toBe(`scale(${TARGET_PULSE})`);
+  // The aspect ratio matches the drawing's box.
+  expect(rulesFor(CSS, '.demo-schematic__svg', null)[0]!.decl['aspect-ratio']).toBe(`${SCHEMATIC_VIEWBOX.w} / ${SCHEMATIC_VIEWBOX.h}`);
+});
+
+test('D6 no thermometer is singled out when no unit stands out (all equal at 0:00, heating off and loop on)', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  await user.click(heating());
+  await user.click(loop());
+  expect(banner()).toHaveAttribute('data-status', 'cooling');
+  expect(document.querySelectorAll('.demo-thermo.is-hottest, .demo-thermo.is-target')).toHaveLength(0);
+  for (const t of screen.getAllByTestId(/^demo-thermo-/)) expect(t.getAttribute('aria-label')).not.toMatch(/hottest/);
+  // The hottest reading is bold only: no box (a box reads as "selected").
+  expect(rulesFor(CSS, '.demo-thermo.is-hottest', null).some((r) => 'border-color' in r.decl || 'outline' in r.decl)).toBe(false);
+});
+
+test('D7 hovering a tile or a thermometer shows its name and temperature', () => {
+  const clock = manualClock();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={clock} />);
+  clock.tick(250, 8);
+  const t = screen.getByTestId('demo-thermo-5u').getAttribute('aria-label')!.match(/: (\d+) °C/)![1];
+  expect(screen.getByTestId('demo-tile-5u').parentElement!.querySelector(':scope > title')).toHaveTextContent(`Divertor 5 top: ${t} °C`);
+  const thermo = screen.getByTestId('demo-thermo-5u');
+  const titled = [...thermo.querySelectorAll('[title]')];
+  expect(titled.length).toBe(2);
+  for (const el of titled) {
+    expect(el).toHaveAttribute('title', `Divertor 5 top: ${t} °C`);
+    expect(el).toHaveAttribute('aria-hidden', 'true'); // not read twice as a description
+  }
+  expect(thermo).not.toHaveAttribute('title');
+});
+
+test('D2 (600–1179 px) the note cannot widen or grow a switch: equal switch columns, a wrapping note and two reserved note lines on the loop switch', async () => {
+  const user = userEvent.setup();
+  render(<DemoContent Tcool={Tcool} fRad={fRad} clockImpl={manualClock()} />);
+  expect(loop()).toHaveClass('demo-switch--note-slot');
+  expect(heating()).not.toHaveClass('demo-switch--note-slot');
+  await user.click(heating());
+  await user.click(loop());
+  expect(within(loop()).getByTestId('demo-switch-note')).toBeInTheDocument();
+  expect(loop()).toHaveClass('demo-switch--note-slot'); // the same class with or without the note: no layout change
+  const band = /min-width: 600px\) and \(max-width: 1179px/;
+  expect(rulesFor(CSS, '.demo-switch', band)[0]!.decl.flex).toBe('1 1 0');
+  expect(rulesFor(CSS, '.demo-switch__note', band)[0]!.decl['white-space']).toBe('normal');
+  expect(rulesFor(CSS, '.demo-switch--note-slot', band)[0]!.decl['min-height']).toMatch(/2 \* var\(--lab-line-height-sm\)/);
+});
+
+test('D2/D5 (narrow) the countdown has its own reserved row, so the title and detail get the full width; three detail lines on the smallest phones', () => {
+  const narrow = /max-width: 599px/;
+  expect(rulesFor(CSS, '.demo-banner', narrow)[0]!.decl['grid-template-areas']).toBe("'icon title title' 'detail detail detail' 'count count count'");
+  expect(rulesFor(CSS, '.demo-countdown', narrow)[0]!.decl['min-height']).toBe('var(--lab-line-height-lg)');
+  const smallest = rulesFor(CSS, '.demo-banner__detail', /max-width: 380px/)[0]!.decl;
+  expect(smallest['min-height']).toBe('calc(3 * var(--lab-line-height-xs))');
+  expect(smallest['-webkit-line-clamp']).toBe('3');
 });

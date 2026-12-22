@@ -1528,3 +1528,13 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - Countdown in the warning and recovering banners and a dashed forecast line with a crossing dot on the chart. Both come from the model itself: per unit T(t) = Tss + (T0 − Tss)·e^(−t/τ), τ = TM5H_TAU_S, Tss from the controller's forecast; nothing is hard-coded. While a forecast is drawn the chart looks 2 min ahead.
 - The Control loop switch glows (pulses; static under reduced motion) when it is the fix; a target ring marks the unit the banner names, in the banner's colour; tiles have hover titles.
 - The coil legend is icons; HowItWorks gains "Signs on the screen", one line per cue. No physics parameter changed.
+
+## D-063 · Fixes from a newcomer user-testing pass; the live-status budget gains an optional `reason` (maintainer, on the owner's request of 2026-12-22: "use it like you're actually a user … find bugs and fix it")
+- Four testers used every view as a newcomer to fusion physics (Edge through Playwright, real time, both themes, widths 390–1440,
+  keyboard only). Their findings were fixed in renderer/ (shell, Demo, W7-X Model, Advance plasma, Forecast replay, Spatial parallelism).
+- Contract change: `contracts/live-status.schema.json` `budget` gains an optional string `reason`, the budget guard's own plain-language
+  reason for approving or refusing the next slot. Why: the Advance view said "next slot refused by the budget guard" while billed +
+  pending + slot ($0 + $8.10 + $2.65) is far under $40, with no reason, which reads as a bug. The real reason is the guard's rule that
+  the ledger must be reconciled by a human against Modal's usage page; with no ledger recorded yet, pending is the PRD's provisionally
+  posted $8.10 (not a Modal bill, not a Labyrinth estimate), and the reason says where the pending figure came from. Both sides
+  updated: main fills `reason` from `GuardDecision.reason`; the renderer shows it. Optional, so older payloads stay valid. No guard rule changed.

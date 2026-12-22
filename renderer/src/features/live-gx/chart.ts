@@ -3,6 +3,7 @@ import {
   axisTitle,
   formatNumber,
   plotLayout,
+  plotlyUnit,
   seriesStyle,
   spokenUnit,
   themes,
@@ -13,6 +14,10 @@ import { countUpTo, type PlaySeries } from './model';
 
 export const FLUX_UNIT = 'Q_{gB,i}';
 export const TIME_UNIT = 'a/v_{th,i}';
+/** The unified hover header: the time, rounded, with its unit. */
+export const HOVER_TITLE = `t = %{x:.0f} ${plotlyUnit(TIME_UNIT)}`;
+/** Width of one legend entry (swatch + name), px: the longest name ("GENE bean (archive)") plus a clear gap. */
+export const LEGEND_ENTRY_PX = 190;
 
 export function playFigure(
   series: readonly PlaySeries[],
@@ -31,14 +36,24 @@ export function playFigure(
       y: s.Q.slice(0, n),
       name: s.name,
       line: st.line,
-      hovertemplate: `${s.name}: %{y:.3f}<extra></extra>`,
+      hovertemplate: `${s.name}: Q = %{y:.3f}<extra></extra>`,
     };
   });
   const t = themes[theme];
   const layout = plotLayout(theme, {
     height: 300,
-    xaxis: { title: { text: axisTitle('Time t', TIME_UNIT) }, range: [0, Math.ceil(tEnd / 50) * 50] },
-    yaxis: { title: { text: axisTitle('Ion heat flux Q_i', FLUX_UNIT) }, range: [0, Math.ceil(qMax * 1.1 * 2) / 2] },
+    // V5 (D-063): the hover header reads "t = 629 a/v_th,i", not a bare "628.7884".
+    xaxis: {
+      title: { text: axisTitle('Time t', TIME_UNIT) },
+      range: [0, Math.ceil(tEnd / 50) * 50],
+      hoverformat: '.0f',
+      unifiedhovertitle: { text: HOVER_TITLE },
+      // D-063: no toolbar, so no drag-zoom either (it would have no visible reset).
+      fixedrange: true,
+    },
+    // V6 (D-063): room after each legend entry, so a dashed swatch reads with its own name, not the previous one.
+    legend: { entrywidth: LEGEND_ENTRY_PX, entrywidthmode: 'pixels' },
+    yaxis: { title: { text: axisTitle('Ion heat flux Q_i', FLUX_UNIT) }, range: [0, Math.ceil(qMax * 1.1 * 2) / 2], fixedrange: true },
     shapes:
       cursor === null
         ? []

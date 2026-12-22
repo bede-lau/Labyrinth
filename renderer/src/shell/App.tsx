@@ -6,14 +6,18 @@ import { SpatialView } from '../features/spatial/SpatialView';
 import { LiveView } from '../features/live-gx/LiveView';
 import { ViewActive } from '../lib/viewActive';
 import { useLiveStatus } from '../lib/liveStatus';
+import { restoreThemePreference } from '../design';
 import { ViewErrorBoundary } from './ArtifactGate';
 import { HeaderBoundary } from './Boundary';
 import { ModeAlert } from './ModeIndicator';
 import { centeredScrollLeft, fadeEdges, type FadeEdges } from './navScroll';
-import { ROUTES, hrefFor, routeDef, sourceLabel, type RouteId } from './routes';
+import { ROUTES, hrefFor, routeDef, sourceHint, sourceLabel, type RouteId } from './routes';
 import { ThemeSwitch } from './ThemeSwitch';
 import { useHashRoute } from './useHashRoute';
 import './shell.css';
+
+// The reader's Auto / Light / Dark choice survives a reload: applied once, before the first render.
+restoreThemePreference();
 
 const VIEWS: Record<Exclude<RouteId, 'locate'>, ComponentType> = {
   demo: DemoView,
@@ -32,10 +36,16 @@ const ROUTE_GLYPHS: Record<RouteId, string> = {
   advance: 'M13 2 5 13h6l-1 9 9-12h-6l1-8Z',
 };
 
+/** What the app is for, in one line a newcomer can read (hidden on narrow screens, where the header has no room). */
+export const TAGLINE = "Keeping a fusion machine's walls from overheating";
+
 function Wordmark() {
   return <p className="shell-wordmark">
     <img alt="" src="/labyrinth-mark.png" width="44" height="44" />
-    Labyrinth
+    <span className="shell-wordmark__text">
+      <span className="shell-wordmark__name">Labyrinth</span>{' '}
+      <span className="shell-tagline">{TAGLINE}</span>
+    </span>
   </p>;
 }
 
@@ -145,7 +155,8 @@ export function App({ pollMs = 2000 }: AppProps) {
             <ul className="shell-nav__list">
               {ROUTES.map((r) => (
                 <li key={r.id}>
-                  <a className="shell-nav__link" href={hrefFor(r.id)} aria-current={r.id === route ? 'page' : undefined}>
+                  <a className="shell-nav__link" href={hrefFor(r.id)} aria-current={r.id === route ? 'page' : undefined}
+                    title={r.source !== 'replay' ? sourceHint(r.source) : undefined}>
                     <svg className="shell-nav__icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ROUTE_GLYPHS[r.id]} /></svg>
                     <span className="shell-nav__text">
                       <span className="shell-nav__label">{r.label}</span>

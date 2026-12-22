@@ -134,10 +134,10 @@ test('G13 TM5h aria: the role=status live region carries only state words and di
   const names = overIds.length === 1 ? overIds[0] : overIds.slice(0, -1).join(', ') + ' and ' + overIds.at(-1);
   expect(live.textContent).toBe(`${names} TM5h would overheat if this power were sustained, over ${overIds.length === 1 ? 'its' : 'their'} 650 °C limit`);
   expect(live).not.toContainElement(screen.getByTestId('tm5h-readings'));
-  expect(text('tm5h-status')).toBe(`TM5h, W7-X's middle target (model layer, steady values at the current power) · ${live.textContent}: ${screen.getByTestId('tm5h-readings').textContent} (extrapolated above the rating)`);
+  expect(text('tm5h-status')).toBe(`Middle tile TM5h: W7-X's weak spot, a separate, less-cooled tile than the main targets (model layer, steady values at the current power) · ${live.textContent}: ${screen.getByTestId('tm5h-readings').textContent} (extrapolated above the rating)`);
   // Full correction and seeding at the ceiling, at the cool phase of the heating cycle (14 s after the switch): under it.
   act(() => { sim.setCorrection('full'); sim.setSeeding(sim.model.params.fRadMax); sim.advance(Math.round(4 / dt)); });
   expect(Math.max(...readTm5h(sim, IDS).map((r) => r.tempC))).toBeLessThan(TM5H_LIMIT_C);
   expect(screen.getByRole('status').textContent).toBe('steady values under the 650 °C limit');
-  expect(text('tm5h-status')).toMatch(/^TM5h, W7-X's middle target \(model layer, steady values at the current power\) · steady values under the 650 °C limit: D1 \d+ °C · D2 \d+ °C · D3 \d+ °C · D4 \d+ °C · D5 \d+ °C$/);
+  expect(text('tm5h-status')).toMatch(/^Middle tile TM5h: W7-X's weak spot, a separate, less-cooled tile than the main targets \(model layer, steady values at the current power\) · steady values under the 650 °C limit: D1 \d+ °C · D2 \d+ °C · D3 \d+ °C · D4 \d+ °C · D5 \d+ °C$/);
 });

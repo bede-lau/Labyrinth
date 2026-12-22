@@ -40,7 +40,15 @@ const live: LiveStatus = {
   mode: 'live',
   reason: 'Both workers launched; streaming GX output (live).',
   qualified: true,
-  budget: { ceilingUsd: 40, billedUsd: 8.1, pendingUsd: 2.65, slotEstimateUsd: 2.65, slotFits: false, hardTimeoutS: 1500 },
+  budget: {
+    ceilingUsd: 40,
+    billedUsd: 8.1,
+    pendingUsd: 2.65,
+    slotEstimateUsd: 2.65,
+    slotFits: false,
+    hardTimeoutS: 1500,
+    reason: 'Budget guard refused: ledger not reconciled (billed $8.10, pending $2.65).',
+  },
   workers: [
     { gpuIndex: 0, deviceId: 'GPU-0a1b', tube: 'bean', state: 'running', simTime: 12.5, wallStart: '2026-11-20T10:00:00Z', samples: [{ t: 1.4, Q: 2.1 }], error: null },
     { gpuIndex: 1, deviceId: '', tube: 'triangular', state: 'initializing', simTime: null, wallStart: null, samples: [] },
@@ -139,6 +147,22 @@ test('validateLiveStatus agrees with contracts/live-status.schema.json on valid 
   expect(corpus.length).toBeGreaterThan(900);
   expect(rejected).toBeGreaterThan(700);
   expect(corpus.length - rejected).toBeGreaterThan(20);
+});
+
+test('D-063 budget.reason is optional: a snapshot validates with and without it, and a non-string reason is refused', () => {
+  const a = ajv();
+  const oracle = (doc: unknown) => a.validate('live-status.schema.json', doc) as boolean;
+  const withReason = { ...idle, budget: { ...idle.budget, reason: 'Budget guard approves: billed $8.10 + pending $0.00 + slot $2.65.' } };
+  expect('reason' in idle.budget).toBe(false); // an older payload without it
+  for (const doc of [idle, withReason]) {
+    expect(oracle(doc)).toBe(true);
+    expect(validateLiveStatus(doc)).toBeNull();
+  }
+  for (const bad of [null, 1, true, ['x'], { text: 'x' }]) {
+    const doc = { ...idle, budget: { ...idle.budget, reason: bad } };
+    expect(oracle(doc), JSON.stringify(bad)).toBe(false);
+    expect(validateLiveStatus(doc)).toMatch(/^\$\.budget\.reason: expected a string/);
+  }
 });
 
 test('A2 a required nullable field that is undefined is missing, not null: the schema and the validator both reject it', () => {

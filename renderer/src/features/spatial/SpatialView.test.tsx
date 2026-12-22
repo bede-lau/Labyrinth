@@ -44,10 +44,21 @@ test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, 
 
   serve(artifact);
   render(<SpatialView />);
-  const proposed = await screen.findByRole('button', { name: 'Proposed control loop' });
+  // The owner's redesign (6c4b092) opens on the proposed control loop; D-063 tells the two scenes apart on their buttons.
+  const proposed = await screen.findByRole('button', { name: 'Proposed control loop sketch' });
   expect(proposed).toHaveAttribute('aria-pressed', 'true');
+  expect(proposed).toHaveAttribute('title', expect.stringMatching(/^Illustrative sketch, not measured/));
   expect(screen.getByRole('status')).toHaveTextContent('Predict where heat will reach the wall');
-  await userEvent.click(screen.getByRole('button', { name: 'GPU exchange' }));
+  const exchange = screen.getByRole('button', { name: 'GPU exchange measured' });
+  expect(exchange).toHaveAttribute('title', expect.stringMatching(/^Schematic of the measured setup/));
+  expect(screen.getByRole('region', { name: 'Runtime comparison' })).toHaveTextContent(/^GPU exchange · measured/);
+  // V2 (D-063): a closed glossary explains the view's words, the scene help included (keyboard and touch).
+  const glossary = screen.getByTestId('glossary');
+  for (const term of ['GENE-X', 'Dommaschk geometry', 'MPI rank', 'MMS values', 'GPU exchange (measured)', 'Proposed control loop (sketch)']) {
+    expect(within(glossary).getByText(term)).toBeInTheDocument();
+  }
+  expect(glossary).toHaveTextContent(`here it runs on the ${artifact.fieldSolve.device}.`);
+  await userEvent.click(exchange);
   const ring = await screen.findByRole('img', { name: /Ring of 6 toroidal planes on the Dommaschk geometry, coloured by MPI rank/ });
   // D-048: the Dommaschk ring sits in a W7-X app, so it says on screen that it is not W7-X.
   expect(screen.getByText('GENE-X · Dommaschk geometry — not W7-X')).toBeVisible();
@@ -95,7 +106,7 @@ test('S6 recorded checkpoints and timings, with their source, a run tally and a 
   // D-048: the timings say where they come from: recorded (derived) means, the runs that matched, and a provenance badge.
   expect(section).toHaveTextContent(/Recorded means · \d+\/\d+ runs matched the reference/);
   expect(within(section).getByRole('button', { name: /Provenance/ })).toBeInTheDocument();
-  expect(screen.getByText(/Proposed control loop/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Proposed control loop/ })).toBeInTheDocument();
   // The recorded outcome is on the badge (its accessible name), not only that a badge exists.
   const badge = within(section).getByRole('button', { name: /Provenance/ });
   expect(recorded.provenance.verification.outcome).toBe('passed');
@@ -123,7 +134,7 @@ test('replay pauses within a stage, moves from the recorded layout to the propos
   try {
     render(<SpatialReplay>{phase => <span>{phase}</span>}</SpatialReplay>);
     const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name: name === 'GPU exchange' ? 'GPU exchange measured' : name }));
 
     click('GPU exchange');
     click('Play replay');

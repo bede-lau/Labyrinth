@@ -1,11 +1,12 @@
 // Accuracy summary of the forecast replay: MAPE (mean absolute percentage error) of each forecaster with its 95% confidence
 // interval as an error bar, every scored window as a dot, a few stat tiles and what the numbers mean.
 import { useMemo } from 'react';
-import { FixtureCheck, plotLayout, themes, useResolvedTheme, type ThemeName } from '../../design';
+import { FixtureCheck, fixtureOutcome, plotLayout, themes, useResolvedTheme, type ThemeName } from '../../design';
 import { accuracy, percentErrors, significance, type Accuracy } from './accuracy';
 import { forecasterColor, type ForecastChartSpec } from './chart';
 import { FLUX_UNIT, FORECASTERS, FORECASTER_LABEL, completeState, type ForecastArtifact, type ReplayState } from './model';
 import { PlotlyChart } from './PlotlyChart';
+import { Term } from '../../design/help/Glossary';
 
 export function accuracyChartSpec(a: ForecastArtifact, s: ReplayState, acc: Accuracy, theme: ThemeName): ForecastChartSpec {
   const t = themes[theme];
@@ -49,8 +50,9 @@ export function accuracyChartSpec(a: ForecastArtifact, s: ReplayState, acc: Accu
     showlegend: false,
     hovermode: 'closest',
     margin: { t: 12, b: 36 },
-    xaxis: { showgrid: false, title: { text: '' } },
-    yaxis: { title: { text: 'Mean percentage error (%)' }, ticksuffix: '%', rangemode: 'tozero' },
+    // D-063: no toolbar, so no drag-zoom either (it would have no visible reset).
+    xaxis: { showgrid: false, title: { text: '' }, fixedrange: true },
+    yaxis: { title: { text: 'Mean percentage error (%)' }, ticksuffix: '%', rangemode: 'tozero', fixedrange: true },
   });
   const caption = [
     FORECASTERS.map((f) => {
@@ -67,10 +69,20 @@ export function accuracyChartSpec(a: ForecastArtifact, s: ReplayState, acc: Accu
   };
 }
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+/** V2 (D-063): the statistics' words, on hover (the glossary below says the same). */
+export const TIPS = {
+  mape: 'Mean absolute percentage error: how far off the forecast is on average. Lower is better.',
+  ci: '95% confidence interval: the range the true average error very likely lies in.',
+  variability: 'How much the heat flux itself changes from one window to the next.',
+  ttest: 'If the two forecasters were equally good, how often a gap this large would appear by chance. Below 0.05 is the usual threshold.',
+  mismatch:
+    'A disclosed difference: the PRD’s printed number was not reproduced at its precision. Each note gives the known cause.',
+} as const;
+
+function Tile({ label, value, note, tip }: { label: string; value: string; note?: string; tip?: string }) {
   return (
     <div className="fc-tile">
-      <span className="fc-tile__label">{label}</span>
+      <span className="fc-tile__label">{tip ? <Term tip={tip}>{label}</Term> : label}</span>
       <span className="fc-tile__value">{value}</span>
       {note && <span className="fc-tile__note">{note}</span>}
     </div>
@@ -83,6 +95,11 @@ function PrdFixtures({ artifact }: { artifact: ForecastArtifact }) {
   return (
     <div className="fc-accuracy__fixtures" role="group" aria-label="PRD mean absolute errors: claimed versus recomputed">
       <h4>Mean absolute error, PRD claimed vs recomputed (all {artifact.steps.length} windows)</h4>
+      {artifact.fixtures.some((f) => fixtureOutcome(f).outcome === 'mismatch') && (
+        <p className="fc-accuracy__fixnote" data-testid="mismatch-meaning" title={TIPS.mismatch}>
+          “Mismatch”: A disclosed difference: the PRD’s printed number was not reproduced at its precision. Each note gives the known cause.
+        </p>
+      )}
       {artifact.fixtures.map((f) => (
         <FixtureCheck key={f.id} fixture={f} unit={FLUX_UNIT} />
       ))}
@@ -105,10 +122,10 @@ export function AccuracyPanel({ artifact, replay }: { artifact: ForecastArtifact
         <span className="fc-accuracy__source">computed here from the archived window means · {acc.n} of {artifact.steps.length} windows</span>
       </div>
       <div className="fc-tiles">
-        <Tile label="Persistence MAPE" value={P.mape.toFixed(2) + '%'} note={ci(P.ci)} />
-        <Tile label="Frozen MAPE" value={F.mape.toFixed(2) + '%'} note={ci(F.ci)} />
-        <Tile label="Flux variability" value={acc.variability === null ? '—' : acc.variability.toFixed(2) + '%'} note="window-to-window" />
-        <Tile label="Difference" value={acc.paired.p === null ? '—' : 'p = ' + acc.paired.p.toFixed(2)} note="paired t-test" />
+        <Tile label="Persistence MAPE" tip={TIPS.mape} value={P.mape.toFixed(2) + '%'} note={ci(P.ci)} />
+        <Tile label="Frozen MAPE" tip={TIPS.mape} value={F.mape.toFixed(2) + '%'} note={ci(F.ci)} />
+        <Tile label="Flux variability" tip={TIPS.variability} value={acc.variability === null ? '—' : acc.variability.toFixed(2) + '%'} note="window-to-window" />
+        <Tile label="Difference" tip={TIPS.ttest} value={acc.paired.p === null ? '—' : 'p = ' + acc.paired.p.toFixed(2)} note="paired t-test" />
       </div>
       <div className="fc-accuracy__body">
         <PlotlyChart data={spec.data} layout={spec.layout} label={spec.label} caption={spec.caption} />

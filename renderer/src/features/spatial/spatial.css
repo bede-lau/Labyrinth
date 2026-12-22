@@ -20,13 +20,17 @@
 .sp-atlas { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--lab-space-4); }
 .sp-atlas h2 { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); letter-spacing: -0.025em; }
 .sp-race, .sp-scale { border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-lg); background: var(--lab-color-surface); padding: clamp(1rem, 2.5vw, 2.25rem); }
-.sp-race { display: flex; flex-direction: column; justify-content: center; background: var(--lab-color-accent-subtle); }
+.sp-race { display: flex; flex-direction: column; justify-content: flex-start; background: var(--lab-color-accent-subtle); }
+/* V3 (D-063): the timings belong to the GPU exchange scene. */
+.sp-race__from { font-size: var(--lab-font-size-xs); font-weight: var(--lab-font-weight-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-color-accent-text); margin-bottom: var(--lab-space-1); }
+/* V8 (D-063): the provenance details scroll inside a bounded popover instead of running over the card below. */
+.sp-race .lab-prov__detail { max-height: min(22rem, 60vh); overflow-y: auto; }
 .sp-result { color: var(--lab-color-accent-text); margin-block: var(--lab-space-3) var(--lab-space-6); }
 .sp-result strong { font-size: clamp(2.8rem, 6vw, 5.5rem); letter-spacing: -0.04em; line-height: 1; }
 .sp-lanes { display: grid; gap: var(--lab-space-4); }
 .sp-lane > div:first-child { display: flex; justify-content: space-between; gap: var(--lab-space-2); font-size: var(--lab-font-size-sm); }
 .sp-lane span, .sp-price, .sp-result { font-variant-numeric: tabular-nums; }
-.sp-track { height: 12px; margin-top: var(--lab-space-1); border-right: 2px dashed var(--lab-color-border-strong); }
+.sp-track { height: 12px; margin-top: var(--lab-space-1); }
 .sp-track i { display: block; height: 100%; background: var(--lab-color-text-muted); border-radius: 0 var(--lab-radius-xs) var(--lab-radius-xs) 0; }
 .sp-track .sp-twin { border-block: 4px solid var(--lab-color-accent); background: transparent; }
 .sp-delta { margin-top: var(--lab-space-5); font-size: var(--lab-font-size-lg); }
@@ -152,3 +156,6 @@
 .sp-feedback path { fill: none; stroke: var(--work-a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* D-048: the timings' source line and provenance badge under the runtime comparison. */
 .sp-foot { margin-top: var(--lab-space-2); font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); line-height: 1.5; }
+/* D-063: which scene is measured and which is a sketch, visible on the scene buttons. */
+.sp-scene__tag { margin-inline-start: var(--lab-space-1); font-size: var(--lab-font-size-2xs); font-weight: var(--lab-font-weight-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-color-text-muted); }
+.sp-deck button[aria-pressed="true"] .sp-scene__tag { color: var(--lab-color-accent-text); }

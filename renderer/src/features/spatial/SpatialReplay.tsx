@@ -15,6 +15,11 @@ type Phase = (typeof STAGES)[number]['id'];
 const FIRST_CONTROL = 3;
 const LAST = STAGES.length - 1;
 const PHASE_MS = 2700;
+/** V3 (D-063): what each scene is, on hover. */
+export const SCENE_TIPS = {
+  exchange: 'Schematic of the measured setup: how two GPUs split one plasma ring and swap edge data. The timings beside it come from these runs.',
+  control: 'Illustrative sketch, not measured: how a faster solver could feed a loop that steers heat away from the wall.',
+} as const;
 
 /** The wall maps are qualitative sketches. Both use the same cells so the change is visible. */
 function ControlDiagram({ phase }: { phase: Phase }) {
@@ -60,6 +65,8 @@ function ControlDiagram({ phase }: { phase: Phase }) {
 
 export function SpatialReplay({ children }: { children: (phase: Phase) => ReactNode }) {
   const active = useViewActive();
+  // The owner's redesign (6c4b092) opens on the proposed control loop; the measured GPU exchange (stages 1–3) is one
+  // click away and says it is the measured part (D-063).
   const [index, setIndex] = useState<number>(FIRST_CONTROL);
   const [playing, setPlaying] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -103,8 +110,8 @@ export function SpatialReplay({ children }: { children: (phase: Phase) => ReactN
   return (
     <div className="sp-deck" data-playing={playing} data-stage={stage.id}>
       <div className="sp-scenes" role="group" aria-label="Replay scene">
-        <button type="button" aria-pressed={!control} onClick={() => go(0)}>GPU exchange</button>
-        <button type="button" aria-pressed={control} onClick={() => go(FIRST_CONTROL)}>Proposed control loop</button>
+        <button type="button" aria-pressed={!control} onClick={() => go(0)} title={SCENE_TIPS.exchange}>GPU exchange <span className="sp-scene__tag">measured</span></button>
+        <button type="button" aria-pressed={control} onClick={() => go(FIRST_CONTROL)} title={SCENE_TIPS.control}>Proposed control loop <span className="sp-scene__tag">sketch</span></button>
       </div>
       <div className="sp-stage" key={index}>{control ? <ControlDiagram phase={stage.id} /> : children(stage.id)}</div>
       <div className="sp-cue" role="status"><span>{index + 1} / {STAGES.length}</span>{stage.label}</div>

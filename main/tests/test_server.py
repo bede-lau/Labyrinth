@@ -263,6 +263,7 @@ def test_H5_launch_requires_exact_confirmed_cost_and_passing_guard(armed_server,
     port, svc, backends, state = armed_server
     _, _, st = get_json(port, "/api/live/status")
     assert st["mode"] == "idle" and st["budget"]["slotFits"] is True
+    assert st["budget"]["reason"].startswith("Budget guard approves")  # D-063
     est = st["budget"]["slotEstimateUsd"]
     assert est == 2.65
     for bad in ({}, {"confirmCostUsd": est - 0.01}, {"confirmCostUsd": est + 0.01}, {"confirmCostUsd": str(est)},
@@ -292,6 +293,10 @@ def test_H5_launch_requires_exact_confirmed_cost_and_passing_guard(armed_server,
     assert status == 200 and body["ok"] is True
     assert body["status"]["mode"] == "idle" and body["status"]["reason"].startswith("Last session ended: Stopped on request")
     assert body["status"]["budget"]["slotFits"] is False
+    # D-063: the served budget says why, next to its figures ($8.10 billed + $2.65 pending is far under $40)
+    assert body["status"]["budget"]["reason"].startswith("Budget guard refused: ledger not reconciled")
+    assert "Modal's usage page" in body["status"]["budget"]["reason"]
+    assert "Labyrinth reserved since the last check" in body["status"]["budget"]["reason"]  # the $2.65 is our reservation
     assert [w.terminate_calls for w in backends[0].workers] == [1, 1]
     # guard refuses on an unreconciled ledger even with the right cost
     status, _, data = request(port, "POST", "/api/live/launch", {"confirmCostUsd": est})

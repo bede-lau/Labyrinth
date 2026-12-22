@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import './components.css';
 
 export interface SegmentedOption<T extends string> {
@@ -17,11 +17,16 @@ export interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   size?: 'sm' | 'md';
   className?: string;
+  /** id(s) of the text that explains the group (for example why it is locked), set as aria-describedby on the radiogroup. */
+  describedBy?: string;
 }
 
 /**
  * Single choice among 2–5 peers (bean | triangular, 200–300 | 300–400).
  * WAI-ARIA radio group: one tab stop; ←/→ (and ↑/↓) move and select, Home/End jump; disabled options are skipped.
+ * Every option disabled (a choice locked while something runs): the options stay natively disabled and the group itself
+ * becomes the tab stop (aria-disabled, aria-activedescendant on the option in force, aria-describedby from `describedBy`),
+ * so a keyboard user still reaches it and hears what is in force and why; keys and clicks change nothing.
  */
 export function SegmentedControl<T extends string>({
   label,
@@ -30,12 +35,17 @@ export function SegmentedControl<T extends string>({
   onChange,
   size = 'md',
   className,
+  describedBy,
 }: SegmentedControlProps<T>) {
+  const idBase = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
   const selectedIndex = options.findIndex((o) => o.value === value);
   // The tab stop is the selected option, or the first enabled one if nothing valid is selected.
   const tabStop = selectedIndex >= 0 && !options[selectedIndex]?.disabled ? selectedIndex : (enabled[0] ?? -1);
+  // Fully locked: no option can take focus, so the group does (one tab stop either way).
+  const locked = options.length > 0 && enabled.length === 0;
+  const optId = (i: number) => `${idBase}-opt-${i}`;
 
   const move = (to: number) => {
     const opt = options[to];
@@ -73,6 +83,11 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
+      aria-describedby={describedBy}
+      aria-disabled={locked || undefined}
+      aria-activedescendant={locked && selectedIndex >= 0 ? optId(selectedIndex) : undefined}
+      tabIndex={locked ? 0 : undefined}
+      data-locked={locked || undefined}
       className={['lab-seg', `lab-seg--${size}`, className].filter(Boolean).join(' ')}
     >
       {options.map((o, i) => {
@@ -80,6 +95,7 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={o.value}
+            id={optId(i)}
             ref={(el) => {
               refs.current[i] = el;
             }}

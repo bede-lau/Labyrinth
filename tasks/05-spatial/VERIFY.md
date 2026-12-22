@@ -760,3 +760,25 @@ Not run: verify.sh (no WSL), test_live_gx and test_server, the full renderer sui
 The Run 6 regressions are fixed: the scope label, run tally and provenance badge are back and the tests assert their presence again. The "$0 replay" and "Saved run" captions stay removed; they are not TASK.md outcomes and D-048 accepts that. No defects found. No live GENE-X job was run.
 
 Verdict: PASS
+
+
+## Run 7 — whole task
+Verifier run: 2026-12-22, commit 6b2ea94 (working tree on base; uncommitted D-063 edits to renderer/src/features/spatial/*)
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | Two GPU ranks own planes 1-3 and 4-6, periodic exchanges, CPU field solve | `test_spatial.py::test_S1_*` (not runnable here, see Findings) | Backend and artifacts/spatial.json unmodified; sha256 equals manifest entry (eb32c63f5ddc) | PASS |
+| S2 | 4 controlled runs passed, 184.69 s / 145.44 s, 1.27x | `test_spatial.py` (not runnable here) | Browser shows 184.69, 145.44 and 1.27 | PASS |
+| S3 | Provenance derived from saved inputs | `test_spatial.py` (not runnable here) | Same hash check; browser provenance button labelled "Derived, Verified" | PASS |
+| S4 | Independence note | `test_spatial.py` (not runnable here) | Artifact unchanged since Run 6 | PASS |
+| S5 | Ring diagram, exchange arrows, CPU node, "Dommaschk geometry — not W7-X" | `SpatialView.test.tsx` S5 | Browser: label present on both the control-loop scene and the GPU exchange scene. Mutation (removed the "sketch" tag) failed the S5 test in a scratch copy | PASS |
+| S6 | Timing comparison, 1.27x, run tally, provenance badge | `SpatialView.test.tsx` S6 | Browser: "runs matched" tally and provenance button present | PASS |
+### Real output
+`renderer` `npx vitest run src/features/forecast src/features/spatial src/lib src/design`: `Test Files 23 passed (23)`, `Tests 1497 passed (1497)`. `npx tsc --noEmit -p .` exit 0. `npm run -s build` exit 0.
+`python scripts/check_boundaries.py`: `boundary: OK (302 files scanned)`. `python scripts/check_docs.py`: `docs: OK (11 task folders)`.
+Browser (Edge): #/spatial opens with "Proposed control loop SKETCH" pressed and a "GPU exchange MEASURED" tab beside it; the page says replay, never live; no page or console errors.
+### Findings
+1. `python -m pytest main/tests/test_spatial.py` fails at collection: `ModuleNotFoundError: No module named 'netCDF4'` (environment). Backend rests on the unmodified files and the hash check. verify.sh was not run (no WSL).
+2. Per D-063 the scene opens on the control loop (the owner's redesign) rather than stage 1; V3 is addressed with the measured / sketch tags, which are visible, rather than by changing the opening scene.
+
+Verdict: PASS
