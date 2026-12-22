@@ -19,7 +19,7 @@ backend: backend-engineer (`main/labyrinth_main/features/budget/`) · frontend: 
 | B1–B5 | `main/tests/test_budget.py` |
 
 ## Status
-DONE — verified at e887e47 (D-063)
+DONE — verified at 6d929c0 (D-064)
 
 Independent verification passed at `a9b12b2` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

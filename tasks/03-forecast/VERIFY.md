@@ -741,3 +741,41 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. Backend tests could not run here (netCDF4 missing), unchanged from Run 9; backend untouched.
 
 Verdict: PASS
+
+## Run 11 — whole task at the D-064 removal of unused code
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps 1500-1900 initialised on 1450-1500 | test_F1 in test_forecast.py | 8 passed; git diff 880227f 6d929c0 on main/labyrinth_main/features/forecast, test_forecast.py and artifacts/: empty | PASS (backend and artifacts unchanged by D-064) |
+| F2 | Persistence and frozen forecasts, errors, MAE, method | test_F2 | as F1 | PASS (as F1) |
+| F3 | Fixtures claimed vs computed, expected mismatch, sample-and-hold note | test_F3 (two tests) | as F1; Edge #/forecast shows Mismatch, 0.0440, 0.0418 | PASS |
+| F4 | Replay controls, Run to end, Play from start | ForecastView.test.tsx "F4 manual replay", "F4 Run to end" | Edge #/forecast has Start replay and Play from start, 0 errors in light and dark | PASS |
+| F5 | MAPE, CI, t-test labelled computed; PRD vs recomputed | ForecastView.test.tsx F5, accuracy tests | Edge text has MAPE, "computed here from the archived window means", Mismatch; screenshot dark-forecast.png shows the accuracy panel styled | PASS (accuracy.ts lost only the unread fields n and worst; MAPE, ci, bias, biasP kept) |
+| F6 | errorStats equals recomputation, null without steps | test_F6 (three tests) plus contract validation | as F1; backend still computes them | PASS |
+| F7 | Step lines, no undrawn value, lazy Plotly | chart.test.ts, lazyLoad.test.ts, ForecastView.test.tsx F7 | Edge chart shows Predicted and Actual step lines in both themes; grep finds no remaining reader of the removed absErrorRange, errorLineStyle, runToEnd, runningMae, mismatchedScores, parseSampleAndHold | PASS |
+| F8 | Renderer running MSE/RMSE/ranges | none | model.ts no longer has runningErrorStat or errorStatDisagreements; no view imported them (grep) | PASS (retired by D-064: not re-tested; the code and its F8 tests are removed, the backend keeps F6) |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> 6d929c0 ; (clean)
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/forecast src/design src/shell src/lib
+ Test Files  27 passed (27)
+      Tests  1525 passed (1525)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python -m pytest -q -p winsig tests/test_forecast.py (from main/) -> 8 passed in 0.71s
+$ npx vite build --outDir <scratch>/dist --emptyOutDir -> built in 2.48s; dist/artifacts: budget, forecast, geometry, heatfield, manifest, spatial, transport (.json); no gallery chunk in dist/assets
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned), exit 0
+$ Edge (playwright, msedge) vite --port 5293 --strictPort, light and dark, 1440x900, scratchpad 5293/run.cjs
+#/demo #/locate #/advance #/forecast #/spatial: hash stays, 5 nav links, themed background (light rgb(243,245,246), dark rgb(11,19,23)), page or console errors: 0
+#/heat #/transport #/budget #/validation #gallery: all land on #/demo, h1 Demo, 0 errors
+#/forecast text: Start replay, Play from start, Mismatch, 0.0440, 0.0418, MAPE all present
+#/advance text: Replay, Launch present; the Launch button is disabled (never clicked)
+Mutation (copy of renderer in scratchpad, node_modules junction): DESIGN.md decision sentence replaced -> designDoc.test.ts "A4 the user decision ..." fails (1 failed, 113 passed); copy deleted
+```
+verify.sh was NOT run (native Windows, no WSL).
+
+### Findings
+1. Removed forecast tests (model.test.ts, chart.test.ts) all belong to functions with no remaining caller (F8 statistics, absErrorRange, plottedErrors, windowMidpoints); the "Run to end" and "predicted vs actual" behaviours kept their view-level tests, and two model tests were rewritten to the surviving API (three presses per window, completeState).
+2. 15 test_server.py failures on native Windows were not part of this scope and were not run.
+
+Verdict: PASS

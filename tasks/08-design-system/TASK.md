@@ -17,7 +17,7 @@ design-lead (`renderer/src/design/`)
 | D1–D6 | `renderer/src/design/**/*.test.ts(x)` (D6 tests named `D6 …`) |
 
 ## Status
-DONE — verified at e887e47 (D-063)
+DONE — verified at 6d929c0 (D-064)
 
 Independent verification passed at `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

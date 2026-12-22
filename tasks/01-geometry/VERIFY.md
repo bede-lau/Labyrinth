@@ -1854,3 +1854,89 @@ console/page errors: 0
 - Limits: verify.sh not run (no WSL); backend outcomes rest on the 76 native pytest passes plus an empty diff of the backend, artifacts and contracts for these features since 6b2ea94 (artifact hashes unchanged because the artifact files are unchanged); the UI probe used software WebGL, so frame rate is not claimed. Real-GPU frame rate and the drawn pixels of labels were measured by bounding boxes, not by screenshot reading. PRD numbers: claimed-vs-computed fixtures and their Mismatch flags are untouched code and tests (vitest includes the fixture tests).
 
 Verdict: PASS
+
+## Run 26 — whole task at 6d929c0 (D-064 removal of unused code, native Windows, no WSL)
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader | `test_geometry.py::test_vmec_reader_header` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G2 | Straight-field-line tracer | `test_geometry.py::test_sfl_root_solve_roundtrip` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G3 | Tracer reproduces stella to printed precision | `test_geometry.py::test_reproduces_stella_saved_bmag_to_printed_precision` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G4 | Artifact tubes 129 samples centred | `test_geometry.py::test_artifact_tubes_129_samples_centered` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G5 | Surface and outboard midplane | `test_geometry.py::test_surface_and_bean_outboard_midplane` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G6 | acceptance129 vs saved samples | `test_geometry.py::test_acceptance129_matches_saved_modal_bean_samples` | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| G7 | Scene: gray surface, tube by field strength, markers | GeometryView.test.tsx G7 scene test (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; Edge #/locate renders the scene, no console errors | PASS |
+| G8 | Bean/triangular selector switches scene and inset | GeometryView.test.tsx G8 (ran: scene, colour bar, inset switch by keyboard) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; the separate field-strength-against-angle plot named in the outcome is not on any page, see G9 and Findings | PASS (scene, colour bar and inset only) |
+| G9 | Cross-section inset and field-strength-against-angle Plotly chart with units | GeometryView.test.tsx G9 (inset only now); PlotlyChart.test.tsx G9 tests the chart adapter with a spec the test builds itself | git grep 'Angle from start' in non-test src: no match at 6d929c0, only the unused bmagChartSpec in geometry/model.ts at 880227f; the Locate test asserts no Field strength heading; no live element plots field strength against angle | FAIL (field-strength-against-angle chart not on any page, outcome text stale, see Findings 1) |
+| G10 | Validation panel | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: validation panel removed by D-064; page unreachable) |
+| G11 | Heating choice and Full heating scenario figures | GeometryView.test.tsx and scenarioRegime tests (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 diff in geometry touches no number | PASS |
+| G12 | TM5h weak spot table and live values | geometry middleTarget tests (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; middleTarget.ts only drops the unused constant TM5H_EMC3_TM5H_KW | PASS |
+| G13 | Manual seeding lever | GeometryView and PlasmaExplorer tests (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed | PASS |
+| G14 | Control loop protects TM5h | tm5hLoop and Tm5hLoopPanel tests (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; tm5hLoop.ts only drops the unread forecastUnit field; tsc exit 0 | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short -- <owned files of these three tasks>  -> 6d929c0 ; (nothing)
+verify.sh NOT run (native Windows, no WSL). probe-copy.sh failed ("Python was not found"), so the mutation probe used a manual robocopy copy of renderer/ artifacts/ contracts/ with a node_modules junction, removed afterwards.
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/geometry src/features/spatial src/features/heatfield src/features/demo
+ Test Files  41 passed (41)
+      Tests  368 passed (368)
+$ npx tsc --noEmit -p .   -> exit 0 (nothing reads the dropped fields forecastUnit, seeding, loop, q, label, plate, device, angle)
+$ cd main; pytest -q -p winsig tests/test_geometry.py tests/test_spatial.py tests/test_heatfield.py
+82 passed in 184.05s (0:03:04)
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+$ git diff --stat 880227f 6d929c0 -- artifacts contracts -> (no output)
+$ grep required_current target_loads mnmax_nyq rmajor COMPARISONS in main scripts contracts -> no match (removed backend code has no user)
+$ vite --port 5291; Edge (playwright, SwiftShader) #/demo #/locate #/spatial: page and console errors [], headings Demo / W7-X Model / Spatial parallelism, 5 nav links, body font and background tokens applied
+$ #/locate, Start the plasma, model clock (.plasma-transport output):
+playing: clock 1.140 s -> 2.280 s   (Pause flow button present)
+paused (Pause flow clicked): clock 2.880 s -> 2.880 s after 2.5 s   (Play flow button present)
+resumed (Play flow clicked): clock 3.246 s -> 4.806 s after 2 s
+$ routes heatfield heat validation transport budget gallery -> all land on #/demo, no gallery element
+$ H13 mutation in the copy: playback.ts `if (!playing || !active) return;` -> `if (!active) return;`
+ FAIL GeometryView.test.tsx > H13 Pause flow freezes the running model and Play flow resumes it: expected '0.080 s' to be '0.040 s'
+ Tests  2 failed | 2 passed | 18 skipped (the copy is deleted)
+$ style check: every class selector removed from heatfield.css (207 lines), geometry.css, spatial.css, forecast.css, tokens.css at 6d929c0 searched in non-test ts and tsx:
+  classes still used by live code (hf-btn, hf-scene*, hf-table*, hf-figure*, hf-details*, hf-loop__caption, calc-log*, auto-feedback*) are all still defined in a css file; hf-loop (bare) and hf-loop__steps and the other removed hf-loop rules, sp-play, sp-lanes--running have no user.
+```
+### Findings
+1. G9 (and the plot named in G8) is not met as TASK.md words it. No page draws a |B|(theta*) chart: `bmagChartSpec` was already unused by any view at 880227f (only its own test called it) and D-064 deleted it and its assertions (`GeometryView.test.tsx` G9). `PlotlyChart.test.tsx:17-24` now builds the spec itself, so it tests the live adapter (used by Tm5hLoopPanel) but not a |B| chart. This is not a regression of D-064 (the chart was not on screen before it), but TASK.md was amended for G10 only. Fix: amend G8/G9 in TASK.md (retire the chart part, state that |B| is shown by the tube colour and the colour bar), then re-verify.
+2. Not a defect: H13-style playback, styles and routes of the live pages are intact (see Real output). D-064 left no class used by live code without a rule.
+3. Limits: verify.sh not run; software WebGL only; no frame rate claimed.
+
+Verdict: FAIL — G9 (and the plot half of G8) claims a |B|(theta*) chart that no page renders and no live-code test checks; TASK.md needs amending
+
+## Run 27 — whole task at 9ad2222 (amended G8/G9 wording)
+Verifier run: 2026-12-22, commit 9ad2222
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G2 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G3 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G4 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G5 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G6 | See TASK.md | backend test named in TASK.md | previous run (6d929c0): backend 82 passed, artifacts and contracts diff empty; diff 6d929c0..9ad2222 touches no backend, artifact or contract file | PASS (rests on the run at 6d929c0, files unchanged) |
+| G7 | Scene | GeometryView.test.tsx G7 (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0 | PASS |
+| G8 | Selector switches scene and inset | GeometryView.test.tsx G8 (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; wording now matches what the page does | PASS |
+| G9 | Cross-section inset with units | GeometryView.test.tsx G9 (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; no page draws a field-strength-against-angle chart, as TASK.md now says | PASS |
+| G10 | Validation panel | none | retired by D-064, unchanged from the previous run | PASS (retired: validation panel removed by D-064) |
+| G11 | See TASK.md | renderer tests named in TASK.md (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; G11-G14 text unchanged in the diff | PASS |
+| G12 | See TASK.md | renderer tests named in TASK.md (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; G11-G14 text unchanged in the diff | PASS |
+| G13 | See TASK.md | renderer tests named in TASK.md (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; G11-G14 text unchanged in the diff | PASS |
+| G14 | See TASK.md | renderer tests named in TASK.md (ran) | vitest src/features/geometry: 24 files, 164 tests passed; tsc exit 0; G11-G14 text unchanged in the diff | PASS |
+### Real output
+```
+$ git diff 6d929c0 9ad2222 --stat -> decision.md, status.md, tasks/01-geometry/TASK.md, GeometryView.test.tsx (2 test titles), PlotlyChart.test.tsx (comment and title)
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/geometry
+ Test Files  24 passed (24)
+      Tests  164 passed (164)
+$ npx tsc --noEmit -p .   -> exit 0
+$ git grep bmagChartSpec 6c4b092 in non-test source: only its definition in geometry/model.ts; at 6c4b092~1 GeometryView.tsx imported and called it. So the retirement claim (no view draws it since 6c4b092) is true.
+verify.sh not run (no WSL).
+```
+### Findings
+1. The amended wording is honest: TASK.md retires the chart from G8 and G9 openly, states that |B| is shown by the tube colour and colour bar (G7) and its values stay tested by G3 and G4. Test changes are titles and comments only; `PlotlyChart.test.tsx` now says no view draws its sample chart.
+2. Rows G1-G6 and G10 rest on the earlier run at 6d929c0 because the diff touches none of their files.
+
+Verdict: PASS

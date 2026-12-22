@@ -1063,3 +1063,39 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. Locked SegmentedControl look was read via tests only, not by eye.
 
 Verdict: PASS
+
+## Run 11 — whole task at the D-064 removal of unused code
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | designDoc.test.ts (both directions) | mutation: the A4 sentence removed in a copy fails its test; DESIGN.md diff only drops gallery and bandAlpha text and adds the decision sentence | PASS |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts, contrast tests | green in the 1525; css.test.ts lost only the gallery layout test (F9) of the retired gallery.css | PASS |
+| D3 | Colour-blind-safe series palette | palette.test.ts | green; palette.ts change is a comment only | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | green; it dropped only the removed uncertaintyBand and meanSegment (no callers); --lab-plot-band-alpha removed from tokens.css, tokens.ts and DESIGN.md together | PASS |
+| D5 | Primitives with tests | components tests under design/ | green; Edge renders Panel, StatusPill and SegmentedControl styled in both themes on all five routes | PASS |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | green; the removed test covered only heatGradientCss and fieldGradientCss (no caller), bmagGradientCss kept and still gated; Edge colours render in both themes | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> 6d929c0 ; (clean)
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/forecast src/design src/shell src/lib
+ Test Files  27 passed (27)
+      Tests  1525 passed (1525)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python -m pytest -q -p winsig tests/test_forecast.py (from main/) -> 8 passed in 0.71s
+$ npx vite build --outDir <scratch>/dist --emptyOutDir -> built in 2.48s; dist/artifacts: budget, forecast, geometry, heatfield, manifest, spatial, transport (.json); no gallery chunk in dist/assets
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned), exit 0
+$ Edge (playwright, msedge) vite --port 5293 --strictPort, light and dark, 1440x900, scratchpad 5293/run.cjs
+#/demo #/locate #/advance #/forecast #/spatial: hash stays, 5 nav links, themed background (light rgb(243,245,246), dark rgb(11,19,23)), page or console errors: 0
+#/heat #/transport #/budget #/validation #gallery: all land on #/demo, h1 Demo, 0 errors
+#/forecast text: Start replay, Play from start, Mismatch, 0.0440, 0.0418, MAPE all present
+#/advance text: Replay, Launch present; the Launch button is disabled (never clicked)
+Mutation (copy of renderer in scratchpad, node_modules junction): DESIGN.md decision sentence replaced -> designDoc.test.ts "A4 the user decision ..." fails (1 failed, 113 passed); copy deleted
+```
+verify.sh was NOT run (native Windows, no WSL).
+
+### Findings
+1. Removed from design/: Gallery.tsx, gallery.css, Gallery.test.tsx, simulateHex, linearToSrgb, deltaE76, toThreeHex, useThemeTokens, uncertaintyBand, meanSegment, the three gradient helpers (two removed), bandAlpha. A grep over renderer/src finds no remaining reader of any of them; tsc is clean.
+2. Design tests that guarded live code were not removed; the ones deleted tested only the removed helpers.
+
+Verdict: PASS

@@ -1383,3 +1383,40 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. #/geometry is not a route and falls back to #/demo, as designed.
 
 Verdict: PASS
+
+## Run 18 — whole task at the D-064 removal of unused code
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Five views, hash, retired routes open Demo | shell tests (App, Boundary, advance) | Edge: #/heat #/transport #/budget #/validation #gallery each land on #/demo with h1 Demo, 0 errors, light and dark; 5 nav links with sources under Demo, W7-X Model, Advance plasma | PASS (useHashRoute no longer special-cases #gallery; it now falls to Demo like any unknown hash) |
+| A2 | Session alert from live status; replay without backend | shell tests, liveStatusStore.test.ts | dev server without a backend: all routes 0 errors | PASS |
+| A3 | Typed artifact loader with error panel | lib tests | green in the 1525; src/lib unchanged by D-064 | PASS (resting on unchanged files plus the green run) |
+| A4 | User decision stated at the top of DESIGN.md | designDoc.test.ts "A4 the user decision ..." | mutation in a copy: sentence replaced, that test fails; restored copy deleted | PASS |
+| A5 | Static build contains dist/artifacts | build.test.ts (copyArtifacts, serveArtifacts) | vite build to scratch: exit 0, dist/artifacts has 7 json files | PASS |
+| A6 | Route declares source, nav prints non-replay source | shell tests | Edge nav labels: Demo and W7-X Model illustrative model, Advance plasma GX run gated | PASS |
+| A7 | Demo tab and its cues | features/demo tests (outside my folders, run by another verifier); shell tests here | Edge #/demo loads, themed, 0 errors in light and dark | PASS (page loads only; the demo feature tests were not run by me) |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> 6d929c0 ; (clean)
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/forecast src/design src/shell src/lib
+ Test Files  27 passed (27)
+      Tests  1525 passed (1525)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python -m pytest -q -p winsig tests/test_forecast.py (from main/) -> 8 passed in 0.71s
+$ npx vite build --outDir <scratch>/dist --emptyOutDir -> built in 2.48s; dist/artifacts: budget, forecast, geometry, heatfield, manifest, spatial, transport (.json); no gallery chunk in dist/assets
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned), exit 0
+$ Edge (playwright, msedge) vite --port 5293 --strictPort, light and dark, 1440x900, scratchpad 5293/run.cjs
+#/demo #/locate #/advance #/forecast #/spatial: hash stays, 5 nav links, themed background (light rgb(243,245,246), dark rgb(11,19,23)), page or console errors: 0
+#/heat #/transport #/budget #/validation #gallery: all land on #/demo, h1 Demo, 0 errors
+#/forecast text: Start replay, Play from start, Mismatch, 0.0440, 0.0418, MAPE all present
+#/advance text: Replay, Launch present; the Launch button is disabled (never clicked)
+Mutation (copy of renderer in scratchpad, node_modules junction): DESIGN.md decision sentence replaced -> designDoc.test.ts "A4 the user decision ..." fails (1 failed, 113 passed); copy deleted
+```
+verify.sh was NOT run (native Windows, no WSL).
+
+### Findings
+1. The isolation probe (isolation/ and its test in build.test.ts) and galleryMode.ts with its test are removed; no outcome of this task depended on them. The remaining build.test.ts tests are green.
+2. The live comparison panel in Advance plasma was checked only for loading without errors (Launch disabled, never clicked); its styling repair is covered by the transport tests, which another verifier owns.
+
+Verdict: PASS

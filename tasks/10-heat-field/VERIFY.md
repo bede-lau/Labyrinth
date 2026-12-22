@@ -1375,3 +1375,70 @@ console/page errors: 0
 - Limits: verify.sh not run (no WSL); backend outcomes rest on the 76 native pytest passes plus an empty diff of the backend, artifacts and contracts for these features since 6b2ea94 (artifact hashes unchanged because the artifact files are unchanged); the UI probe used software WebGL, so frame rate is not claimed. Real-GPU frame rate and the drawn pixels of labels were measured by bounding boxes, not by screenshot reading. PRD numbers: claimed-vs-computed fixtures and their Mismatch flags are untouched code and tests (vitest includes the fixture tests).
 
 Verdict: PASS
+
+## Run 20 — whole task at 6d929c0 (D-064 removal of unused code, native Windows, no WSL)
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H2 | See TASK.md H2 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H3 | See TASK.md H3 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H4 | See TASK.md H4 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H5 | See TASK.md H5 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H6 | See TASK.md H6 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H7 | See TASK.md H7 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H8 | See TASK.md H8 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H9 | See TASK.md H9 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H10 | Retired panel of the Heat & field view | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: panel removed by D-064) |
+| H11 | Retired panel of the Heat & field view | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: panel removed by D-064) |
+| H12 | Retired panel of the Heat & field view | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: panel removed by D-064) |
+| H13 | Playback: play, pause, reset, speed; reduced motion | `playback.test.tsx` (new, ran) and `GeometryView.test.tsx` H13 Pause flow / reduced motion (ran) | Edge #/locate: model clock 1.140 s to 2.280 s playing; Pause flow: 2.880 s to 2.880 s over 2.5 s; Play flow: 3.246 s to 4.806 s; mutation (playing guard removed) fails the Pause test | PASS |
+| H14 | Retired panel of the Heat & field view | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: panel removed by D-064) |
+| H15 | See TASK.md H15 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H16 | Retired panel of the Heat & field view | none | retired by D-064: #/heatfield #/validation redirect to #/demo (route probe), the page files are deleted in 6d929c0 and tsc exit 0 shows nothing imports them | PASS (retired: panel removed by D-064) |
+| H17 | See TASK.md H17 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H18 | See TASK.md H18 | renderer tests named in TASK.md (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 removes no model or loop code in heatfield (playback, scene, slice, event, HeatScene only lose unread exports); tsc exit 0 | PASS |
+| H19 | See TASK.md H19 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H20 | See TASK.md H20 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H21 | See TASK.md H21 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H22 | See TASK.md H22 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H23 | See TASK.md H23 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H24 | See TASK.md H24 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H25 | See TASK.md H25 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H26 | See TASK.md H26 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H27 | See TASK.md H27 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H28 | See TASK.md H28 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+| H29 | See TASK.md H29 | `test_heatfield.py` test(s) named in TASK.md (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; event.py/model.py lose only required_current, target_loads, COMPARISONS (no user) | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short -- <owned files of these three tasks>  -> 6d929c0 ; (nothing)
+verify.sh NOT run (native Windows, no WSL). probe-copy.sh failed ("Python was not found"), so the mutation probe used a manual robocopy copy of renderer/ artifacts/ contracts/ with a node_modules junction, removed afterwards.
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/geometry src/features/spatial src/features/heatfield src/features/demo
+ Test Files  41 passed (41)
+      Tests  368 passed (368)
+$ npx tsc --noEmit -p .   -> exit 0 (nothing reads the dropped fields forecastUnit, seeding, loop, q, label, plate, device, angle)
+$ cd main; pytest -q -p winsig tests/test_geometry.py tests/test_spatial.py tests/test_heatfield.py
+82 passed in 184.05s (0:03:04)
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+$ git diff --stat 880227f 6d929c0 -- artifacts contracts -> (no output)
+$ grep required_current target_loads mnmax_nyq rmajor COMPARISONS in main scripts contracts -> no match (removed backend code has no user)
+$ vite --port 5291; Edge (playwright, SwiftShader) #/demo #/locate #/spatial: page and console errors [], headings Demo / W7-X Model / Spatial parallelism, 5 nav links, body font and background tokens applied
+$ #/locate, Start the plasma, model clock (.plasma-transport output):
+playing: clock 1.140 s -> 2.280 s   (Pause flow button present)
+paused (Pause flow clicked): clock 2.880 s -> 2.880 s after 2.5 s   (Play flow button present)
+resumed (Play flow clicked): clock 3.246 s -> 4.806 s after 2 s
+$ routes heatfield heat validation transport budget gallery -> all land on #/demo, no gallery element
+$ H13 mutation in the copy: playback.ts `if (!playing || !active) return;` -> `if (!active) return;`
+ FAIL GeometryView.test.tsx > H13 Pause flow freezes the running model and Play flow resumes it: expected '0.080 s' to be '0.040 s'
+ Tests  2 failed | 2 passed | 18 skipped (the copy is deleted)
+$ style check: every class selector removed from heatfield.css (207 lines), geometry.css, spatial.css, forecast.css, tokens.css at 6d929c0 searched in non-test ts and tsx:
+  classes still used by live code (hf-btn, hf-scene*, hf-table*, hf-figure*, hf-details*, hf-loop__caption, calc-log*, auto-feedback*) are all still defined in a css file; hf-loop (bare) and hf-loop__steps and the other removed hf-loop rules, sp-play, sp-lanes--running have no user.
+```
+### Findings
+1. No defect in the live code. Removed from heatfield: HeatFieldView and its panels (CrossSection, DiverterPanel, EquationPanel, FieldChart, ColorBar), chart.ts, 1006 lines of its tests, and unread exports (FrameTicker, SPEEDS, pickCell, placePlateLabel, EventSample q/seeding/loop). The live colour bar is geometry/ColorBar.tsx. The H10 pickCell test was replaced by a hover test on the live scene (`HeatScene.test.tsx:57` in the diff).
+2. H13 was previously asserted only through the retired view's tests. The commit adds `playback.test.tsx` and two H13 tests in `GeometryView.test.tsx`; both were run, and the page probe and mutation above confirm Pause flow stops the model clock and Play flow resumes it.
+3. Retired outcomes H10, H11, H12, H14, H16 are not re-tested as live; the pages are gone from the routes (all redirect to #/demo).
+4. Limits: verify.sh not run; backend rests on the 82 native passes and an empty artifacts/contracts diff; software WebGL only.
+
+Verdict: PASS

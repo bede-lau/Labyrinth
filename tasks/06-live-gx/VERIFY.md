@@ -1574,3 +1574,39 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. live-gx renderer (LiveView, Playback, chart.ts, new PlotlyChart.tsx) is now committed and its tests pass.
 
 Verdict: PASS
+
+## Run 11 — whole task after D-064 (removal of unused code)
+Verifier run: 2026-12-22, commit 6d929c0
+
+Tree: `git status --short` clean at start. Windows without WSL: `verify.sh` was NOT run. Safety diff `880227f..6d929c0`: `budget_guard.py`, `modal_app.py`, `server`, kill-switch and termination code are NOT in the diff. Only changes under live_gx: `orchestrator.py` drops the unread attributes `started_at`/`ended_at` (grep finds no reader in main/ or renderer/); renderer `live-gx/model.ts` drops the unread `ModeView.replay` field; `live.css` drops the unused `.lg-plan*` rules. No guard, ceiling, timeout, stop, terminate or fallback logic changed.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Budget guard rules | `test_L1_*` | `test_live_gx.py -k "not server and not rehearse_cli and not worker_"` 196 passed; `budget_guard.py` absent from the diff | PASS |
+| L2 | Concurrent workers, overlap, units | `test_L2_*` | in the 196 passed; orchestrator diff is 5 removed lines of unread timestamps | PASS |
+| L3 | Failure gives labelled fallback | `test_L3_*` | in the 196 passed; `_fallback` still sets mode, reason, label, `terminate_all()` | PASS |
+| L4 | No credentials gives unavailable | `test_L4_*` | in the 196 passed | PASS |
+| L5 | Checkpoint continuation | `test_L5_*` | in the 196 passed | PASS |
+| L6 | Termination after retrieval | `test_L6_*` | in the 196 passed; termination code not in the diff | PASS |
+| L7 | Snapshots validate against schema | `test_L7_*` | in the 196 passed; test_contracts.py 12 passed | PASS |
+| L8 | modal_app isolation, gating | `test_L8_*` | `modal_app.py` not in the diff. Part of this group runs the server or worker paths that fail on native Windows (37 deselected, same filter as on 880227f); those were not run here, so this PASS rests on the unchanged files plus the tests that did run | PASS (unchanged files; deselected tests not run) |
+| L9 | Live panel states and replay | `LiveView.test.tsx` etc. | vitest 85 passed in 4 files; tsc 0; Edge on #/advance: "Replay", "Budget guard", Launch present and disabled, no console errors, no non-GET requests | PASS |
+| L10 | Launch gating and cost confirmation | `LiveView.test.tsx` | in the 85 passed; Launch disabled on the idle-unavailable page; no launch was clicked | PASS |
+| L11 | Live comparison | `test_L11_*`; `LiveComparison.test.tsx` | in the 196 passed; transport.css now imported by `LiveComparison.tsx`, present in built `index-*.css` and in the served page's stylesheets; the panel needs live data and was not rendered | PASS |
+
+### Real output
+```
+$ cd main && python -m pytest -q -p winsig tests/test_live_gx.py -k "not server and not rehearse_cli and not worker_" -> 196 passed, 37 deselected in 30.73s
+$ python -m pytest -q -p winsig tests/test_contracts.py -> 12 passed
+$ cd renderer && npx vitest run --testTimeout=60000 src/features/transport src/features/budget src/features/live-gx -> 4 files, 85 tests passed
+$ npx tsc --noEmit -p . -> 0
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+$ Edge on vite :5292 #/advance: {"has":true,"txt":[true,true,true],"launchDisabled":[true]} errs [] nonget []
+```
+
+### Findings
+- No defect. The 37 deselected tests (server, rehearse CLI, worker) fail or hang on native Windows and were not run; their code is untouched except the two removed attributes in `orchestrator.py`, which nothing reads.
+- Not checked: `verify.sh`, a live or Modal run (none launched).
+
+Verdict: PASS

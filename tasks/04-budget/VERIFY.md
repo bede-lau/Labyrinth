@@ -908,3 +908,35 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. BudgetView is not routed (D-050), so it is covered by component tests only.
 
 Verdict: PASS
+
+## Run 8 — whole task after D-064 (removal of unused code)
+Verifier run: 2026-12-22, commit 6d929c0
+
+Tree: `git status --short` clean at start. Windows without WSL: `verify.sh` was NOT run.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| B1 | Live demo ledger arithmetic | `test_B1_*` | test_budget.py 13 passed, test_contracts.py 12 passed; `budget.json` rebuilt to a scratch folder is byte-identical to `artifacts/budget.json` | PASS |
+| B2 | 46,368 CPU-h | `test_B2_*` | same 13 passed; artifact identical | PASS |
+| B3 | Full-grid days and dollars in PRD ranges | `test_B3_*` | same; the only change in `budget/model.py` drops the unread `FullGrid.s_per_step` field, the computation of hours, days and usd is untouched | PASS |
+| B4 | GX benchmark prd-reported | `test_B4_*` | same 13 passed | PASS |
+| B5 | Pricing constants exported | `test_B5_*` | same; `pricing.py` not in the diff; `test_live_gx.py -k "not server and not rehearse_cli and not worker_"` 196 passed (guard consumes them) | PASS |
+| B6 | Budget view ledger bar | none (retired) | PASS (retired by D-064): `BudgetView.tsx`, test and css removed, `features/budget` holds only `model.ts`; `App.test.tsx:569` asserts route `budget` returns to the Demo; Edge on #/advance shows "Budget guard" text, Launch disabled, no console errors | PASS (retired by D-064, not re-tested as live) |
+| B7 | Budget view scenario cards | none (retired) | same as B6 | PASS (retired by D-064, not re-tested as live) |
+
+### Real output
+```
+$ cd main && python -m pytest -q -p winsig tests/test_budget.py     -> 13 passed in 0.13s
+$ python -m pytest -q -p winsig tests/test_contracts.py             -> 12 passed in 1.91s
+$ cmp <scratch>/budget.json artifacts/budget.json -> same budget
+$ cd renderer && npx vitest run --testTimeout=60000 src/features/transport src/features/budget src/features/live-gx -> 4 files, 85 tests passed
+$ npx tsc --noEmit -p . -> 0
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+```
+
+### Findings
+- No defect. Retired page confirmed gone and unreachable; the guard's reason and slot cost remain in Advance plasma (task 06).
+- Not checked: `verify.sh`.
+
+Verdict: PASS

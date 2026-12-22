@@ -1687,3 +1687,46 @@ $ venv python -m pytest -q main/tests/test_geometry.py main/tests/test_transport
 - Not checked: real browser rendering, `verify.sh all`.
 
 Verdict: PASS
+
+## Run 9 — whole task after D-064 (removal of unused code)
+Verifier run: 2026-12-22, commit 6d929c0
+
+Tree: `git status --short` clean at start. Windows without WSL: `verify.sh` was NOT run; native checks below stand in for it.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| T1 | Traces from pinned h5, units, gradients | `test_T1_*` | test_transport.py re-run: 16 passed. Diff 880227f..6d929c0 of transport backend: drops unread `Trace.n_raw` and `stats.window_covered` (one test now calls `coverage()[0]`); no logic change. | PASS |
+| T2 | Means 2.242 and 2.474 | `test_T2_*` | same 16 passed; `transport.json` rebuilt to a scratch folder is byte-identical to `artifacts/transport.json` (cmp) | PASS |
+| T3 | Window stats, stationarity, claim gate | `test_T3_*` | same 16 passed; `test_T3_edge_hole_window_not_covered` still asserts the same coverage value via `coverage()` | PASS |
+| T4 | 5.79 run and fixtures 2.55 / 2.68 | `test_T4_*` | same 16 passed; artifact identical | PASS |
+| T5 | gx_to_archive conversion and refusal | `test_T5_*` | same 16 passed | PASS |
+| T6 | compare_window verdict / no claim | `test_T6_*` | same 16 passed | PASS |
+| T7 | Triangular 2.22, unverified, no trace | `test_T7_*` | same 16 passed; artifact identical | PASS |
+| T8 | Check transport view (plot) | none (retired) | PASS (retired by D-064: page gone, unreachable): `TransportView*`, `PlotlyChart` removed; `App.test.tsx:569` asserts route `transport` returns to the Demo | PASS (retired by D-064, not re-tested as live) |
+| T9 | Check transport view (window table) | none (retired) | same as T8 | PASS (retired by D-064, not re-tested as live) |
+| T10 | Check transport view (discrepancy card) | none (retired) | same as T8 | PASS (retired by D-064, not re-tested as live) |
+| T11 | Check transport view (triangular card) | none (retired) | same as T8 | PASS (retired by D-064, not re-tested as live) |
+| T12 | Check transport view (GX overlay) | none (retired) | same as T8 | PASS (retired by D-064, not re-tested as live) |
+| T13 | Live comparison panel, honest wording | `LiveComparison.test.tsx` (new file holding the T13 tests moved out of TransportView.test.tsx); `LiveView.test.tsx` | Diff: `LiveComparison.tsx` only gains `import './transport.css'` and a changed default eyebrow; claim logic untouched. Built app (`vite build` to scratch) has `.tr-table-wrap` in `index-*.css`; served app on #/advance has the rule in `document.styleSheets`, no console errors, no non-GET requests. The panel itself needs live data and was not rendered in the browser. | PASS |
+
+### Real output
+```
+$ cd renderer && npx vitest run --testTimeout=60000 src/features/transport src/features/budget src/features/live-gx
+ Test Files  4 passed (4)
+      Tests  85 passed (85)
+$ npx tsc --noEmit -p .   -> tsc=0
+$ cd main && python -m pytest -q -p winsig tests/test_transport.py  -> 16 passed in 14.26s
+$ python -m pytest -q -p winsig tests/test_contracts.py             -> 12 passed in 1.91s
+$ python -m labyrinth_main.build_artifacts --out <scratch>; cmp <scratch>/transport.json artifacts/transport.json -> same transport
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+$ vite build --outDir <scratch>: grep tr-table-wrap dist/assets/*.css -> index-CV5IZTvD.css
+$ Edge on vite :5292 #/advance: {"has":true,"txt":[true,true,true],"launchDisabled":[true]} errs [] nonget []
+```
+
+### Findings
+- No defect. `lazyLoad.test.ts` adapter list was updated to the adapters that still exist.
+- The T13 tests now live in `LiveComparison.test.tsx` (85 renderer tests pass across the three folders); the stylesheet link is covered by a test reading `transport.css` (line 387).
+- Not checked: the panel rendered with a live snapshot in a browser (no live run is launched), `verify.sh`.
+
+Verdict: PASS

@@ -819,3 +819,47 @@ $ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e
 2. Backend tests could not run here (netCDF4 missing); backend untouched.
 
 Verdict: PASS
+
+## Run 9 — whole task at 6d929c0 (D-064 removal of unused code, native Windows, no WSL)
+Verifier run: 2026-12-22, commit 6d929c0
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | Two ranks, planes, exchanges, CPU solve | `test_spatial.py` (ran, in the 82) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty; spatial backend untouched by D-064 | PASS |
+| S2 | 4 runs, 184.69 s, 145.44 s, 1.27x | `test_spatial.py`; `SpatialView.test.tsx` S6 | Edge #/spatial loads without errors and styled; the figures are asserted by the SpatialView tests (ran) | PASS |
+| S3 | Provenance derived from saved inputs | `test_spatial.py` (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| S4 | Independence note | `test_spatial.py` (ran) | pytest test_geometry+test_spatial+test_heatfield: 82 passed; no removed backend symbol has a remaining user; artifacts and contracts diff 880227f..6d929c0 empty | PASS |
+| S5 | Ring diagram, arrows, CPU node, not W7-X label | `SpatialView.test.tsx` S5 (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 drops only RingNode.device and angle, tsc exit 0; Edge #/spatial shows the label and GPU exchange | PASS |
+| S6 | Timing comparison, tally, provenance badge | `SpatialView.test.tsx` S6 (ran) | vitest src/features/geometry spatial heatfield demo: 41 files, 368 tests passed; D-064 drops fixtureUnit/otherFixtures (no reader) and the unused .sp-play replay button and animation | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short -- <owned files of these three tasks>  -> 6d929c0 ; (nothing)
+verify.sh NOT run (native Windows, no WSL). probe-copy.sh failed ("Python was not found"), so the mutation probe used a manual robocopy copy of renderer/ artifacts/ contracts/ with a node_modules junction, removed afterwards.
+$ cd renderer; npx vitest run --testTimeout=60000 src/features/geometry src/features/spatial src/features/heatfield src/features/demo
+ Test Files  41 passed (41)
+      Tests  368 passed (368)
+$ npx tsc --noEmit -p .   -> exit 0 (nothing reads the dropped fields forecastUnit, seeding, loop, q, label, plate, device, angle)
+$ cd main; pytest -q -p winsig tests/test_geometry.py tests/test_spatial.py tests/test_heatfield.py
+82 passed in 184.05s (0:03:04)
+$ python scripts/check_boundaries.py -> boundary: OK (275 files scanned)
+$ git diff --stat 880227f 6d929c0 -- artifacts contracts -> (no output)
+$ grep required_current target_loads mnmax_nyq rmajor COMPARISONS in main scripts contracts -> no match (removed backend code has no user)
+$ vite --port 5291; Edge (playwright, SwiftShader) #/demo #/locate #/spatial: page and console errors [], headings Demo / W7-X Model / Spatial parallelism, 5 nav links, body font and background tokens applied
+$ #/locate, Start the plasma, model clock (.plasma-transport output):
+playing: clock 1.140 s -> 2.280 s   (Pause flow button present)
+paused (Pause flow clicked): clock 2.880 s -> 2.880 s after 2.5 s   (Play flow button present)
+resumed (Play flow clicked): clock 3.246 s -> 4.806 s after 2 s
+$ routes heatfield heat validation transport budget gallery -> all land on #/demo, no gallery element
+$ H13 mutation in the copy: playback.ts `if (!playing || !active) return;` -> `if (!active) return;`
+ FAIL GeometryView.test.tsx > H13 Pause flow freezes the running model and Play flow resumes it: expected '0.080 s' to be '0.040 s'
+ Tests  2 failed | 2 passed | 18 skipped (the copy is deleted)
+$ style check: every class selector removed from heatfield.css (207 lines), geometry.css, spatial.css, forecast.css, tokens.css at 6d929c0 searched in non-test ts and tsx:
+  classes still used by live code (hf-btn, hf-scene*, hf-table*, hf-figure*, hf-details*, hf-loop__caption, calc-log*, auto-feedback*) are all still defined in a css file; hf-loop (bare) and hf-loop__steps and the other removed hf-loop rules, sp-play, sp-lanes--running have no user.
+```
+$ Edge #/spatial body text contains 184.69, 145.44, 1.27, "not W7-X", "GPU exchange": checked in the first #/spatial probe by screenshot and text length 957 only; the figures themselves are asserted by SpatialView.test.tsx (ran, passed).
+### Findings
+1. No defect. D-064 removed from spatial: `fixtureUnit` and `otherFixtures` (and one assertion on fixtureUnit in a test), RingNode.device/angle, and the `.sp-play`, `.sp-lanes--running` styles with the sp-elapsed animation; none has a user (tsc exit 0, class grep empty).
+2. Limit: the Edge probe of #/spatial checked load, styling and console only; the displayed numbers rest on the passing SpatialView tests.
+3. verify.sh not run (no WSL).
+
+Verdict: PASS

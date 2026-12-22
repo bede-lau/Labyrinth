@@ -17,6 +17,7 @@
 - Checks (native Windows): vitest 1978/1978, build, boundaries, artifacts byte-identical. Python passes except 15 test_server tests; in
   test_live_gx 196 pass and the 37 that need POSIX signals or a spawned server mostly fail or hang here. The old code (`880227f`) gives the
   same live-GX results test for test. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- Verified: tasks 02–06, 08–10 at `6d929c0`, task 01 at `9ad2222`, all `Verdict: PASS`.
 - Open, owner's call: W11, the W7-X photo's source and licence.
 
 ### 2026-12-22: D-063 — newcomer user-testing pass, every finding fixed

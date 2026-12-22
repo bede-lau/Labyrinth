@@ -20,7 +20,7 @@ Frontend:
 | S5–S6 | `renderer/src/features/spatial/*.test.tsx` |
 
 ## Status
-DONE — verified at e887e47 (D-063)
+DONE — verified at 6d929c0 (D-064)
 
 Independent verification passed at `41a506b` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 
