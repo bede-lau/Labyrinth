@@ -11,7 +11,7 @@
 - Owner: "remove half the code but still make it possible to run; remove as much useless code as you can". 73,555 → about 64,550 lines
   (−12 %): the retired pages, the gallery, and every declaration, style rule and field without a reader. Half is not reachable by
   removing useless code alone: about 28,500 of the remaining lines are tests of live code.
-- Retired outcomes: G10, T8–T12, F8, B6–B7, H10–H12, H14, H16 (their pages were unreachable since D-050). A4 is now stated in DESIGN.md and tested there.
+- Retired outcomes: G10, the |B|(θ*) chart in G8–G9, T8–T12, F8, B6–B7, H10–H12, H14, H16 (their pages were unreachable since D-050). A4 is now stated in DESIGN.md and tested there.
 - The retired Heat & field page's tests were the only cover for playback and 3D hover, which are live: both now have direct tests.
 - Also here: targets behind the see-through plasma fade in the W7-X Model 3D view (`880227f`), closing D-063's rendering question.
 - Checks (native Windows): vitest 1978/1978, build, boundaries, artifacts byte-identical. Python passes except 15 test_server tests; in

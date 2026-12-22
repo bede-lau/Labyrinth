@@ -148,7 +148,7 @@ test('G7 scene: gray closed surface (seam wrapped), selected tube coloured by |B
   expect(controls.parentElement).not.toHaveAttribute('open');
 });
 
-test('G8 the header GPU assignments popup switches the scene, the |B| plot and the inset by keyboard', async () => {
+test('G8 the header GPU assignments popup switches the scene and the inset by keyboard', async () => {
   const g = geometryFixture();
   serve(g);
   const user = userEvent.setup();
@@ -212,7 +212,7 @@ test('G8 the header GPU assignments popup switches the scene, the |B| plot and t
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
-test('G9 cross-section inset (solid sampled surface, dashed boundary) and |B|(θ*) chart with units', async () => {
+test('G9 cross-section inset (solid sampled surface, dashed boundary) with units', async () => {
   const g = geometryFixture();
   const tube = tubeById(g, 'bean');
   // Inset geometry: equal aspect, every point inside the plot box, centre marker placed in data coordinates.

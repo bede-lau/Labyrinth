@@ -1548,7 +1548,8 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - **Kept although only tests read it.** The instruments the physics tests measure with (golden runs, corner bands, event fixtures, the
   EMC3-Lite and Gao unit tables, `footprint`, `derive_wetted_area`, `two_point`); the budget guard, rehearsal and termination code, which
   protect real money; the TypeScript mirrors of `contracts/`; `designDoc.test.ts`, which holds DESIGN.md to the tokens.
-- **Outcomes.** Those of the retired pages are retired in their TASK.md. A4 (the user's decision question) was stated in the gallery; it is
+- **Outcomes.** Those of the retired pages are retired in their TASK.md. So is the |B|(θ*) chart of G8 and G9, which no view had drawn
+  since `6c4b092`: the verifier found its builder removed here while the outcome still promised it. A4 (the user's decision question) was stated in the gallery; it is
   now stated in DESIGN.md and tested there.
 - **Nothing on screen changed**, with one repair: the live-comparison panel in Advance plasma had lost its styles, because only the retired
   page imported `transport.css`. The panel imports it itself now.
