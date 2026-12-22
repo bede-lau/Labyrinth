@@ -836,7 +836,7 @@ export function HeatScene(props: HeatSceneProps) {
       .then((THREE) => {
         const el = hostRef.current;
         if (disposed || !el) return;
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); // stencil: plasmaLayers' veil
         const resize = (w: number, h: number) => {
           const ratio = latest.current.inspection ? Math.min(3, Math.max(2, window.devicePixelRatio || 1), Math.sqrt(8000000/(w*h))) : Math.min(2, window.devicePixelRatio || 1);
           renderer.setPixelRatio(ratio);

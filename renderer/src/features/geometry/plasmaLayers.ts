@@ -2,7 +2,7 @@ import { bmagColor, type ThemeName } from '../../design';
 import { particleMarks } from './particleMarks';
 import type { ParticleTracks } from './particleTracks';
 import type { TubeField } from './tubeResponse';
-import { rampColor } from '../../design/sceneTheme';
+import { rampColor, sceneTheme } from '../../design/sceneTheme';
 import { plasmaMaterials } from '../../design/tokens';
 import type { Group, MeshBasicMaterial } from 'three';
 import { buildContent as buildTubes } from './FluxScene';
@@ -17,6 +17,8 @@ import { LUT_SIZE, writeColors } from '../heatfield/scene';
 import type { HeatfieldArtifact } from '../heatfield/types';
 
 type Three = typeof import('three');
+/** How far a target behind the plasma fades towards the background (display only). */
+const VEIL_OPACITY = 0.6;
 export const HEAT_STOPS = plasmaMaterials.temperature;
 export interface Layers {
   heat: boolean;
@@ -118,6 +120,20 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   material.depthWrite = false;
   content.surface.renderOrder = 1;
   content.outline.visible = false;
+  // Depth cue: the plasma starts almost clear, so a target behind it would look as near as one in front. The targets
+  // mark the stencil; the veil (the plasma's own shape, first in the see-through pass) fades marked pixels that lie
+  // behind the plasma towards the background, once per pixel.
+  targets.group.traverse(o => {
+    const m = (o as import('three').Mesh).material as MeshBasicMaterial | undefined;
+    if (m) Object.assign(m, {stencilWrite: true, stencilRef: 1, stencilZPass: three.ReplaceStencilOp});
+  });
+  const veil = new three.Mesh(shell, new three.MeshBasicMaterial({
+    color: sceneTheme(theme).background, side: three.DoubleSide, transparent: true, opacity: VEIL_OPACITY, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: three.EqualStencilFunc, stencilZPass: three.ZeroStencilOp,
+  }));
+  veil.name = 'Veil over targets behind the plasma';
+  veil.renderOrder = -1;
+  content.group.add(veil);
   const N = art.surfaces.length * nTheta;
   const section = new three.BufferGeometry();
   const position = new three.Float32BufferAttribute(new Float32Array(N * 3), 3);
@@ -187,7 +203,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
     const time = frame.sim.time;
     const fill = Math.min(1, coreEnergy.energyAt(frame.sim.absoluteTime) / (FILLED * coreEnergy.steadyEnergy));
     material.opacity = layers.field ? 0.94 : 0.12 + 0.82 * fill;
-    content.surface.visible = layers.heat || layers.field;
+    content.surface.visible = veil.visible = layers.heat || layers.field;
     cap.visible = layers.heat && time > 0;
     core.visible = layers.heat && time > 0 && fill < 1;
     sample.children[0]!.visible = !layers.heat;

@@ -52,7 +52,15 @@ test('five numbered tracers follow the live readout and the sectional solenoid f
   }
   update(frame);
   expect(particles.getObjectByName('P1')!.visible).toBe(true);
-  layers.particles=false;layers.hardware=false;update(frame);
+  // A target behind the plasma is faded: targets mark the stencil, the veil covers marked pixels behind the plasma.
+  const veil = content.group.getObjectByName('Veil over targets behind the plasma') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
+  expect(veil.geometry).toBe(content.surface.geometry);
+  expect(veil.material).toMatchObject({depthTest:true,depthWrite:false,stencilWrite:true,stencilRef:1,stencilFunc:THREE.EqualStencilFunc});
+  const tile = content.group.getObjectByName('D1 end tile (schematic position)') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
+  expect(tile.material).toMatchObject({stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp});
+  expect(veil.visible).toBe(true);
+  layers.particles=false;layers.hardware=false;layers.heat=false;update(frame);
+  expect(veil.visible).toBe(false);
   expect(particles.visible).toBe(false);
   expect(solenoid.parent!.visible).toBe(false);
 });
