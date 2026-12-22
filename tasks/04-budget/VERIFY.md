@@ -870,3 +870,41 @@ expanders: "Why? (the API's own words)", "Why refused?", "What do these words me
 4. Not checked: `verify.sh` (no WSL), real Modal/billing.
 
 Verdict: PASS
+
+## Run 7 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| B1 | Live demo ledger arithmetic | `test_B1_*` | test_budget.py plus test_contracts.py 25 passed | PASS |
+| B2 | Stella CPU-hours 46,368 | `test_B2_*` | same 25 passed | PASS |
+| B3 | Full-grid estimates in PRD ranges | `test_B3_*` | same 25 passed | PASS |
+| B4 | GX benchmark prd-reported | `test_B4_*` | same 25 passed | PASS |
+| B5 | Pricing constants exported | `test_B5_*` | same 25 passed; `-k L1` 99 passed, which includes budget_guard.py changes in the commit | PASS |
+| B6 | Ledger bar to the $40 ceiling | `BudgetView.test.tsx` | vitest budget dir green (incl. the 29 lines added for the guard reason); Edge #/advance shows Budget guard line | PASS |
+| B7 | Scenario cards prd-reported vs derived | `BudgetView.test.tsx` | tsc and build exit 0 | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. budget_guard.py (live_gx) changed 73 lines between 6b2ea94 and e887e47; the L1 slice (99) and budget/contracts (25) pass on it.
+2. BudgetView is not routed (D-050), so it is covered by component tests only.
+
+Verdict: PASS

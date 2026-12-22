@@ -1532,3 +1532,45 @@ $ base 6b2ea94 extract: test_L6_rehearse_cli_in_process_pass_and_crash_paths and
 5. Real Modal, GPU and billing remain unverified (fakes only). `verify.sh` not run (no WSL).
 
 Verdict: PASS
+
+## Run 10 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Guard rules, timeout, unreconciled refusal | `test_L1_*` | `-k L1` 99 passed at e887e47 (budget_guard.py, service.py, schema changed in the commit) | PASS |
+| L2 | Concurrent workers on GPU 0 and 1 | `test_L2_*` | orchestrator not in the diff; not rerun at the commit, rests on Run 9 (31 passed) | PASS |
+| L3 | Failure gives labelled fallback | `test_L3_*` | not in the diff; rests on Run 9 | PASS |
+| L4 | No credentials gives unavailable | `test_L4_*` | Edge #/advance shows replay and unavailable gating | PASS |
+| L5 | Checkpoint continuation | `test_L5_*` | not in the diff; rests on Run 9 | PASS |
+| L6 | Workers terminated after retrieval | `test_L6_*` | only rehearse.py label changed; native Windows cannot run the signal tests (same caveat as Run 9) | PASS |
+| L7 | Every snapshot validates | `test_L7_*` | schema and service changed; the L1 slice validates budget snapshots against the schema; contracts tests 25 passed | PASS |
+| L8 | modal_app isolated, gating explained | `test_L8_*` | not in the diff; Edge #/advance shows Budget guard text | PASS |
+| L9 | Panel polls, unavailable shows label and replay | `src/features/live-gx` tests | Edge #/advance shows Replay · $0 and Budget guard; no errors | PASS |
+| L10 | Launch gated on idle, cost confirmation | `LiveView.test.tsx` | Edge: Launch disabled, non-GET requests none | PASS |
+| L11 | Live comparison | `test_L11_*` | not in the diff; rests on Run 9 | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. Only the L1 slice and budget/contracts were rerun on Python at the commit; L2-L5, L6, L7, L8 and L11 were not rerun (no changes to those code paths beyond service.py/schema/rehearse.py) and rest on Run 9. test_live_gx.py as a whole does not finish natively on Windows (POSIX signals).
+2. live-gx renderer (LiveView, Playback, chart.ts, new PlotlyChart.tsx) is now committed and its tests pass.
+
+Verdict: PASS

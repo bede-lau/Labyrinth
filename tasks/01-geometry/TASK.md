@@ -36,7 +36,7 @@ Frontend:
 | G7–G14 | `renderer/src/features/geometry/*.test.ts(x)`, and for G10 `renderer/src/features/validation/ValidationView.test.tsx` since the panel moved to the Validation route (ceb0689; that route was retired by D-050, so the panel is tested as a component and is not reachable in the app) (one or more `test()` per outcome, named `G7 …` … `G14 …`) |
 
 ## Status
-VERIFYING (D-063 newcomer user-testing fixes, 2026-12-22)
+DONE — verified at e887e47 (D-063)
 
 Independent verification passed at `628d997` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

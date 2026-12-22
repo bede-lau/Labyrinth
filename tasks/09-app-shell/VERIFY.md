@@ -1345,3 +1345,41 @@ Demo story at 1440/1100/768/390 (loop toggled at 16 s, heating toggled at 30 s, 
 - Bug lists qa-shell S1, S2, S7 (theme persistence, nav cut at 1280 on W7-X Model, trailing slash) and qa-demo D1, D2 (Restart, banner height) are fixed as seen in the browser. Not rechecked by eye: S3 to S5 table clipping at 390 and the locked SegmentedControl look (read via tests only).
 
 Verdict: PASS
+
+## Run 17 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Navigation across five views, hash, retired routes open Demo | shell tests | Edge: #/demo/ to #/demo, #/bogus to #/demo, 5 nav links on five routes | PASS |
+| A2 | Session alert from live status, replay without backend | shell tests | dev server without backend: no errors | PASS |
+| A3 | Artifact loader with error panel | lib tests | green in the 1758 | PASS |
+| A4 | User decision in the gallery | `Gallery.test.tsx` | green | PASS |
+| A5 | Static build contains dist/artifacts | build | npm run -s build exit 0 | PASS |
+| A6 | Route declares source, nav prints non-replay source | shell tests | routes.ts +9 lines covered by App.test.tsx (+84 lines), green | PASS |
+| A7 | Demo tab with story, cues, honesty | `features/demo` tests | Edge #/demo loads with no errors; DemoView.test.tsx and Readouts.test.tsx green | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. The demo story walk at four widths was not repeated; Run 16's browser walk stands and DemoView.test.tsx (207 added lines) passes at the commit.
+2. #/geometry is not a route and falls back to #/demo, as designed.
+
+Verdict: PASS

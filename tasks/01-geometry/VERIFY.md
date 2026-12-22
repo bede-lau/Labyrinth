@@ -1789,3 +1789,68 @@ $ git diff 9099a52 6ac6cea --stat -- main contracts artifacts scripts   (no outp
 - No change to the code verified in Run 23.
 
 Verdict: PASS
+
+## Run 25 — whole task (re-verification at e887e47, D-063 newcomer user-testing fixes, native Windows, no WSL)
+Verifier run: 2026-12-22, commit e887e47
+Tree state: HEAD e887e47 on branch control-loop-hysteresis; `git status --short -- renderer/src/features/geometry renderer/src/features/heatfield main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield tasks/01-geometry` printed nothing before this run. verify.sh was NOT run (no WSL).
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | See TASK.md G1 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G2 | See TASK.md G2 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G3 | See TASK.md G3 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G4 | See TASK.md G4 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G5 | See TASK.md G5 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G6 | See TASK.md G6 | backend test named in TASK.md | pytest geometry+heatfield 76 passed natively; `git diff 6b2ea94 e887e47 -- main/labyrinth_main/features/geometry main/labyrinth_main/features/heatfield artifacts contracts/geometry* contracts/heatfield*` empty | PASS |
+| G7 | See TASK.md G7 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G8 | See TASK.md G8 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G9 | See TASK.md G9 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G10 | See TASK.md G10 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G11 | See TASK.md G11 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G12 | See TASK.md G12 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G13 | See TASK.md G13 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+| G14 | See TASK.md G14 | renderer tests named in TASK.md | vitest 1718 passed; physics/model files unchanged since 6b2ea94 (diff reviewed); Edge/Playwright at 1440/768/390/320 (see Real output) | PASS |
+### Real output
+```
+$ cd renderer; npx vitest run src/features/geometry src/features/heatfield src/design
+ Test Files  49 passed (49)
+      Tests  1718 passed (1718)
+   Duration  839.07s
+$ npx tsc --noEmit -p .          -> exit 0
+$ npm run -s build              -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned), exit 0
+$ python -m pytest -q main/tests/test_geometry.py main/tests/test_heatfield.py   (jsonschema, netCDF4, numpy, scipy installed with pip first)
+76 passed in 154.05s (0:02:34)
+$ git diff --stat 6b2ea94 e887e47 -- main      -> only live_gx/budget_guard.py, rehearse.py, service.py, test_live_gx.py, test_server.py (no geometry or heatfield backend file)
+$ git diff --stat 6b2ea94 e887e47 -- artifacts -> (no output); contracts: only live-status.schema.json
+$ git diff 6b2ea94 e887e47 -- renderer/src/features/geometry renderer/src/features/heatfield   (read in full)
+  model files in heatfield (model.ts, sim, loopPolicy, params) untouched; geometry/model.ts gains only phiLabel (label text zeta -> phi);
+  scene.ts layoutSceneLabels gains a `reserved` boxes argument (labels only); HeatScene.tsx adds surfaceOccludes/plateOcclusion/compact labels/reservedBoxes; css: overlay display:contents.
+  No physics parameter, share, limit or computed number changed.
+```
+Mutation probe (scratch copy outside the repo, node_modules junction, deleted afterwards):
+```
+HeatScene.tsx surfaceOccludes -> `return false && (...)`; vitest HeatScene.test.tsx UserTesting.test.tsx:
+ x H9 a plate behind the torus loses its label and leader ... (HF3-2)
+ x W7 plateOcclusion: overhead every plate keeps its label; ... one wholly behind the bean is hidden ...
+ Tests  2 failed | 39 passed (41)
+geometry/model.ts phiLabel -> returns label unchanged; vitest src/features/geometry:
+ x G7 scene: gray closed surface ...
+ x G8 the header GPU assignments popup switches the scene ...
+ Tests  2 failed | 160 passed (162)
+```
+UI probe, Edge via Playwright (SwiftShader), http://localhost:5173/#/locate, plasma started, Field change on, each of rotate / overhead / below drags at each width:
+```
+W 1440 default n 6 labels, 0 under controls, 0 cut, 0 label overlaps, no sideways overflow (sw 1440 cw 1440); full labels "D1 175°C · 1.10 MW · end 0.47×"
+W 768 / 390 / 320: compact labels "D1 160°C" (81 px wide), 0 under Reset view/toolbar/lens, 0 cut, 0 label overlaps, scrollWidth == clientWidth in every pose
+below view with Field change on: D4 label hidden (its plate behind the 0.94-opacity plasma), 5 labels shown: HF3-2 still hides an occluded plate
+Esc on expanded view: Collapse button count 0, Expand count 1 (collapsed)
+wheel over canvas: scrollY 281 -> 281 (zoom, page does not scroll); wheel elsewhere: scrollY 281 -> 681
+heating after Start: W7-X today disabled, aria-pressed true, white on teal rgb(11,127,128), no line-through; others disabled, muted rgb(86,104,111), no line-through
+console/page errors: 0
+```
+### Findings
+- No defect found. The TASK.md heading statuses for geometry and heat-field are updated to DONE.
+- Limits: verify.sh not run (no WSL); backend outcomes rest on the 76 native pytest passes plus an empty diff of the backend, artifacts and contracts for these features since 6b2ea94 (artifact hashes unchanged because the artifact files are unchanged); the UI probe used software WebGL, so frame rate is not claimed. Real-GPU frame rate and the drawn pixels of labels were measured by bounding boxes, not by screenshot reading. PRD numbers: claimed-vs-computed fixtures and their Mismatch flags are untouched code and tests (vitest includes the fixture tests).
+
+Verdict: PASS

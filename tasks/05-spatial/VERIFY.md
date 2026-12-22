@@ -782,3 +782,40 @@ Browser (Edge): #/spatial opens with "Proposed control loop SKETCH" pressed and 
 2. Per D-063 the scene opens on the control loop (the owner's redesign) rather than stage 1; V3 is addressed with the measured / sketch tags, which are visible, rather than by changing the opening scene.
 
 Verdict: PASS
+
+## Run 8 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | GPU ranks own planes, exchanges, CPU solve | `test_spatial.py` (not runnable here: netCDF4 missing) | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat) | PASS |
+| S2 | 4 runs, 184.69 s / 145.44 s, 1.27x | `test_spatial.py`; `SpatialView.test.tsx` | Edge #/spatial shows 184.69, 145.44, 1.27 | PASS |
+| S3 | Provenance derived from saved inputs | `test_spatial.py` | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat) | PASS |
+| S4 | Independence note | `test_spatial.py` | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat) | PASS |
+| S5 | Ring diagram, arrows, CPU node, not W7-X label | `SpatialView.test.tsx` S5 | Edge #/spatial: text contains not W7-X and GPU exchange | PASS |
+| S6 | Timing comparison, tally, provenance badge | `SpatialView.test.tsx` S6 | Edge #/spatial shows values; no console errors | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. SpatialReplay/SpatialView/spatial.css differ from 6b2ea94 by the D-063 edits already described in Run 7; tests green at the commit.
+2. Backend tests could not run here (netCDF4 missing); backend untouched.
+
+Verdict: PASS

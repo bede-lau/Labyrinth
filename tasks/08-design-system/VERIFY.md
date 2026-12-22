@@ -1026,3 +1026,40 @@ Demo story at 1440/1100/768/390 (loop toggled at 16 s, heating toggled at 30 s, 
 - Bug lists qa-shell S1, S2, S7 (theme persistence, nav cut at 1280 on W7-X Model, trailing slash) and qa-demo D1, D2 (Restart, banner height) are fixed as seen in the browser. Not rechecked by eye: S3 to S5 table clipping at 390 and the locked SegmentedControl look (read via tests only).
 
 Verdict: PASS
+
+## Run 10 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | `designDoc.test.ts` | suite green on the committed DESIGN.md | PASS |
+| D2 | Light and dark themes, AA contrast | `contrast.test.ts` | Edge: Dark applies and survives reload; Auto clears the stored choice | PASS |
+| D3 | Colour-blind-safe series palette | `palette.test.ts` | green in the 1758 | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens | `noHardcodedColors.test.ts`, `css.test.ts` | green in the 1758 | PASS |
+| D5 | Primitives with tests incl. SegmentedControl | `components/components.test.tsx` | SegmentedControl.tsx diff (+useId, describedBy, locked state) is covered by the 49 added lines in components.test.tsx, which pass; themePersist.test.ts passes | PASS |
+| D6 | Heat and field ramps, diverter, model status | `ramps.test.ts`, `Gallery.test.tsx` | green in the 1758 | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. SegmentedControl.tsx (describedBy prop, locked state) is in the commit; the geometry call sites that pass describedBy are owned by task 01 and verified elsewhere.
+2. Locked SegmentedControl look was read via tests only, not by eye.
+
+Verdict: PASS

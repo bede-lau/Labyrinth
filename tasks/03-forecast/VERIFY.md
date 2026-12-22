@@ -702,3 +702,42 @@ Browser (Edge, Playwright, dev server :5173): no page or console errors on #/for
 3. Honesty labels intact: replay wording, computed-here label, and PRD mismatches visible.
 
 Verdict: PASS
+
+## Run 10 — whole task at the committed tree (D-063)
+Verifier run: 2026-12-22, commit e887e47
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps, init 1450-1500 | `test_forecast.py::test_F1_*` (not runnable here: netCDF4 missing) | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat); artifact unchanged so Run 9 hash check stands | PASS |
+| F2 | Persistence and frozen forecasts, MAE, method | `test_forecast.py` (not runnable here) | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat) | PASS |
+| F3 | Claimed 0.0444/0.0423 vs computed, mismatch kept | `test_forecast.py`; `ForecastView.test.tsx` | Edge #/forecast shows Mismatch with 0.0440 and 0.0418 | PASS |
+| F4 | Replay controls, Run to end, Play from start | `ForecastView.test.tsx` F4 | Edge #/forecast has Start replay and Play from start; no errors | PASS |
+| F5 | MAPE, CI, t-test labelled computed; PRD vs recomputed | `ForecastView.test.tsx`, `accuracy.test.ts` | Edge text shows Mismatch and recomputed values | PASS |
+| F6 | errorStats equals recomputation | `test_F6_*` (not runnable here) | Backend files and artifacts/*.json unchanged between 6b2ea94 and e887e47 (empty git diff --stat) | PASS |
+| F7 | Step lines, flat window means, lazy Plotly | `chart.test.ts`, `lazyLoad.test.ts` | In the committed diff chart.ts changed 49 lines after Run 9 was recorded; chart.test.ts (41 lines) passes in the 1758 | PASS |
+| F8 | Model MSE/RMSE/ranges equal errorStats | `model.test.ts` | Part of the 1758 passing | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> e887e47 ; (clean)
+$ cd renderer; npx vitest run src/features/forecast src/features/spatial src/features/live-gx src/features/budget src/features/demo src/shell src/lib src/design
+ Test Files  37 passed (37)
+      Tests  1758 passed (1758)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npm run -s build        -> built in 2.40s, exit 0
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_budget.py main/tests/test_contracts.py -> 25 passed in 1.93s
+$ PYTHONUTF8=1 python -m pytest -q -p winsig main/tests/test_live_gx.py -k L1 -> 99 passed, 134 deselected in 9.63s
+$ PYTHONUTF8=1 python scripts/check_boundaries.py -> boundary: OK (302 files scanned)
+$ Edge (playwright, channel msedge) http://localhost:5173, scratchpad qa-shell/e887.cjs and e887b.cjs
+#/demo/ -> #/demo ; #/bogus -> #/demo ; theme Dark survives reload (attr=dark), Auto reload -> attr=null, localStorage empty
+5 nav links on each route; non-GET requests: []; page or console errors: []
+#/forecast: Start replay, Play from start, Mismatch, 0.0440, 0.0418 all present
+#/spatial: 184.69, 145.44, 1.27, "not W7-X", "GPU exchange" present
+#/advance: "Replay · $0", "Budget guard", Launch present, Launch button disabled
+```
+`git diff 6b2ea94 e887e47 --stat` on main/labyrinth_main/features/{forecast,spatial,budget}, artifacts/ and their tests: empty (no change). `verify.sh` NOT run (no WSL).
+
+### Findings
+1. Owned files forecast/{AccuracyPanel,ForecastView,PlotlyChart,chart}.ts(x) differ between 6b2ea94 and e887e47 only by the D-063 edits already described in Run 9; tests green at the commit.
+2. Backend tests could not run here (netCDF4 missing), unchanged from Run 9; backend untouched.
+
+Verdict: PASS
