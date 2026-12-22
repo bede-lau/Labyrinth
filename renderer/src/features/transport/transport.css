@@ -1,55 +1,4 @@
-/* Check transport view. Tokens only (var(--lab-…)); no colour literals. Prefix: tr-.
-   Narrow layouts use container queries on this view's own wrappers (.tr-verdict-wrap, .tr-stats-wrap,
-   .tr-table-wrap), so a block reflows by the width it actually gets, not by the viewport. */
-.tr-view { display: flex; flex-direction: column; gap: var(--lab-space-4); min-width: 0; }
-.tr-view .lab-callout { margin-top: var(--lab-space-3); }
 .tr-badges { display: flex; flex-wrap: wrap; gap: var(--lab-space-2); align-items: center; justify-content: flex-end; }
-.tr-badge { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
-.tr-badge__name { font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text-muted); }
-.tr-muted { color: var(--lab-color-text-muted); }
-.tr-source { color: var(--lab-color-text-muted); }
-
-/* Verdict strip (first panel) */
-.tr-verdict-wrap { container-type: inline-size; }
-.tr-verdict__gate { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text); max-width: 100ch; }
-.tr-verdict { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lab-space-3) var(--lab-space-4); margin-top: var(--lab-space-3); }
-.tr-verdict__block {
-  min-width: 0;
-  padding: var(--lab-space-3) var(--lab-space-4);
-  border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-md);
-  background: var(--lab-color-surface-sunken);
-}
-.tr-verdict__title { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text); }
-.tr-verdict__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lab-space-2) var(--lab-space-4); align-items: start; margin-top: var(--lab-space-2); }
-.tr-verdict__note { margin-top: var(--lab-space-2); font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-subtle); }
-@container (max-width: 880px) {
-  .tr-verdict { grid-template-columns: minmax(0, 1fr); }
-}
-@container (max-width: 420px) {
-  .tr-verdict { gap: var(--lab-space-2); margin-top: var(--lab-space-2); }
-  .tr-verdict__block { padding: var(--lab-space-2) var(--lab-space-3); }
-  .tr-verdict__stats { column-gap: var(--lab-space-2); margin-top: var(--lab-space-1); }
-  /* The PRD-reported figure with its pill is wider than a third of a phone: it takes the first row,
-     the two archive means sit side by side under it. */
-  .tr-verdict__stats--lead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tr-verdict__stats--lead > :first-child { grid-column: 1 / -1; }
-  .tr-verdict__note { margin-top: var(--lab-space-1); line-height: var(--lab-line-height-xs); }
-}
-
-.tr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--lab-space-4); }
-
-/* Discrepancy: three equal columns, each Δ under its archive value */
-.tr-stats-wrap { container-type: inline-size; }
-.tr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lab-space-4) var(--lab-space-5); align-items: start; }
-.tr-stats__col { display: flex; flex-direction: column; gap: var(--lab-space-2); min-width: 0; }
-@container (max-width: 520px) {
-  .tr-stats { grid-template-columns: minmax(0, 1fr); }
-}
-.tr-delta-line { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text); padding-top: var(--lab-space-2); border-top: 1px solid var(--lab-color-border); }
-.tr-delta-line__k { color: var(--lab-color-text-muted); }
-.tr-delta { font-weight: var(--lab-font-weight-semibold); }
-.tr-ref-note { display: block; margin-top: var(--lab-space-1); font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); color: var(--lab-color-text-subtle); }
 
 /* Window table. position: relative keeps the visually hidden caption and "Detail for …" text inside
    the scrolling well (they are absolutely positioned and otherwise widen the page). */
@@ -92,8 +41,6 @@
   color: var(--lab-color-text-muted);
   max-width: 34ch;
 }
-.tr-reason { margin-top: var(--lab-space-1); }
-.tr-reasons { margin: var(--lab-space-1) 0 0; padding-left: var(--lab-space-4); list-style: disc; }
 .tr-key { margin-top: var(--lab-space-2); font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); color: var(--lab-color-text-subtle); max-width: 100ch; }
 
 /* Narrow well: no header row; each window is a card with the claim first and a label on every value. */
@@ -151,6 +98,3 @@
 .tr-subhead { margin-top: var(--lab-space-4); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text); }
 .tr-live .tr-claim__why, .tr-live .tr-details p, .tr-live .lab-callout__body { overflow-wrap: anywhere; }
 
-.tr-tri-label { margin-top: var(--lab-space-3); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); }
-
-.tr-fixtures { display: flex; flex-direction: column; gap: var(--lab-space-2); }

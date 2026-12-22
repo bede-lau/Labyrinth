@@ -2,7 +2,8 @@
 // canvas); PlotlyChart.tsx itself runs, so what the |B|(θ*) spec becomes on the way to Plotly is tested.
 import { render, screen, waitFor } from '@testing-library/react';
 import { geometryFixture } from './fixture';
-import { bmagChartSpec, tubeById } from './model';
+import { tubeById } from './model';
+import type { Tube } from './types';
 import { PlotlyChart } from './PlotlyChart';
 
 const plotly = vi.hoisted(() => ({ react: vi.fn(async () => undefined), purge: vi.fn() }));
@@ -14,6 +15,13 @@ beforeEach(() => {
 });
 
 type Call = [HTMLElement, Record<string, unknown>[], Record<string, unknown>, Record<string, unknown>];
+/** A small |B|(θ*) line chart of one tube, as a view would hand it to the adapter. */
+const bmagChartSpec = (tube: Tube, _theme: string) => ({
+  data: [{ x: tube.samples.map((s) => 180 + s.thetaStar * 180 / Math.PI), y: tube.samples.map((s) => s.bmag) }],
+  layout: { xaxis: { title: { text: 'Angle from start (°)' } }, yaxis: { title: { text: 'Field strength |B| (B<sub>ref</sub>)' } } },
+  ariaLabel: `Line chart: |B| in units of B_ref against angle from the start in degrees, ${tube.id === 'bean' ? 'Bean' : 'Triangular'}`,
+  summary: `${tube.id}: ${tube.samples.length} samples`,
+});
 const lastCall = () => plotly.react.mock.calls.at(-1) as unknown as Call;
 
 test('G9 the |B|(θ*) spec reaches Plotly unchanged, on a labelled image, and is purged on unmount', async () => {

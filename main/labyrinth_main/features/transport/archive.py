@@ -48,7 +48,6 @@ class Trace:
     code: str
     t: np.ndarray
     q: np.ndarray
-    n_raw: int
     n_dropped_duplicates: int
     tgrad: float
     ngrad: float
@@ -82,7 +81,7 @@ def load_trace(code: str) -> Trace:
     t, q, _ = clean_restarts(t_raw, q_raw, f"{H5_GROUP}/{code}")
     t.setflags(write=False)
     q.setflags(write=False)
-    return Trace(code=code, t=t, q=q, n_raw=len(t_raw), n_dropped_duplicates=len(t_raw) - len(t),
+    return Trace(code=code, t=t, q=q, n_dropped_duplicates=len(t_raw) - len(t),
                  tgrad=tgrad, ngrad=ngrad)
 
 

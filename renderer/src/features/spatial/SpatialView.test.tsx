@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { FixtureCheckData } from '../../design';
-import { backing, fixtureUnit, spatialBacking } from './model';
+import { backing, spatialBacking } from './model';
 import { planeAngle, planeRange, ringLayout, shortestDelta } from './ring';
 import { SpatialReplay } from './SpatialReplay';
 import { SpatialView } from './SpatialView';
@@ -95,7 +95,6 @@ test('FB-4 backing(): most cautious first, from fixtureOutcome and basis', () =>
   expect(backing([f({ computed: null, matches: null }), f({ matches: false })])).toEqual({ status: 'mismatch', reported: false });
   expect(backing([f({ computed: 2 })])).toEqual({ status: 'mismatch', reported: false }); // flag true, values differ
   expect(spatialBacking(artifact)).toEqual({ timing: { status: 'prd-reported', reported: true }, runs: { status: 'prd-reported', reported: true } });
-  expect(artifact.fixtures.map(fixtureUnit)).toEqual(['dimensionless', 'dimensionless', 's', 's']);
 });
 
 test('S6 recorded checkpoints and timings, with their source, a run tally and a provenance badge', async () => {

@@ -1,22 +1,23 @@
 // Check transport, T13 (D-024): the backend's comparison of this session's GX bean samples with the
-// archived stella and GENE traces on 200–300 and 300–400. Rendered by TransportView ONLY for a fresh,
+// archived stella and GENE traces on 200–300 and 300–400. Rendered by LiveView ONLY for a fresh,
 // valid snapshot with mode "live" that carries `comparison` (model.ts liveComparison). The archive
 // table's honesty rules apply: "Undecidable" for null stationarity, "Not covered" and "—" for nulls, an
 // approximate stderr marked as a lower bound, the claim "not allowed" with its reason, signed deltas, and
 // stella and GENE never presented as agreeing with each other.
 import { useId } from 'react';
+import './transport.css';
 import { Callout, Panel, StatusPill, Unit } from '../../design';
 import type { LiveComparison } from '../../lib/liveStatus';
 import { FLUX_UNIT, MIN_N_EFF, TIME_UNIT, comparisonClaim, liveWindowRows, marginText, spanText } from './model';
 
 export interface LiveComparisonPanelProps {
   comparison: LiveComparison;
-  /** The panel's eyebrow: the view it sits in (D-050: Advance plasma shows it since the Check transport route was retired). */
+  /** The panel's eyebrow: the view it sits in. */
   eyebrow?: string;
   headingLevel?: 2 | 3 | 4;
 }
 
-export function LiveComparisonPanel({ comparison: c, eyebrow = 'Check transport', headingLevel = 2 }: LiveComparisonPanelProps) {
+export function LiveComparisonPanel({ comparison: c, eyebrow = 'Advance plasma', headingLevel = 2 }: LiveComparisonPanelProps) {
   const id = useId();
   const claim = comparisonClaim(c);
   const rows = liveWindowRows(c);

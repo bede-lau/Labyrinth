@@ -305,35 +305,6 @@ export function forecastStyle(line: ForecastLine, theme: ThemeName): SeriesStyle
   };
 }
 
-/**
- * ±1σ sampling-uncertainty band as one closed polygon trace (put it *before* its line trace).
- * `sigma` may be a scalar (constant band, e.g. a window mean ± stderr) or per-point.
- */
-export function uncertaintyBand(
-  x: readonly number[],
-  center: readonly number[],
-  sigma: number | readonly number[],
-  series: SeriesId,
-  theme: ThemeName,
-) {
-  const t = themes[theme];
-  const sig = (i: number) => (typeof sigma === 'number' ? sigma : (sigma[i] ?? 0));
-  const upper = center.map((c, i) => c + sig(i));
-  const lower = center.map((c, i) => c - sig(i));
-  return {
-    type: 'scatter' as const,
-    mode: 'lines' as const,
-    x: [...x, ...[...x].reverse()],
-    y: [...upper, ...lower.reverse()],
-    fill: 'toself' as const,
-    fillcolor: withAlpha(t.series[series], t.plot.bandAlpha),
-    line: { width: 0, color: withAlpha(t.series[series], 0) },
-    hoverinfo: 'skip' as const,
-    showlegend: false,
-    name: `${SERIES_LABEL[series]} ±1σ`,
-  };
-}
-
 /** Shaded analysis window (e.g. 300–400) spanning the plot height, labelled at the top. */
 export function windowShape(
   window: readonly [number, number],
@@ -409,24 +380,3 @@ export function unsampledShapes(range: readonly [number, number], theme: ThemeNa
   ];
 }
 
-/** Horizontal segment for a published/claimed mean over a window (e.g. triangular 2.22 on 1200–1500). */
-export function meanSegment(
-  window: readonly [number, number],
-  value: number,
-  series: SeriesId,
-  theme: ThemeName,
-): PlotShape {
-  const style = seriesStyle(series, theme);
-  return {
-    type: 'line',
-    xref: 'x',
-    yref: 'y',
-    x0: window[0],
-    x1: window[1],
-    y0: value,
-    y1: value,
-    line: { color: style.line.color, width: 2.5, dash: style.line.dash },
-    layer: 'above',
-    name: `${SERIES_LABEL[series]} mean`,
-  };
-}

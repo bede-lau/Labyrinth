@@ -110,9 +110,9 @@ estimate under an O_EXCL ledger lock and marks the ledger unreconciled again. Ti
 
 ## Frontend layout (renderer/src)
 
-`shell/` (hash router, mode indicator + danger alert, artifact gate and error boundaries, provenance legend, theme switch, `#gallery` switch) ·
+`shell/` (hash router, mode indicator + danger alert, artifact gate and error boundaries, provenance legend, theme switch) ·
 `lib/` (`artifacts.ts`, `liveContract.ts`, `liveStatus.ts` — the only data access) · `design/` (tokens → generated CSS, Plotly/Three themes, primitives incl.
-`Alert`, `Gallery`, `DESIGN.md`) · `features/<name>/` (view + `model.ts` data→props logic + thin WebGL/Plotly adapters that lazy-import `three` / `plotly.js-dist-min`).
+`Alert`, `DESIGN.md`) · `features/<name>/` (view + `model.ts` data→props logic + thin WebGL/Plotly adapters that lazy-import `three` / `plotly.js-dist-min`).
 **Invariants the code enforces:**
 * One live-status store (`lib/liveStatus.ts`) feeds the header and every view; all `/api/live/*` calls live there, and no payload reaches a component
   before it validates against the contract.

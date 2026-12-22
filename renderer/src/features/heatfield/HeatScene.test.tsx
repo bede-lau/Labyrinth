@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { fieldColor, heatColor, sceneTheme, themes, typeScale } from '../../design';
 import { contrastRatio, deltaE2000, hexToLab } from '../../design/color';
 import { parseCss, rulesFor } from '../../design/cssRules';
-import { COMPACT_LABEL_SPAN, DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, hiddenBehindSurface, compactLabelBox, compactReading, pickCell, plateOcclusion, reservedBoxes, surfaceOccludes, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
+import { COMPACT_LABEL_SPAN, DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, hiddenBehindSurface, compactLabelBox, compactReading, plateOcclusion, reservedBoxes, surfaceOccludes, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
 import { modelFor, spunUpState } from './model';
 import {
   ARROWS,
@@ -31,7 +31,6 @@ import {
   lineField,
   metresPerPx,
   outlineOffset,
-  placePlateLabel,
   srgbToLinear,
   surfaceTriangles,
   layoutSceneLabels,
@@ -281,34 +280,6 @@ test('H9 the D1–D4 labels sit beyond each plate’s outer end along the major 
     expect(Math.hypot(p.anchor[0], p.anchor[1])).toBeGreaterThan(Math.hypot(outer[0]!, outer[1]!) + 0.9 * LABEL.offset);
   }
 
-  // At the default top-down view, on a desktop and on a 375 px phone: no label box overlaps its plate (fill or rim),
-  // every label is on screen, and labels do not cover each other.
-  for (const [w, h] of SIZES) {
-    const project = projectorFor(cameraFor(w, h), w, h);
-    const placed = geom.plates.map((p) => placePlateLabel(p, project));
-    placed.forEach((pl, k) => {
-      const plate = geom.plates[k]!;
-      const box = labelBox(pl.x, pl.y);
-      const where = `${plate.id} at ${w}×${h}`;
-      expect(pl.visible, where).toBe(true);
-      expect(overlap(box, pixelBox(plate.fill.positions, project)), `${where}: label over the plate`).toBe(false);
-      expect(overlap(box, pixelBox(plate.edge.positions, project)), `${where}: label over the plate's rim`).toBe(false);
-      expect(box.x0 >= 0 && box.y0 >= 0 && box.x1 <= w && box.y1 <= h, `${where}: label off screen`).toBe(true);
-      // The leader runs from the projected outer end of the plate to the edge of the label box.
-      const end = project(plate.outerEnd);
-      expect(pl.leader[0]).toBeCloseTo(end.x, 6);
-      expect(pl.leader[1]).toBeCloseTo(end.y, 6);
-      const [, , x2, y2] = pl.leader;
-      const onEdge = Math.min(Math.abs(x2 - box.x0), Math.abs(x2 - box.x1), Math.abs(y2 - box.y0), Math.abs(y2 - box.y1));
-      expect(onEdge, where).toBeLessThan(1e-6);
-      expect(x2 >= box.x0 - 1e-6 && x2 <= box.x1 + 1e-6 && y2 >= box.y0 - 1e-6 && y2 <= box.y1 + 1e-6, where).toBe(true);
-    });
-    for (let a = 0; a < placed.length; a++) {
-      for (let b = a + 1; b < placed.length; b++) {
-        expect(overlap(labelBox(placed[a]!.x, placed[a]!.y), labelBox(placed[b]!.x, placed[b]!.y)), `${w}×${h}`).toBe(false);
-      }
-    }
-  }
 });
 
 test('H9 every scene label (D1–D4 and "Slice φ …") lies inside the scene box at every slice angle, on a 309 px phone and on desktops, still clear of the plates and each other (DZ4-1)', async () => {
@@ -717,29 +688,6 @@ test('H9 on a phone an arrow shorter than its head is wide gets a head no wider 
   expect(short).toBeGreaterThan(0.9 * geom.arrows.cells.length);
 });
 
-test('H10 pickCell: a ray through a grid point of the LCFS returns that cell', () => {
-  const c = buildContent(THREE, geom, 'light');
-  const camera = new THREE.PerspectiveCamera(30, 1.6, 0.1, 200);
-  const axis = ART.surfaces[0]!;
-  for (const cell of [48 * 9 + 12, 48 * 40 + 0, 48 * 63 + 30]) {
-    const j = Math.floor(cell / 48);
-    const phi = (2 * Math.PI * j) / 72;
-    const target = new THREE.Vector3(geom.positions[cell * 3], geom.positions[cell * 3 + 1], geom.positions[cell * 3 + 2]);
-    // From outside, in the cell's poloidal plane, along the line from the magnetic axis through the cell.
-    const ax = new THREE.Vector3(axis.R[j * 48]! * Math.cos(phi), axis.R[j * 48]! * Math.sin(phi), axis.Z[j * 48]!);
-    const out = target.clone().sub(ax).normalize();
-    camera.position.copy(target).addScaledVector(out, 3);
-    camera.up.set(-Math.sin(phi), Math.cos(phi), 0);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-    expect(pickCell(THREE, camera, c.surface, { x: 0, y: 0 })).toBe(cell);
-  }
-  // Looking away from the torus: nothing.
-  camera.position.set(0, 0, 30);
-  camera.lookAt(0, 0, 60);
-  camera.updateMatrixWorld();
-  expect(pickCell(THREE, camera, c.surface, { x: 0, y: 0 })).toBeNull();
-});
 
 test('H9 HeatScene mounts through three, redraws on every model change without rebuilding, answers the keyboard and cleans up', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -970,6 +918,41 @@ test('H9 the label boxes take their size from scene.ts LABEL and SLICE_LABEL, th
     }
   }
   expect(rulesFor(CSS, '.hf-scene__label')[0]!.decl['font-size']).toBe('var(--lab-font-size-xs)');
+});
+
+test('hovering the 3D surface reports the grid cell under the pointer, and nothing off the plasma', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const sim = new Simulation(model, start);
+  const onHover = vi.fn();
+  render(<HeatScene geom={geom} model={model} sim={sim} colorBy="temperature" ranges={ranges} showLines={false} showArrows={false} sliceJ={0} theme="light" label="3D view" onHover={onHover} />);
+  const host = screen.getByRole('img', { name: /^3D view\./ });
+  await waitFor(() => expect(gl.frames.length).toBeGreaterThan(0));
+  // jsdom has no layout: the host gets the adapter's 600 × 400 fallback size as its box.
+  const [w, h] = [600, 400];
+  host.getBoundingClientRect = () => new DOMRect(0, 0, w, h);
+  const cam = cameraFor(w, h);
+  const lcfs = lcfsMesh();
+  let hits = 0;
+  for (let x = 30; x < w; x += 60) {
+    for (let y = 20; y < h; y += 40) {
+      fireEvent.pointerMove(host, { clientX: x, clientY: y });
+      const got = onHover.mock.lastCall![0] as { cell: number } | null;
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), cam);
+      const hit = ray.intersectObject(lcfs)[0];
+      if (!hit) {
+        expect(got, `${x},${y}`).toBeNull();
+        continue;
+      }
+      // The reported cell is the corner of the struck triangle closest to the struck point.
+      const face = hit.face!;
+      const near = (v: number) => vertex(lcfs.geometry.getAttribute('position') as THREE.BufferAttribute, v).distanceTo(hit.point);
+      const nearest = Math.min(near(face.a), near(face.b), near(face.c));
+      expect(near(got!.cell), `${x},${y}`).toBeCloseTo(nearest, 5);
+      hits++;
+    }
+  }
+  expect(hits).toBeGreaterThan(10);
 });
 
 test('H9 when WebGL cannot start, the scene says so and points at the text equivalents', async () => {

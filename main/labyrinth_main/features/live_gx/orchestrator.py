@@ -330,8 +330,6 @@ class Orchestrator:
         self._fallback_what = ""                 # "Worker failed" | "Hard timeout reached" (the label's first words)
         self._terminate_failure: str | None = None
         self.fallback_label = ""
-        self.started_at: float | None = None
-        self.ended_at: float | None = None
         self._lock = threading.RLock()
         self._settle = threading.Condition(self._lock)  # notified whenever a termination settles (either way)
         self._term_lock = threading.Lock()
@@ -415,7 +413,6 @@ class Orchestrator:
             if self.mode != "idle":
                 raise RuntimeError(f"cannot launch from mode {self.mode!r}")
             self.mode, self._reason = "launching", f"Launching GX workers ({self.kind}); hard timeout {self.hard_timeout_s:g} s."
-            self.started_at = self.clock()
             self._t0 = self.monotonic()
         for rec in self.workers:
             if self.mode == "fallback" or self._stop_requested:
@@ -634,7 +631,6 @@ class Orchestrator:
             if self.mode == "fallback":
                 return
             self.mode, self._reason = mode, reason
-            self.ended_at = self.clock()
             self._t_end = self.monotonic()
 
     def _fallback(self, reason: str, cause: str = "worker") -> None:
@@ -646,7 +642,6 @@ class Orchestrator:
                 self.mode, self._reason, self._fallback_cause = "fallback", reason, cause
                 self._fallback_what = "Hard timeout reached" if cause == "timeout" else "Worker failed"
                 self.fallback_label = self._label(self.saved_run_id)
-                self.ended_at = self.clock()
                 self._t_end = self.monotonic()
         self.terminate_all()
 

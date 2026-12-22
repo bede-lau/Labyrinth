@@ -76,7 +76,6 @@ export function tCritical(df: number, level = 0.95): number {
 }
 
 export interface ForecasterAccuracy {
-  n: number;
   /** Mean absolute percentage error (%) */
   mape: number;
   /** 95% confidence interval of the MAPE (%), null with fewer than 2 windows */
@@ -84,7 +83,6 @@ export interface ForecasterAccuracy {
   /** Mean signed error (%) and its two-sided p-value against zero */
   bias: number;
   biasP: number | null;
-  worst: number;
 }
 
 export interface Accuracy {
@@ -104,11 +102,11 @@ export function accuracy(steps: readonly ForecastStep[], s: ReplayState): Accura
     const abs = pct[f].map((w) => w.abs);
     const signed = pct[f].map((w) => w.signed);
     const mape = mean(abs);
-    if (n < 2) return { n, mape, ci: null, bias: mean(signed), biasP: null, worst: Math.max(...abs) };
+    if (n < 2) return { mape, ci: null, bias: mean(signed), biasP: null };
     const half = (tCritical(n - 1) * sd(abs)) / Math.sqrt(n);
     const sdSigned = sd(signed);
     const biasP = sdSigned > 0 ? tPValue(mean(signed) / (sdSigned / Math.sqrt(n)), n - 1) : null;
-    return { n, mape, ci: [Math.max(0, mape - half), mape + half], bias: mean(signed), biasP, worst: Math.max(...abs) };
+    return { mape, ci: [Math.max(0, mape - half), mape + half], bias: mean(signed), biasP };
   };
   const d = pct.persistence.map((w, k) => w.abs - pct.frozen[k]!.abs);
   const sdD = n > 1 ? sd(d) : 0;

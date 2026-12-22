@@ -430,8 +430,6 @@ describe('§6 / §7: every helper the chart and scene themes export is named whe
   });
   test('alphas quoted in §6 are the token values', () => {
     const charts = chartsText();
-    const band = /`plot\.bandAlpha` \((\d+)% light, (\d+)% dark\)/.exec(charts);
-    expect(band?.slice(1).map(Number)).toEqual(THEMES.map((t) => Math.round(themes[t].plot.bandAlpha * 100)));
     const uns = /`plot\.unsampledAlpha` \((\d+)% light, (\d+)% dark\)/.exec(charts);
     expect(uns?.slice(1).map(Number)).toEqual(THEMES.map((t) => Math.round(themes[t].plot.unsampledAlpha * 100)));
     expect(charts).toContain(`\`${plotThemeModule.NARROW_CHART_QUERY}\``);
@@ -473,14 +471,8 @@ describe('D6 §5 / §6 / §7 document the owner requirement of 2026-11-21', () =
     }
     expect(s).toContain(`(\`scene.boundary\`: \`${themes.light.scene.boundary}\` light, \`${themes.dark.scene.boundary}\` dark`);
   });
-  // DZ3-10: §7 names the heat view's second temperature bar in the view's own words (features/heatfield read as
-  // text; the design system never imports from it), and describes the marks drawn on the coloured surface.
-  test('DZ3-10 §7 quotes the edge strip’s colour bar as the heat view prints it, and the core-on-halo marks', () => {
+  test('DZ3-10 §7 describes the core-on-halo marks', () => {
     const s = flat(section(/^## 7\. 3D scene conventions/));
-    const view = flat(readFileSync(resolve(RENDERER, 'src/features/heatfield/HeatFieldView.tsx'), 'utf8'));
-    const title = /title="(Edge \(LCFS\)[^"]*)"/.exec(view)?.[1];
-    expect(title, 'the edge-strip colour bar title in HeatFieldView.tsx').toBe('Edge (LCFS), same scale as the 3D view');
-    expect(s).toContain(`"${title}"`);
     expect(s).toMatch(/a `color\.text` core on a halo in the scene background/);
     expect(s).toMatch(/The black plate is drawn over its rim, and over the slice ring/);
   });
@@ -506,6 +498,10 @@ describe('D6 §5 / §6 / §7 document the owner requirement of 2026-11-21', () =
 });
 
 // ---- §8 components -----------------------------------------------------------------------------
+
+test('A4 the user decision the interface serves is stated word for word', () => {
+  expect(doc).toContain('Is this W7-X heat-flux estimate accurate enough to justify a longer simulation?');
+});
 
 describe('§8 components table and index.ts list the same components', () => {
   const documentedRows = () => tableIn(/^## 8\. Components/, 'Component').rows.flatMap((r) => codes(r[0]));

@@ -241,18 +241,14 @@ export interface EventSample {
   t: number;
   /** I_tor (kA). */
   itor: number;
-  /** Per divertor: I_cc (kA), the strike line s (m), the plate peak q (MW/m²), zone loads (MW/m²), load/rating, gap fraction. */
+  /** Per divertor: I_cc (kA), the strike line s (m), zone loads (MW/m²), load/rating, gap fraction. */
   icc: number[];
   s: number[];
-  q: number[];
   loads: [number, number, number][];
   ratio: [number, number, number][];
   gap: number[];
-  /** The radiated fraction f, and whether the loop's last decision (the step before) asked for seeding. */
+  /** The radiated fraction f. */
   f: number;
-  seeding: boolean;
-  /** Whether the loop is on at this step. */
-  loop: boolean;
 }
 
 /**
@@ -273,7 +269,6 @@ export class EventStepper {
   private readonly qUnseeded: Float64Array;
   /** The coils-off strike line at window steps 0…nEnd (forecasts read it). */
   private readonly sOff: Float64Array;
-  private seedingNow = false;
 
   constructor(inputs: Pick<EventInputs, 'p' | 'qOfF'>, band: Band, opts: { loop: boolean; fromStep?: number }) {
     this.p = inputs.p;
@@ -334,13 +329,10 @@ export class EventStepper {
       itor,
       icc: [...this.icc],
       s,
-      q: Array.from(q),
       loads,
       ratio: loads.map((l) => l.map((v, z) => v / ratings[z]!) as [number, number, number]),
       gap: s.map((sk) => fractions(p, sk).gap),
       f: this.f,
-      seeding: this.seedingNow,
-      loop: this.loop,
     };
   }
 
@@ -353,7 +345,6 @@ export class EventStepper {
     const q = this.qOfF(this.f);
     const decision = this.decide(q);
     const { target, seeding } = decision;
-    this.seedingNow = seeding;
     const dI = p.coilRampRate * this.grid.dt;
     const cap = p.coilCurrentMax;
     this.icc = this.icc.map((i, k) => Math.min(cap, Math.max(-cap, i + Math.min(dI, Math.max(-dI, target[k]! - i)))));

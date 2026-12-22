@@ -5,17 +5,17 @@ W7-X heat-flux estimate is accurate enough to justify a longer simulation. They 
 living. The interface should be calm, dense, exact and trustworthy, and it is designed to support
 their judgement. Delight is not a goal.
 
+The user's decision: **Is this W7-X heat-flux estimate accurate enough to justify a longer simulation?**
+
 The system grows out of the existing flux-tube figures (`design-artifacts/flux-tubes/`). It keeps
 their deep-slate title, the teal bean field line, the rust triangular line, the light gray-blue
 wireframe surface, a clean sans-serif and minimal axes. It turns those into tokens and rules that
 work in both themes.
 
-Review page: run `npm --prefix renderer run dev` and open `/#gallery`. All gallery data is synthetic
-and is labelled as synthetic.
-
 This document is tested against the code in both directions (`designDoc.test.ts`): every token,
 status, series, component and export has its row here with the current values, and every row here
 names something that exists.
+
 
 ---
 
@@ -56,14 +56,12 @@ names something that exists.
 | `components/` | Primitives and `components.css` (§8). |
 | `help/` | Plain-words help for newcomers (D-063): `Glossary.tsx` (`Glossary`, a closed "What do these words mean?" expander, one line per term; `Term`, a word with a short hover tooltip whose words the glossary repeats for keyboard and touch) and `help.css`. Imported from `design/help/Glossary`, not from `index.ts`. |
 | `index.ts` | The public surface (§11). Import from here only. |
-| `color.ts` | Contrast, alpha compositing, CIELAB, CIEDE2000 and CVD simulation, used by the tests and the gallery. |
+| `color.ts` | Contrast, alpha compositing, CIELAB, CIEDE2000 and CVD simulation, used by the tests. |
 | `palette.ts` | The series-palette gates, the colormap separation gates and the measurements they apply to (§4, §7). |
 | `contrastPairs.ts` | Every foreground/background pair the system draws, with the minimum it is held to (§10). |
 | `cssRules.ts` | A small CSS reader. The tests use it to pin layout and focus rules that jsdom cannot evaluate, and to list every colour pair the components draw (§10). |
-| `Gallery.tsx` | The review page at `/#gallery` (lazy chunk, not part of the app). |
-| `gallery.css` | Layout of the review page only. |
 | `css.d.ts` | Lets TypeScript accept CSS side-effect imports. |
-| `*.test.ts` | The tests named throughout this document; `components/components.test.tsx` covers the primitives and `Gallery.test.tsx` the review page. |
+| `*.test.ts` | The tests named throughout this document; `components/components.test.tsx` covers the primitives. |
 
 ## 3. Tokens
 
@@ -325,10 +323,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
   faint teal band *below* the data, labelled at the top left. Its dotted edge is opaque and at least
   3:1 on the plot, on the band and on the unsampled gray, because it marks where the average starts
   and ends.
-* **Uncertainty**: `uncertaintyBand(x, mean, σ, series, theme)` draws a ±1σ band in the series colour at
-  `plot.bandAlpha` (18% light, 22% dark). Add it before its line, with no legend entry. Window means
-  appear as `meanSegment(...)` across the window, with the band around them. A mean without σ is
-  shown as a value only; never invent a band.
+* **Uncertainty**: a mean without σ is shown as a value only; never invent a band.
 * **Gray = unsampled.** `unsampledShapes(range, theme)` returns two shapes; spread both into `shapes`.
   The first, `unsampled`, covers a range with no samples in the `plot.unsampled` gray at
   `plot.unsampledAlpha` (35% light, 35% dark), under the grid and the data. The second,
@@ -339,8 +334,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
   block's left edge: Plotly clips shape labels at the plot edge, so a horizontal word is cut whenever
   the block is narrower than the word. List the pair before any window it overlaps, so the window's
   edge is drawn over the gray. Never interpolate across it.
-* **Published or claimed means** (triangular 2.22 on 1200–1500) use `meanSegment` in the series style.
-  They are never drawn as if they were a trace.
+* **Published or claimed means** (triangular 2.22 on 1200–1500) are never drawn as if they were a trace.
 * **Forecast: Predicted and Actual** (D-026). The forecast chart draws heat flux against time as two
   lines, `FORECAST_LINES` = `predicted`, `actual`, named by `FORECAST_LABEL` ("Predicted", "Actual",
   the owner's words). Style each with `forecastStyle(line, theme)`, the counterpart of `seriesStyle`:
@@ -355,7 +349,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
   `GENE` or `triangular`, so the chart never suggests a code or a tube that is not in it. The error
   statistics (MSE, RMSE, ranges) are numbers beside the chart, typeset like any other `Stat`. Each line
   is a step: a window's value held flat across the window, with the marker at the window's midpoint
-  only. The review page (`/#gallery`, Forecast panel) draws the pair from these exports alone.
+  only.
 * **Narrow charts.** The hover modebar is about 216px wide and would cover a top legend on a phone.
   When the viewport matches `NARROW_CHART_QUERY` (`(max-width: 640px)`), `plotLayout` anchors the
   legend to the bottom of the figure, where Plotly reserves room for it under the axis title. Pass
@@ -372,8 +366,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
 
 ## 7. 3D scene conventions (Three.js, `sceneTheme.ts`)
 
-`sceneTheme(theme)` returns every colour below. Pass hex strings to `new THREE.Color(hex)`;
-`toThreeHex(hex)` is there for APIs that want an integer.
+`sceneTheme(theme)` returns every colour below. Pass hex strings to `new THREE.Color(hex)`.
 
 * **Locate temperature and hardware**. `plasmaMaterials` defines the temperature, tracer, vessel and coil colours. `rampColor(stops, t)` interpolates the temperature stops for the edge and magnified core. The temperature stops are 17 samples of Turbo (D-038; the owner's final choice: "red to yellow to green to blue"): indigo-blue → cyan → green → yellow → orange → dark red (`plasmaMaterials.temperature`). Turbo is not monotonic in lightness (both ends are dark). The explorer reads them on a **linear** scale from 0 to the hottest core the scenario reaches, so the cold edge (~2 MK) is blue and the core (~40 MK) red; ticks are 0, 10, 20 … MK. Read it by hue through the colour bar. Colour-blind viewers keep the blue/red distinction, but the ramp has no gate in ramps.test.ts.
 * **Surface**: a gray wireframe (`scene.surfaceLine`) on the panel surface, matching the reference
@@ -411,9 +404,8 @@ lighter to darker as the quantity grows, so in this view darker always means mor
   `normalizeRange(T, [lo, hi])` over the range the colour bar shows. Take that range from the data
   on screen (for example the coldest and hottest values of the starting state, rounded outward), not
   from limits the data never reaches: a bar four times wider than the data paints every cell in one
-  or two stops and hides the change the view exists to show. The colour bar is
-  `heatGradientCss(theme, direction)`: coldest at the start of `direction`, so `'to right'` (default)
-  puts hottest on the right and `'to top'` puts hottest at the top.
+  or two stops and hides the change the view exists to show. A colour bar puts
+  hottest on the right, or at the top when vertical.
 * **Temperature is a fill, so outline it.** The temperature ramp colours surfaces and cross-section
   cells, never lines. Its cold end is the owner's yellow (L\* 89), which no light background can hold
   to 3:1, so the shape's edge is carried by an outline in `sceneTheme(theme).outline`
@@ -427,7 +419,7 @@ lighter to darker as the quantity grows, so in this view darker always means mor
   brick → maroon, with no visible yellow or orange (a test keeps that record).
 * **|B| in this view**: `scene.field`, 9 stops from weakest to strongest. Light `#00a676` (jade green)
   → `#06779a` → `#1811a2` (deep ultramarine blue); dark `#76ffd0` → `#1dc3f8` → `#4766fe`. Look up with
-  `fieldColor(t, theme)` (0 = weakest), colour bar `fieldGradientCss(theme, direction)`. Field lines
+  `fieldColor(t, theme)` (0 = weakest). Field lines
   coloured by |B| in this view use it too. **Never use `bmagColor` here**: the |B| ramp of Locate the
   tubes runs the other way (dark navy = weakest) and must not change, so the two views each keep
   their own ramp and their own colour bar.
@@ -490,19 +482,7 @@ lighter to darker as the quantity grows, so in this view darker always means mor
   colours. Size the marks in screen pixels on the far side of the torus, not in metres: the slice core
   at least 2px inside a 5px halo; an arrow's shaft at least 1.5px with 1.5px of halo on each side and
   a head at least 5px wide. WebGL draws lines 1px wide whatever is asked (a 1px light arrow vanished on
-  the yellow cold end), so draw them as meshes. The D1–D4 leader lines and the cross-section's keyboard
-  cursor are drawn the same way, and the key beside the view shows each mark as drawn, core on halo
-  over the ramp it sits on.
-* **The edge strip: one quantity on two ranges.** The cross-section's cells run from just below the
-  coldest surface temperature to the core temperature on the axis, so the last closed flux surface,
-  the coldest part of the slice, falls into the first stop or two and the cold footprint under a
-  diverter cannot show there. A band just outside the LCFS outline of the cross-section, the edge
-  strip, carries the LCFS temperature at that φ on the 3D surface's range instead (while the view is
-  coloured by temperature; |B| has one range and no strip). Each range has its
-  own colour bar beside the cross-section: the slice's, and one titled **"Edge (LCFS), same scale as
-  the 3D view"**, in keV and labelled `model`. Never stretch one bar over both ranges. The strip is a
-  temperature fill, so it is outlined like the LCFS (`outline`, at least 1.5px), and a diverter plate
-  in the cross-section is drawn just outside the strip, so the strip cells under it stay in view.
+  the yellow cold end), so draw them as meshes. The D1–D4 leader lines are drawn the same way.
 
 ## 8. Components
 
@@ -612,11 +592,11 @@ Everything `index.ts` exports at runtime. Import from `src/design`, never from a
 | Module | Exports |
 |---|---|
 | `tokens.ts` | `plasmaMaterials`, `THEMES`, `STATUS_KINDS`, `SERIES_IDS`, `CALLOUT_TONES`, `themes`, `font`, `typeScale`, `fontWeight`, `space`, `radius`, `motion`, `shadow`, `zIndex`, `themeCssVars`, `staticCssVars`, `renderTokensCss`, `renderTokenReferenceMd` |
-| `theme.ts` | `resolveTheme`, `THEME_STORAGE_KEY`, `setThemePreference`, `storedThemePreference`, `restoreThemePreference`, `useResolvedTheme`, `useThemeTokens` |
+| `theme.ts` | `resolveTheme`, `THEME_STORAGE_KEY`, `setThemePreference`, `storedThemePreference`, `restoreThemePreference`, `useResolvedTheme` |
 | `format.ts` | `formatNumber`, `formatSigned`, `formatWindow`, `trimNumber`, `spokenWindow`, `parseUnit`, `spokenUnit`, `plotlyUnit` |
 | `status.ts` | `STATUS_META`, `VERIFICATION_STATUS`, `CALLOUT_META`, `ALERT_META`, `provenanceStatus` |
-| `plotTheme.ts` | `SERIES_LABEL`, `NARROW_CHART_QUERY`, `FORECAST_LINES`, `FORECAST_LABEL`, `axisTitle`, `plotLayout`, `plotConfig`, `seriesColorway`, `seriesStyle`, `forecastStyle`, `uncertaintyBand`, `windowShape`, `unsampledShapes`, `meanSegment` |
-| `sceneTheme.ts` | `rampColor`, `sceneTheme`, `toThreeHex`, `bmagColor`, `heatColor`, `fieldColor`, `normalizeRange`, `normalizeBmag`, `bmagGradientCss`, `heatGradientCss`, `fieldGradientCss` |
+| `plotTheme.ts` | `SERIES_LABEL`, `NARROW_CHART_QUERY`, `FORECAST_LINES`, `FORECAST_LABEL`, `axisTitle`, `plotLayout`, `plotConfig`, `seriesColorway`, `seriesStyle`, `forecastStyle`, `windowShape`, `unsampledShapes` |
+| `sceneTheme.ts` | `rampColor`, `sceneTheme`, `bmagColor`, `heatColor`, `fieldColor`, `normalizeRange`, `normalizeBmag`, `bmagGradientCss` |
 | `components/` | `Panel`, `Stat`, `StatusPill`, `ProvenanceBadge`, `FixtureCheck`, `fixtureOutcome`, `SegmentedControl`, `Callout`, `Alert`, `Icon`, `Unit` |
 
 Types are exported beside them: the token and theme types, `Provenance`, `FixtureCheckData`,
@@ -717,7 +697,6 @@ rewrites the tables between the two markers, and `designDoc.test.ts` fails if th
 | `--lab-plot-window-edge` | `#238c8d` | `#379495` |
 | `--lab-plot-unsampled` | `#c9d2d6` | `#3a4a51` |
 | `--lab-plot-unsampled-alpha` | `0.35` | `0.35` |
-| `--lab-plot-band-alpha` | `0.18` | `0.22` |
 | `--lab-plot-predicted` | `#c85a0a` | `#f08a3c` |
 | `--lab-scene-background` | `#ffffff` | `#111b20` |
 | `--lab-scene-surface-line` | `#b8c6cc` | `#3c4d55` |

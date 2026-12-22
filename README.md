@@ -54,9 +54,8 @@ time-weighted window means and an autocorrelation-aware standard error (Sokal-wi
 Method and rationale: [`architecture.md`](architecture.md) § Science pipeline, decisions D-013, D-017, D-025 in
 [`decision.md`](decision.md). Values: `artifacts/transport.json`.
 
-> **Where to see it.** Open the **Validation** tab (`#/validation`). It shows the tracer checks with their reference
-> files and hashes, then the stella and GENE traces with ±1σ bands, window statistics and the PRD fixtures (claimed vs
-> recomputed). The same checks run in the test suite (`main/tests/`, `renderer/src/features/{geometry,transport,validation}`).
+> **Where to see it.** These checks run in the test suite (`main/tests/`) and their results are in `artifacts/geometry.json`
+> and `artifacts/transport.json`. The app has no page for them (D-050, D-064).
 
 ## What is illustrative: the divertor model
 

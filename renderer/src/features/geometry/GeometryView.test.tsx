@@ -1,12 +1,11 @@
 import { fiveTargetScenario, FULL_HEATING_PEAKS_C, HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, scenarioHeating } from './heatedEdge';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { bmagColor, normalizeBmag, sceneTheme, themes } from '../../design';
 import { App } from '../../shell/App';
 import { geometryFixture } from './fixture';
 import { GeometryView, GeometryContent } from './GeometryView';
 import {
-  bmagChartSpec,
   buildSceneModel,
   cameraPosition,
   DEFAULT_ORBIT,
@@ -249,16 +248,6 @@ test('G9 cross-section inset (solid sampled surface, dashed boundary) and |B|(θ
   expect(spanZ).toBeGreaterThan(spanR * 1.2);
   expect((Math.max(...ys) - Math.min(...ys)) / (Math.max(...xs) - Math.min(...xs))).toBeCloseTo(spanZ / spanR, 2);
 
-  // Chart spec: |B| vs θ*, units on both axes, start/centre/end markers.
-  const spec = bmagChartSpec(tube, 'light');
-  const layout = spec.layout as { xaxis: { title: { text: string } }; yaxis: { title: { text: string } } };
-  expect(layout.xaxis.title.text).toBe('Angle from start (°)');
-  expect(layout.yaxis.title.text).toBe('Field strength |B| (B<sub>ref</sub>)');
-  const line = spec.data[0] as { x: number[]; y: number[] };
-  expect(line.x).toEqual(tube.samples.map((s) => 180 + s.thetaStar * 180 / Math.PI));
-  expect(line.y).toEqual(tube.samples.map((s) => s.bmag));
-  expect(spec.data.slice(1).map((d) => (d as { name: string }).name)).toEqual(['start', 'centre', 'end']);
-  expect(spec.summary).toMatch(/^Bean \(ζ = 0°\): 9 samples over 0\.000 to 360\.000° from start\. \|B\| ranges from/);
 
   serve(g);
   render(<GeometryView />);
@@ -274,7 +263,6 @@ test('G9 cross-section inset (solid sampled surface, dashed boundary) and |B|(θ
   expect(inset).toHaveAccessibleDescription(/Solid line: the sampled flux surface.*Dashed line: the plasma boundary/);
   expect(inset).toHaveTextContent('Major radius R (m)');
   expect(inset).toHaveTextContent('Z (m)');
-  expect(screen.queryByText(spec.summary)).toBeNull();
 });
 
 test('Locate shows the scene and cross-section without the field-strength card or status tags', async () => {
@@ -306,6 +294,62 @@ test('each power cycle leaves exactly one fresh field graph and calculation log'
     expect(screen.getByRole('table', { name: 'Field change log' })).toHaveTextContent('—');
     expect(screen.getByRole('region', { name: 'Calculation log' })).toHaveTextContent('Control loop off');
   }
+});
+
+/** A hand-driven requestAnimationFrame: `run(now)` calls every queued frame once at time `now` (ms). */
+function installRaf() {
+  let next = 1;
+  const queue = new Map<number, (now: number) => void>();
+  vi.stubGlobal('requestAnimationFrame', (cb: (now: number) => void) => { queue.set(next, cb); return next++; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => queue.delete(id));
+  return (now: number) => {
+    const cbs = [...queue.values()];
+    queue.clear();
+    act(() => cbs.forEach((cb) => cb(now)));
+  };
+}
+const modelClock = () => document.querySelector<HTMLOutputElement>('.plasma-transport output')!.value;
+
+test('H13 Pause flow freezes the running model and Play flow resumes it', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  const run = installRaf();
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Start the plasma' }));
+  const t0 = modelClock();
+  run(1000);
+  run(1040);
+  const t1 = modelClock();
+  expect(t1).not.toBe(t0);
+  await user.click(screen.getByRole('button', { name: 'Pause flow' }));
+  run(1080);
+  run(1120);
+  expect(modelClock()).toBe(t1);
+  await user.click(screen.getByRole('button', { name: 'Play flow' }));
+  run(1160);
+  run(1200);
+  expect(modelClock()).not.toBe(t1);
+});
+
+test('H13 turning on reduced motion stops the running flow; it can still be played by hand', async () => {
+  serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
+  installRaf();
+  const listeners = new Set<() => void>();
+  let reduce = false;
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    media: q,
+    get matches() { return reduce && q.includes('reduced-motion'); },
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  }));
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Start the plasma' }));
+  expect(screen.getByRole('button', { name: 'Pause flow' })).toBeInTheDocument();
+  reduce = true;
+  act(() => listeners.forEach((fn) => fn()));
+  await user.click(screen.getByRole('button', { name: 'Play flow' }));
+  expect(screen.getByRole('button', { name: 'Pause flow' })).toBeInTheDocument();
 });
 
 test('the plasma explorer states its heating scenario: power, range, factor over the model, the measured peaks and that the loop stays idle (D-032, D-053)', async () => {

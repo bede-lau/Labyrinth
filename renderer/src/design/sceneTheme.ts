@@ -20,10 +20,7 @@ export interface SceneTheme {
   /** Selected tube line width multiplier vs. unselected (unselected also drops to `unsampled`-gray if desired). */
   selectedWidth: number;
   unselectedOpacity: number;
-  /** Start / centre / end glyphs, as in the reference figures: square / circle / triangle. */
-  markers: { start: 'square'; centre: 'circle'; end: 'triangle'; outline: string };
-  /** 2D cross-section inset. */
-  crossSection: { boundary: string; boundaryDash: [number, number]; sampled: string; axis: string; text: string };
+  markers: { outline: string };
   /** |B| colormap stops, low -> high (Locate the tubes). */
   bmag: readonly string[];
   /**
@@ -46,7 +43,6 @@ export interface SceneTheme {
    */
   diverter: { fill: string; edge: string };
   text: string;
-  textMuted: string;
 }
 
 export function sceneTheme(theme: ThemeName): SceneTheme {
@@ -58,27 +54,14 @@ export function sceneTheme(theme: ThemeName): SceneTheme {
     fieldLine: { bean: t.series.bean, triangular: t.series.triangular },
     selectedWidth: 1.6,
     unselectedOpacity: 0.35,
-    markers: { start: 'square', centre: 'circle', end: 'triangle', outline: t.scene.markerOutline },
-    crossSection: {
-      boundary: t.scene.boundary,
-      boundaryDash: [4, 3],
-      sampled: t.scene.sampledSurface,
-      axis: t.plot.axis,
-      text: t.color.textMuted,
-    },
+    markers: { outline: t.scene.markerOutline },
     bmag: t.scene.bmag,
     heat: t.scene.heat,
     outline: t.scene.boundary,
     field: t.scene.field,
     diverter: { fill: t.scene.diverterFill, edge: t.scene.diverterEdge },
     text: t.color.text,
-    textMuted: t.color.textMuted,
   };
-}
-
-/** Hex token -> integer for APIs that take 0xRRGGBB (e.g. `scene.background = new Color(n)`). */
-export function toThreeHex(hex: string): number {
-  return parseInt(hex.replace('#', '').slice(0, 6), 16);
 }
 
 /**
@@ -142,15 +125,3 @@ export function bmagGradientCss(theme: ThemeName, direction = 'to right'): strin
   return gradientCss('bmag', themes[theme].scene.bmag.length, direction);
 }
 
-/**
- * CSS linear-gradient for the temperature colour bar: coldest at the START of `direction`, hottest
- * at its end. `'to right'` (default) puts hottest on the right; `'to top'` puts hottest at the top.
- */
-export function heatGradientCss(theme: ThemeName, direction = 'to right'): string {
-  return gradientCss('heat', themes[theme].scene.heat.length, direction);
-}
-
-/** CSS linear-gradient for the Heat & field |B| colour bar: weakest at the start of `direction`, strongest at its end. */
-export function fieldGradientCss(theme: ThemeName, direction = 'to right'): string {
-  return gradientCss('field', themes[theme].scene.field.length, direction);
-}

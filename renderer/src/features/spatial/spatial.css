@@ -98,12 +98,6 @@
   .sp-scale-grid > div + div { padding: var(--lab-space-4) 0 0; border: 0; border-top: 1px solid var(--lab-color-border); }
 }
 
-.sp-play { align-self: flex-start; margin-top: var(--lab-space-3); padding: var(--lab-space-1) var(--lab-space-2); border: 1px solid var(--lab-color-border-strong); border-radius: var(--lab-radius-sm); background: transparent; color: var(--lab-color-accent-text); cursor: pointer; font: inherit; font-size: var(--lab-font-size-sm); }
-.sp-play:hover { background: var(--lab-color-surface); }
-.sp-lanes--running i { transform-origin: left; animation: sp-elapsed linear both; }
-@keyframes sp-elapsed { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .sp-play { display: none; } .sp-lanes--running i { animation: none; } }
-
 .sp-deck { --work-a: var(--lab-series-bean); --work-b: var(--lab-series-triangular); }
 .sp-scenes, .sp-transport { display: flex; align-items: center; gap: var(--lab-space-1); }
 .sp-scenes { flex-wrap: wrap; }

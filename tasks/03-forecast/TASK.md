@@ -16,13 +16,14 @@ Frontend:
 - F4. (Amended D-048: the owner's redesign 6c4b092 removed "Show all windows" and "Run to end" disabling at completion.) The view opens on all eight saved windows. "Start replay" begins the keyboard-operable Predict → Reveal observed → Update sequence, revealing one observation at a time; observations stay hidden until Reveal. "Run to end" runs the remaining windows, plotting every prediction before its observation at distinct times; it pauses and resumes, and at completion the same button reads "Play from start" and restarts (label amended D-063).
 - F5. (Amended D-048: the owner's redesign replaced the MAE display.) An accuracy panel shows each forecaster's MAPE (mean absolute percentage error) with its 95 % confidence interval and a paired t-test, computed from the revealed window means only and labelled as computed here from the archived window means. In the same panel the PRD scores are shown claimed versus recomputed at printed precision, each mismatch flagged (restored D-048; CLAUDE.md honesty rules).
 - F7. (Amended D-048: the owner's redesign removed the forecaster selector, the "Absolute error" toggle, the signed error ranges and the steps table.) The primary chart shows Predicted (persistence) and Actual heat flux (Q_gB,i) as step lines over each 50-unit window against time (a/v_th,i), with a text summary; a percentage-error view scores both forecasters. In replay each prediction appears at Predict and its observation at Reveal; no undrawn value is in the chart data, axes, annotations or hover text. Plotly loads lazily.
-- F8. (Amended D-048: the owner's redesign no longer displays these statistics.) The model computes MSE, RMSE, the range of MSE (min–max of the squared errors) and the range of errors (min–max of predicted − actual) for each forecaster, running over the scored windows, and equal to the artifact's `errorStats` within the steps' 7-significant-figure rounding once every window is scored; squared quantities print to 3 significant figures, the others to 4 decimals with a sign.
+
+> **Retired by D-064:** the renderer's running MSE / RMSE / range statistics (F8), which no view had shown since D-048. The backend still computes them (F6).
 
 ## Tests
 | # | Test |
 |---|---|
 | F1–F3, F6 | `main/tests/test_forecast.py::test_F1_*` … `test_F3_*`, `test_F6_*` |
-| F4–F5, F7–F8 | `renderer/src/features/forecast/*.test.ts(x)` (tests named `F4 …`, `F5 …`, `F7 …`, `F8 …`) |
+| F4–F5, F7 | `renderer/src/features/forecast/*.test.ts(x)` (tests named `F4 …`, `F5 …`, `F7 …`) |
 
 ## Status
 DONE — verified at e887e47 (D-063)

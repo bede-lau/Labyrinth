@@ -1,6 +1,5 @@
 // Series-palette and colormap gates and the measurements they are applied to. One definition, shared
-// by palette.test.ts / ramps.test.ts (the gates), designDoc.test.ts (the numbers DESIGN.md quotes)
-// and the gallery (the numbers the review page prints), so the three can never disagree.
+// by palette.test.ts and ramps.test.ts (the gates) and designDoc.test.ts (the numbers DESIGN.md quotes).
 import { deltaE2000, hexToLab, rgbToHex, simulateLab, type CvdModel, type Deficiency, type Lab } from './color';
 import { bmagColor, fieldColor, heatColor } from './sceneTheme';
 import { themes, type ThemeName } from './tokens';

@@ -103,7 +103,6 @@ export interface PlateMesh {
 
 export interface PlateGeometry {
   id: string;
-  label: string;
   phi: number;
   /** The near-black plate, θ_d ± halfWidthTheta (artifact) by ± PLATE.halfWidthPhi. */
   fill: PlateMesh;
@@ -162,7 +161,6 @@ export function diverterPlates(art: HeatfieldArtifact): PlateGeometry[] {
     const anchor: Vec3 = [outerEnd[0] + LABEL.offset * Math.cos(d.phi), outerEnd[1] + LABEL.offset * Math.sin(d.phi), outerEnd[2]];
     return {
       id: d.id,
-      label: d.label,
       phi: d.phi,
       fill,
       edge: plateMesh(art, d.phi, hw + PLATE.edgeMarginTheta, PLATE.halfWidthPhi + PLATE.edgeMarginPhi, PLATE.edgeLift),
@@ -211,8 +209,6 @@ export interface LabelPlacement {
   box: ScreenBox;
   /** Leader line from the plate's outer end to the edge of the label box (px): [x1, y1, x2, y2]. */
   leader: [number, number, number, number];
-  /** Screen bounding box of the plate as drawn (fill and rim). */
-  plate: ScreenBox;
 }
 
 /** What a label names in the 3D view: the shapes it must not cover (xyz lists), the point its leader starts from and
@@ -224,16 +220,6 @@ export interface LabelTarget {
 }
 
 const overlapsBox = (a: ScreenBox, b: ScreenBox, margin = 0) => a.x0 < b.x1 + margin && b.x0 - margin < a.x1 && a.y0 < b.y1 + margin && b.y0 - margin < a.y1;
-
-/**
- * Where a plate's label goes on screen: beyond its anchor along the screen direction from the plate's outer end to
- * the anchor (outward along the major radius), far enough that the label box clears the plate's projected bounding
- * box (DZ-2). Pure: HeatScene passes a projector built from its camera, the tests one built from the same camera.
- */
-export function placePlateLabel(plate: PlateGeometry, project: Projector, size = { width: LABEL.width, height: LABEL.height }): LabelPlacement {
-  // The plate as drawn: the black fill and the light rim round it.
-  return placeLabel({ shapes: [plate.fill.positions, plate.edge.positions], end: plate.outerEnd, anchor: plate.anchor }, project, size);
-}
 
 /** The scene box labels must stay inside (px, from the top left). */
 export interface Viewport {
@@ -374,7 +360,6 @@ export function placeLabel(
     y,
     box: { x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh },
     leader: ll > tiny ? [end.x, end.y, x - (lx / ll) * edge, y - (ly / ll) * edge] : [end.x, end.y, x, y],
-    plate: plateBox,
   };
 }
 

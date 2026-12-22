@@ -244,10 +244,6 @@ def coverage(t: Sequence[float], window: Sequence[float]) -> tuple[bool, str]:
     return True, "covered"
 
 
-def window_covered(t: Sequence[float], window: Sequence[float]) -> bool:
-    return coverage(t, window)[0]
-
-
 def window_mean(t: Sequence[float], q: Sequence[float], window: Sequence[float], *,
                 right_edge: str = "interpolate") -> float:
     """Time-weighted window mean: (1/(b-a)) * integral_a^b Q dt, Q linearly interpolated at the edges.

@@ -45,8 +45,6 @@ export interface ModeView {
   title: string;
   tone: 'info' | 'warn' | 'danger';
   icon: IconName;
-  /** Replay is playing (true for every state except live). */
-  replay: boolean;
 }
 
 /**
@@ -55,51 +53,50 @@ export interface ModeView {
  */
 export function modeView(s: LiveState, localProblem: TerminationProblem | null = null): ModeView {
   const danger = liveDanger(s);
-  const replay = !isLive(s);
   let pills: Pill[] = modePills(s);
   if (!danger && localProblem) pills = [{ status: 'billing-risk', text: localProblem.marker }, ...pills.filter((p) => p.status !== 'replay')];
   const mode = s.status === 'ready' ? `the API reports mode "${s.data.mode}"` : 'the API is not answering';
   if (danger?.kind === 'connection-lost') {
-    return { pills, title: 'STATE UNKNOWN — the live API stopped answering during a session', tone: 'danger', icon: 'danger', replay };
+    return { pills, title: 'STATE UNKNOWN — the live API stopped answering during a session', tone: 'danger', icon: 'danger' };
   }
   if (danger?.kind === 'stop-unconfirmed') {
-    return { pills, title: `STOP NOT CONFIRMED — ${mode}`, tone: 'danger', icon: 'danger', replay };
+    return { pills, title: `STOP NOT CONFIRMED — ${mode}`, tone: 'danger', icon: 'danger' };
   }
   if (danger || localProblem) {
-    return { pills, title: `TERMINATION NOT CONFIRMED — ${mode}`, tone: 'danger', icon: 'danger', replay };
+    return { pills, title: `TERMINATION NOT CONFIRMED — ${mode}`, tone: 'danger', icon: 'danger' };
   }
-  if (s.status === 'connecting') return { pills, title: 'REPLAY — connecting to the live API…', tone: 'info', icon: 'replay', replay };
+  if (s.status === 'connecting') return { pills, title: 'REPLAY — connecting to the live API…', tone: 'info', icon: 'replay' };
   if (s.status === 'unreachable' && s.cause === 'stale') {
-    return { pills, title: 'CHECKING — the last status is too old to show', tone: 'warn', icon: 'replay', replay };
+    return { pills, title: 'CHECKING — the last status is too old to show', tone: 'warn', icon: 'replay' };
   }
-  if (s.status === 'unreachable') return { pills, title: 'REPLAY — live API unreachable', tone: 'warn', icon: 'replay', replay };
+  if (s.status === 'unreachable') return { pills, title: 'REPLAY — live API unreachable', tone: 'warn', icon: 'replay' };
   // FE2-3: a launch from this page that may be running is never titled as an idle replay.
   if ((s.data.mode === 'idle' || s.data.mode === 'fallback') && launchMayBeRunning(s)) {
     const reports = `the API still reports ${s.data.mode}`;
     if (s.launchPhase === 'unknown') {
-      return { pills, title: `LAUNCH NOT CONFIRMED — the request got no usable answer and ${reports}; waiting for a current status`, tone: 'warn', icon: 'alert', replay };
+      return { pills, title: `LAUNCH NOT CONFIRMED — the request got no usable answer and ${reports}; waiting for a current status`, tone: 'warn', icon: 'alert' };
     }
     const what = s.launchPhase === 'sent' ? 'a launch request is on its way' : 'launch accepted';
-    return { pills, title: `LAUNCHING — ${what}; ${reports}`, tone: 'info', icon: 'rehearsal', replay };
+    return { pills, title: `LAUNCHING — ${what}; ${reports}`, tone: 'info', icon: 'rehearsal' };
   }
   switch (s.data.mode) {
     case 'live':
-      return { pills, title: 'LIVE — GX running on two GPUs', tone: 'info', icon: 'live', replay };
+      return { pills, title: 'LIVE — GX running on two GPUs', tone: 'info', icon: 'live' };
     case 'fallback':
-      return { pills, title: `FALLBACK — ${fallbackCause(s.data)}`, tone: 'warn', icon: 'alert', replay };
+      return { pills, title: `FALLBACK — ${fallbackCause(s.data)}`, tone: 'warn', icon: 'alert' };
     case 'launching':
-      return { pills, title: 'LAUNCHING — not live until both workers report', tone: 'info', icon: 'rehearsal', replay };
+      return { pills, title: 'LAUNCHING — not live until both workers report', tone: 'info', icon: 'rehearsal' };
     case 'unavailable':
-      return { pills, title: 'REPLAY — live GX unavailable', tone: 'warn', icon: 'replay', replay };
+      return { pills, title: 'REPLAY — live GX unavailable', tone: 'warn', icon: 'replay' };
     case 'terminated':
-      return { pills, title: 'REPLAY — last live session terminated', tone: 'info', icon: 'replay', replay };
+      return { pills, title: 'REPLAY — last live session terminated', tone: 'info', icon: 'replay' };
     case 'idle':
     default:
       // A session object that lists workers while it reads idle is one whose workers have not started yet
       // (the 202 answer's own snapshot): it may bill as soon as they do.
       return s.data.workers.length > 0
-        ? { pills, title: 'LAUNCHING — the API reports idle while a session already lists workers', tone: 'warn', icon: 'rehearsal', replay }
-        : { pills, title: 'REPLAY — qualified and idle; nothing is running', tone: 'info', icon: 'replay', replay };
+        ? { pills, title: 'LAUNCHING — the API reports idle while a session already lists workers', tone: 'warn', icon: 'rehearsal' }
+        : { pills, title: 'REPLAY — qualified and idle; nothing is running', tone: 'info', icon: 'replay' };
   }
 }
 

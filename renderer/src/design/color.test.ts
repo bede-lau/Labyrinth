@@ -5,7 +5,6 @@ import {
   hexToLab,
   MACHADO_2009,
   VIENOT_1999,
-  simulateHex,
   simulateLab,
   withAlpha,
   type Lab,
@@ -59,9 +58,6 @@ describe('CVD simulation matrices', () => {
   test('blue/yellow survives protanopia and deuteranopia', () => {
     for (const d of ['protanopia', 'deuteranopia'] as const)
       expect(deltaE2000(simulateLab('#1148b3', d), simulateLab('#e5c057', d))).toBeGreaterThan(40);
-  });
-  test('simulateHex returns a hex colour', () => {
-    expect(simulateHex('#0b7f80', 'deuteranopia')).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 

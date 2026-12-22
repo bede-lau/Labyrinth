@@ -4,8 +4,6 @@ import type { SpatialArtifact } from './types';
 export interface RingNode {
   plane: number;
   rank: number;
-  device: string;
-  angle: number;
   x: number;
   y: number;
 }
@@ -85,15 +83,14 @@ export function ringLayout(a: SpatialArtifact, size = { width: 640, height: 420 
   const r = Math.min(width, height) * 0.3;
   const nodeR = 20;
   const n = a.nPlanes;
-  const rankOf = new Map<number, { rank: number; device: string }>();
-  for (const rk of a.ranks) for (const p of rk.planes) rankOf.set(p, { rank: rk.rank, device: rk.device });
+  const rankOf = new Map<number, number>();
+  for (const rk of a.ranks) for (const p of rk.planes) rankOf.set(p, rk.rank);
 
   const nodes: RingNode[] = Array.from({ length: n }, (_, i) => {
     const plane = i + 1;
     const angle = planeAngle(plane, n);
     const [x, y] = pt(cx, cy, r, angle);
-    const owner = rankOf.get(plane);
-    return { plane, rank: owner?.rank ?? -1, device: owner?.device ?? 'unassigned', angle, x, y };
+    return { plane, rank: rankOf.get(plane) ?? -1, x, y };
   });
 
   const step = TAU / n;

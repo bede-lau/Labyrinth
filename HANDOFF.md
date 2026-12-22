@@ -68,7 +68,6 @@ is to rescale the tile colours, e.g. linear to the current peak, with a legend i
 - `Icon.tsx` (the `ringDash` icon)
 - `components.css`
 - `types.ts`
-- `Gallery.tsx`
 - `DESIGN.md`
 - `components.test.tsx`
 

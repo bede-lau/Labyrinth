@@ -32,16 +32,13 @@ import {
   type RampPair,
 } from './palette';
 import {
-  bmagGradientCss,
   fieldColor,
-  fieldGradientCss,
   heatColor,
-  heatGradientCss,
   normalizeBmag,
   normalizeRange,
   sceneTheme,
 } from './sceneTheme';
-import { THEMES, themeCssVars, themes, type ThemeName } from './tokens';
+import { THEMES, themes, type ThemeName } from './tokens';
 
 const RAMPS = ['heat', 'field'] as const;
 type NewRamp = (typeof RAMPS)[number];
@@ -256,22 +253,6 @@ describe('D6 lookups and colour-bar helpers', () => {
     expect(normalizeRange(2, [0, 1])).toBe(2);
     expect(normalizeRange(3, [3, 3])).toBe(0.5);
     expect(normalizeBmag(1.5, [1, 2])).toBe(normalizeRange(1.5, [1, 2]));
-  });
-  test.each(THEMES)('%s: the gradients run over the token custom properties, cold / weak first', (theme) => {
-    const vars = themeCssVars(theme);
-    for (const [css, name, stops] of [
-      [heatGradientCss(theme), 'heat', themes[theme].scene.heat],
-      [fieldGradientCss(theme), 'field', themes[theme].scene.field],
-      [bmagGradientCss(theme), 'bmag', themes[theme].scene.bmag],
-    ] as const) {
-      const used = [...css.matchAll(/var\((--lab-[\w-]+)\) ([\d.]+)%/g)].map((m) => [m[1] as string, Number(m[2])] as const);
-      expect(used.map(([p]) => p)).toEqual(stops.map((_, i) => `--lab-${name}-${i}`));
-      expect(used.map(([p]) => vars[p])).toEqual([...stops]);
-      expect(used[0]?.[1]).toBe(0);
-      expect(used.at(-1)?.[1]).toBe(100);
-      expect(css.startsWith('linear-gradient(to right, ')).toBe(true);
-    }
-    expect(heatGradientCss(theme, 'to top').startsWith('linear-gradient(to top, var(--lab-heat-0) 0.0%')).toBe(true);
   });
   test.each(THEMES)('%s: sceneTheme exposes both ramps and the diverter from the tokens', (theme) => {
     const st = sceneTheme(theme);

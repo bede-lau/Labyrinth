@@ -149,31 +149,6 @@ def footprint(p: Mapping[str, float], q_peak: float, s_centre: float, s=None) ->
     return q_peak * np.exp(-((s - s_centre) ** 2) / (2 * sig * sig))
 
 
-def required_current(p: Mapping[str, float], q_peak: float, s0, kcc: float, margin: float | None = None):
-    """The least negative I_cc (kA, <= 0) that keeps every zone at or below margin x rating, for a coils-off centre s0
-    (array), and whether that is possible at all. Negative I_cc moves the strike line away from the gap (s grows; measured
-    on the vertical target, Śleczka 2018, assumed for the horizontal target): each
-    zone whose peak exceeds margin x rating forbids the open interval (a - d, b + d), d = sigma_s sqrt(2 ln(q/(m r)));
-    s is pushed out of each forbidden interval upwards, in order of their lower ends. Impossible when the main area is
-    forbidden (q > m x 10 MW/m^2) and s would have to leave the element. Returns (I_req, feasible) arrays."""
-    m = p["loopMargin"] if margin is None else margin
-    sig = sigma_s(p)
-    s0 = np.asarray(s0, dtype=float)
-    s = s0.copy()
-    feasible = np.ones_like(s0, dtype=bool)
-    forbidden = []
-    for (a, b), r in zip(zone_bounds(p), ratings(p), strict=True):
-        if q_peak > m * r:
-            d = sig * math.sqrt(2 * math.log(q_peak / (m * r)))
-            forbidden.append((a - d, b + d, b == p["elementLength"]))
-    for lo, hi, last in sorted(forbidden):
-        inside = (s > lo) & (s < hi)
-        if last:
-            feasible = feasible & ~inside
-        s = np.where(inside, hi, s)
-    return -(s - s0) / kcc, feasible
-
-
 SAFE_TOLERANCE = 1e-12  # m: a strike line within this of a forbidden interval's end counts as outside it
 
 

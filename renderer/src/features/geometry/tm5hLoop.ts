@@ -229,10 +229,10 @@ export class Tm5hController {
   }
 
   /** The hottest unit now: its index (share order), temperature and forecast. */
-  hottest(): { unit: number; tempC: number; forecastC: number; forecastUnit: number } {
+  hottest(): { unit: number; tempC: number; forecastC: number } {
     const f = this.forecast();
     const u = argmax(this.T), v = argmax(f);
-    return { unit: u, tempC: this.T[u]!, forecastC: f[v]!, forecastUnit: v };
+    return { unit: u, tempC: this.T[u]!, forecastC: f[v]! };
   }
 
   sample(): Tm5hSample {

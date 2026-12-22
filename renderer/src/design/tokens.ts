@@ -99,8 +99,6 @@ export interface PlotTokens {
   unsampled: string;
   /** Opacity of the `unsampled` gray when it covers a range of a chart (the data stays visible around it). */
   unsampledAlpha: number;
-  /** Opacity applied to a series colour for its ±1σ sampling-uncertainty band. */
-  bandAlpha: number;
   /**
    * The forecast chart's "Predicted" line (D-026). Its partner "Actual" is the archived stella trace
    * and keeps `series.stella`. Validated against it in palette.test.ts; ≥ 3:1 on the plot.
@@ -222,7 +220,6 @@ const light: ThemeTokens = {
     windowEdge: '#238c8d',
     unsampled: '#c9d2d6',
     unsampledAlpha: 0.35,
-    bandAlpha: 0.18,
     predicted: '#c85a0a',
   },
   // Ramps built in OKLCH (ramps.test.ts holds the gates; DESIGN.md §7 says why). The field ramp also
@@ -306,7 +303,6 @@ const dark: ThemeTokens = {
     windowEdge: '#379495',
     unsampled: '#3a4a51',
     unsampledAlpha: 0.35,
-    bandAlpha: 0.22,
     predicted: '#f08a3c',
   },
   // On the dark scene the near-black diverter fill disappears into the background, so its light

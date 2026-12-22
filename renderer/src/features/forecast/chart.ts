@@ -74,8 +74,6 @@ const NOTHING_YET = { x: [null], y: [null], window: [null] };
 
 /** Smallest flux span shown (Q_gB,i), so one value does not fill the axis with identical tick labels. */
 const MIN_SPAN = 0.1;
-/** Smallest absolute-error axis shown (Q_gB,i). */
-const MIN_ERR_TOP = 0.01;
 
 /**
  * The flux axis range, from the drawn values only (it never hints at a hidden one): their min–max, at least
@@ -88,26 +86,6 @@ export function fluxRange(drawn: readonly number[]): [number, number] {
   const span = Math.max(hi - lo, MIN_SPAN);
   const mid = (lo + hi) / 2;
   return [Math.min(lo, mid - span / 2) - 0.1 * span, Math.max(hi, mid + span / 2) + 0.25 * span];
-}
-
-/**
- * The absolute-error axis range: from 0 to a quarter above the largest drawn |e| (room for the current-window
- * label), at least MIN_ERR_TOP. From the drawn values only, like `fluxRange`; [0, 1] while nothing is drawn.
- */
-export function absErrorRange(drawn: readonly number[]): [number, number] {
-  if (drawn.length === 0) return [0, 1];
-  return [0, Math.max(...drawn, MIN_ERR_TOP) * 1.25];
-}
-
-/**
- * Style of a forecaster's absolute-error line. Both are errors of a forecast, so both take Predicted's token
- * colour at full opacity (≥ 3:1 on the plot, never a series colour they are not): the forecaster drawn as
- * Predicted keeps Predicted's dashed line and downward triangle, the other is dotted with squares.
- */
-export function errorLineStyle(fc: Forecaster, selected: Forecaster, theme: ThemeName): SeriesStyle {
-  const p = forecastStyle('predicted', theme);
-  const name = FORECASTER_LABEL[fc];
-  return fc === selected ? { ...p, name } : { name, line: { ...p.line, dash: 'dot' }, marker: { ...p.marker, symbol: 'square' } };
 }
 
 /**

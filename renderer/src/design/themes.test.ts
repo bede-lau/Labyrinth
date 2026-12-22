@@ -8,13 +8,12 @@ import {
   plotConfig,
   plotLayout,
   seriesStyle,
-  uncertaintyBand,
   unsampledShapes,
   windowShape,
   NARROW_CHART_QUERY,
   SERIES_LABEL,
 } from './plotTheme';
-import { bmagColor, normalizeBmag, sceneTheme, toThreeHex } from './sceneTheme';
+import { bmagColor, normalizeBmag, sceneTheme } from './sceneTheme';
 import { resolveTheme, setThemePreference } from './theme';
 import { SERIES_IDS, THEMES, font, themes, typeScale } from './tokens';
 
@@ -103,13 +102,6 @@ describe('plotTheme', () => {
     });
     expect(new Set(keys).size).toBe(SERIES_IDS.length);
     expect(SERIES_LABEL.bean).toBe('Bean tube');
-  });
-  test('uncertainty band is a closed polygon around the centre line', () => {
-    const b = uncertaintyBand([0, 1, 2], [1, 2, 3], 0.5, 'stella', 'light');
-    expect(b.x).toEqual([0, 1, 2, 2, 1, 0]);
-    expect(b.y).toEqual([1.5, 2.5, 3.5, 2.5, 1.5, 0.5]);
-    expect(b.fill).toBe('toself');
-    expect(b.showlegend).toBe(false);
   });
   test('window shading spans the plot height below the data', () => {
     const s = windowShape([300, 400], 'dark', '300–400');
@@ -284,7 +276,6 @@ describe('sceneTheme', () => {
     expect(bmagColor(-3, 'light')).toEqual(bmagColor(0, 'light'));
     expect(bmagColor(Number.NaN, 'dark')).toEqual(bmagColor(0, 'dark'));
     expect(normalizeBmag(1.5, [1, 2])).toBe(0.5);
-    expect(toThreeHex('#0b7f80')).toBe(0x0b7f80);
   });
 });
 

@@ -1,13 +1,7 @@
 // Pure data -> props logic for the geometry view. No Three.js or Plotly here, so jsdom can test it.
 import {
-  axisTitle,
   bmagColor,
-  normalizeBmag,
-  plotLayout,
-  sceneTheme,
-  seriesStyle,
-  themes,
-  type ThemeName,
+  normalizeBmag, sceneTheme, type ThemeName
 } from '../../design';
 import type { GeometryArtifact, Tube, TubeId, TubeSample } from './types';
 
@@ -110,7 +104,6 @@ export function tubeMarkers(tube: Tube): MarkerSpec[] {
 
 export interface SceneTubeModel {
   id: TubeId;
-  label: string;
   selected: boolean;
   /** xyz per sample (m). */
   points: Float32Array;
@@ -146,7 +139,6 @@ export function buildSceneModel(g: GeometryArtifact, selected: TubeId, theme: Th
     tube.samples.forEach((s, i) => pts.set([s.x, s.y, s.z], i * 3));
     return {
       id,
-      label: tube.label,
       selected: isSel,
       points: pts,
       colors: isSel ? sampleColors(tube, theme) : null,
@@ -239,72 +231,6 @@ export function cameraPosition(o: Orbit, extent: number, aspect = 2): [number, n
 // |B|(θ*) chart
 // ---------------------------------------------------------------------------------------------
 
-export const travelTicks = [0, 90, 180, 270, 360];
-export const travelDegrees = (thetaStar: number) => 180 + thetaStar * 180 / Math.PI;
-const MARKER_SYMBOL: Record<MarkerKind, string> = { start: 'square', centre: 'circle', end: 'triangle-up' };
-const MARKER_LABEL: Record<MarkerKind, string> = { start: 'start', centre: 'centre', end: 'end' };
-
-export interface ChartSpec {
-  data: Record<string, unknown>[];
-  layout: Record<string, unknown>;
-  ariaLabel: string;
-  summary: string;
-}
-
-export function bmagChartSpec(tube: Tube, theme: ThemeName): ChartSpec {
-  const style = seriesStyle(tube.id, theme);
-  const t = themes[theme];
-  const xs = tube.samples.map((s) => travelDegrees(s.thetaStar));
-  const ys = tube.samples.map((s) => s.bmag);
-  const markers = tubeMarkers(tube);
-  const hover = 'Angle from start %{x:.1f}°<br>|B| %{y:.4f} B<sub>ref</sub><extra></extra>';
-  const data = [
-    {
-      type: 'scatter',
-      mode: 'lines',
-      x: xs,
-      y: ys,
-      name: `${tube.label}: |B| at ${tube.samples.length} samples`,
-      line: style.line,
-      hovertemplate: hover,
-    },
-    ...markers.map((m) => ({
-      type: 'scatter',
-      mode: 'markers',
-      x: [travelDegrees(m.sample.thetaStar)],
-      y: [m.sample.bmag],
-      name: MARKER_LABEL[m.kind],
-      showlegend: false,
-      marker: { symbol: MARKER_SYMBOL[m.kind], size: 9, color: style.line.color, line: { color: t.scene.markerOutline, width: 1.5 } },
-      hovertemplate: `${MARKER_LABEL[m.kind]} · ${hover}`,
-    })),
-  ];
-  const layout = plotLayout(theme, {
-    height: 300,
-    margin: { l: 64, r: 16, t: 28, b: 48 },
-    hovermode: 'closest',
-    xaxis: {
-      title: { text: 'Angle from start (°)' },
-      tickvals: travelTicks,
-      ticktext: travelTicks.map(d => d + '°'),
-      range: [0, 360],
-    },
-    yaxis: { title: { text: axisTitle('Field strength |B|', 'B_ref') }, tickformat: '.2f' },
-  });
-  let iMin = 0;
-  let iMax = 0;
-  ys.forEach((y, i) => {
-    if (y < ys[iMin]!) iMin = i;
-    if (y > ys[iMax]!) iMax = i;
-  });
-  const f = (v: number, d: number) => v.toFixed(d).replace('-', '−');
-  const ariaLabel = `Line chart: field strength |B| in units of B_ref against angle from the start in degrees, ${tube.label} tube`;
-  const summary =
-    `${tube.label}: ${tube.samples.length} samples over ${f(xs[0]!, 3)} to ${f(xs[xs.length - 1]!, 3)}° from start. ` +
-    `|B| ranges from ${f(ys[iMin]!, 4)} B_ref (angle ${f(xs[iMin]!, 3)}°) to ${f(ys[iMax]!, 4)} B_ref (angle ${f(xs[iMax]!, 3)}°); ` +
-    `centre (180°) ${f(ys[centreIndex(tube)]!, 4)} B_ref.`;
-  return { data, layout: layout as unknown as Record<string, unknown>, ariaLabel, summary };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Cross-section inset (SVG)
@@ -390,24 +316,6 @@ export function insetLayout(
 // ---------------------------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------------------------
-
-/**
- * The tracer's rho 0.7 check against stella passes only when both comparisons of that run pass: the
- * saved .geometry text at its printed precision, and the float64 out.nc within its tolerance (D-023).
- */
-export function tracerPassed(v: GeometryArtifact['validation']): boolean {
-  return v.stellaReference.allWithinPrintedPrecision && v.float64Reference.allWithinTolerance;
-}
-
-/** Only absolute http(s) addresses become links; a repository path or anything else is named as text. */
-export const isWebUrl = (url: string) => /^https?:\/\/\S/i.test(url);
-
-/** Split a blocked-verification sentence into its reason and the "Unblock: …" step. */
-export function splitUnblock(details: string): { reason: string; unblock: string | null } {
-  const i = details.search(/\bUnblock:/);
-  if (i < 0) return { reason: details.trim(), unblock: null };
-  return { reason: details.slice(0, i).trim(), unblock: details.slice(i + 'Unblock:'.length).trim() };
-}
 
 /** W6: one name for the toroidal angle in this view. The artifact's tube labels write it ζ (VMEC's toroidal angle, the
  * same geometric angle the 3D slice calls φ); the view prints φ. The artifact itself is unchanged. */

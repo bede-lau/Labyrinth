@@ -3,13 +3,6 @@
 .fc-switch { display: inline-flex; padding: var(--lab-space-0-5); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); }
 .fc-switch button { color: var(--lab-color-text-muted); background: transparent; border: 0; border-radius: var(--lab-radius-sm); font: inherit; font-size: var(--lab-font-size-sm); padding: var(--lab-space-2) var(--lab-space-3); cursor: pointer; }
 .fc-switch button[aria-pressed="true"] { background: var(--lab-color-accent-subtle); color: var(--lab-color-accent-text); font-weight: var(--lab-font-weight-semibold); }
-.fc-forecaster { display: inline-flex; align-items: center; gap: var(--lab-space-2); }
-.fc-forecaster__label {
-  font-size: var(--lab-font-size-xs);
-  line-height: var(--lab-line-height-xs);
-  font-weight: var(--lab-font-weight-medium);
-  color: var(--lab-color-text-muted);
-}
 .fc-figure { display: flex; flex-direction: column; gap: var(--lab-space-2); min-width: 0; margin: 0; position: relative; }
 .fc-chart { height: clamp(290px, 45vh, 440px); width: 100%; min-width: 0; }
 .fc-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lab-space-3); justify-content: space-between; margin-bottom: var(--lab-space-4); }

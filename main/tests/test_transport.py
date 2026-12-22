@@ -154,7 +154,7 @@ def test_T3_window_stats_coverage_stderr_stationarity_and_claim_gate(art):
 
 def test_T3_edge_hole_window_not_covered():
     s = load_trace("stella")
-    assert stats.window_covered(s.t, (200, 300)) is True
+    assert stats.coverage(s.t, (200, 300))[0] is True
     keep = ~((s.t > 195) & (s.t < 285))
     t, q = s.t[keep], s.q[keep]
     assert ((t >= 200) & (t <= 300)).sum() >= stats.MIN_SAMPLES  # enough samples remain inside

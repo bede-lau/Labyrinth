@@ -10,17 +10,13 @@ backend: backend-engineer (`main/labyrinth_main/features/budget/`) · frontend: 
 - B4. GX published benchmark (28 min 1 GPU 4×8; 90 min 4 GPUs 8×16) as `prd-reported` context only.
 - B5. Pricing constants exported for the live budget guard (`features/budget/pricing.py`).
 
-Frontend:
-- B6. Ledger bar to the $40 ceiling: posted, planned, remaining.
-- B7. Scenario cards with headline, derivation and interpretation; prd-reported vs derived distinguished.
 
-> **D-050:** BudgetView is not reachable in the app since D-050 (the owner's decision of 2026-11-30); its outcomes are tested on the component.
+> **Retired by D-064:** the Budget view (B6–B7), unreachable since D-050. The live slot's cost and the guard's reason are shown in the Advance plasma view (task 06).
 
 ## Tests
 | # | Test |
 |---|---|
 | B1–B5 | `main/tests/test_budget.py` |
-| B6–B7 | `renderer/src/features/budget/*.test.tsx` |
 
 ## Status
 DONE — verified at e887e47 (D-063)

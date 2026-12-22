@@ -1,4 +1,4 @@
-// Hash routes in rail order. `#gallery` is handled separately by main.tsx.
+// Hash routes in rail order.
 import type { ArtifactId } from '../lib/artifacts';
 
 export type RouteId = 'demo' | 'locate' | 'advance' | 'forecast' | 'spatial';

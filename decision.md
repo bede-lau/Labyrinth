@@ -1538,3 +1538,22 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   the ledger must be reconciled by a human against Modal's usage page; with no ledger recorded yet, pending is the PRD's provisionally
   posted $8.10 (not a Modal bill, not a Labyrinth estimate), and the reason says where the pending figure came from. Both sides
   updated: main fills `reason` from `GuardDecision.reason`; the renderer shows it. Optional, so older payloads stay valid. No guard rule changed.
+
+## D-064 · Remove every piece of code nothing uses (maintainer, on the owner's request of 2026-12-22: "remove as much useless code as you can and prove that thats the maximum")
+- **Rule.** Code is useless when nothing the owner can run reaches it: not the app (`renderer/src/main.tsx`), the backend entry points
+  (`build_artifacts`, `server`, `live_gx` rehearsal and Modal worker), the gates in `scripts/`, or a test of code that is itself reachable.
+- **Removed.** The four pages retired by D-050 and never reachable since (Check transport, Budget, Heat & field, Validation) with their
+  panels, charts, styles and tests; the `#gallery` review page; the vitest isolation probe; every declaration, style rule and record field
+  left without a reader (the cross-section layout computed 30 fields and three were read). The pages are in git history at `880227f`.
+- **Kept although only tests read it.** The instruments the physics tests measure with (golden runs, corner bands, event fixtures, the
+  EMC3-Lite and Gao unit tables, `footprint`, `derive_wetted_area`, `two_point`); the budget guard, rehearsal and termination code, which
+  protect real money; the TypeScript mirrors of `contracts/`; `designDoc.test.ts`, which holds DESIGN.md to the tokens.
+- **Outcomes.** Those of the retired pages are retired in their TASK.md. A4 (the user's decision question) was stated in the gallery; it is
+  now stated in DESIGN.md and tested there.
+- **Nothing on screen changed**, with one repair: the live-comparison panel in Advance plasma had lost its styles, because only the retired
+  page imported `transport.css`. The panel imports it itself now.
+- **Claims versus computed.** No fixture or artifact changed: all seven artifacts rebuild byte for byte. Mismatches the retired pages
+  listed stay in the artifacts; those pages had not been on screen since D-050.
+- **What "maximum" means here.** The finders reach a fixed point: a further pass finds nothing. That is evidence, not a theorem: the independent
+  review still found one unused animation the style finder did not look for (removed), and reachability cannot see code that runs but makes
+  no difference. Going further means deleting tests of live code or features in use.

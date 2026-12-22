@@ -116,7 +116,6 @@
 .shell-nav__link { display: flex; flex-direction: row; align-items: center; padding: var(--lab-space-2) var(--lab-space-3); border-radius: var(--lab-radius-sm); border: 0; }
 .shell-nav__link[aria-current='page'] { background: var(--lab-color-accent-subtle); color: var(--lab-color-accent-text); }
 .shell-main { width: 100%; max-width: 1510px; margin-inline: auto; padding: var(--lab-space-5) clamp(1rem, 4vw, 4rem) var(--lab-space-8); }
-.shell-title { font-size: clamp(1.7rem, 3vw, 2.75rem); line-height: 1.15; letter-spacing: -0.04em; margin: 0 0 var(--lab-space-5); }
 
 /*
  * The header never squeezes the tabs (QA S2-S4). Its width bands are fixed by the viewport, never by the view, so the

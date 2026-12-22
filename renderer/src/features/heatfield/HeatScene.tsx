@@ -436,15 +436,6 @@ export function plateOcclusion(
   return { hidden: true, end: plate.outerEnd };
 }
 
-/** The LCFS grid cell under normalised device coordinates (−1…1), or null when the ray misses the surface. */
-export function pickCell(THREE: Three, camera: import('three').Camera, surface: Mesh, ndc: { x: number; y: number }): number | null {
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-  const hit = ray.intersectObject(surface, false)[0];
-  if (!hit?.face) return null;
-  return nearestVertex(THREE, surface, hit.face, hit.point);
-}
-
 function nearestVertex(THREE: Three, surface: Mesh, face: {a:number;b:number;c:number}, point: import('three').Vector3) {
   const pos = surface.geometry.getAttribute('position');
   const v = new THREE.Vector3();

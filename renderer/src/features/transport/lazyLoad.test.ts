@@ -39,7 +39,7 @@ test('T8 Plotly stays lazy-loaded: no static import of plotly.js-dist-min anywhe
 
   // The adapters that draw charts do load it, through import() (a separate chunk in the build).
   const dynamic = new RegExp(`\\bimport\\(\\s*['"]${MODULE}['"]\\s*\\)`);
-  for (const adapter of ['features/transport/PlotlyChart.tsx', 'features/geometry/PlotlyChart.tsx']) {
+  for (const adapter of ['features/geometry/PlotlyChart.tsx', 'features/forecast/PlotlyChart.tsx', 'features/live-gx/PlotlyChart.tsx']) {
     expect(readFileSync(join(SRC, adapter), 'utf8')).toMatch(dynamic);
   }
 });

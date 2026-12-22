@@ -12,7 +12,7 @@
 //   - ≥ 20 in normal vision (the palette must not look like near-duplicates to anyone).
 //   - Tritanopia (~0.01 % of people) is reported and held to a softer ≥ 8.
 //   Colour is also never the only channel: every series has its own dash and marker (plotTheme).
-// The gates and the measurement live in palette.ts so the gallery and DESIGN.md quote the same numbers.
+// The gates and the measurement live in palette.ts so DESIGN.md quotes the same numbers (designDoc.test.ts).
 import { contrastRatio, deltaE2000, hexToLab, simulateLab, type Lab } from './color';
 import { PALETTE_CONDITIONS, PALETTE_GATES, minPairwiseDeltaE, seriesMinDeltaE } from './palette';
 import { FORECAST_LABEL, FORECAST_LINES, forecastStyle, seriesStyle } from './plotTheme';

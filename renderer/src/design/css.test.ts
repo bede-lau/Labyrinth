@@ -12,7 +12,6 @@ import { THEMES, themeCssVars } from './tokens';
 const DESIGN = resolve(import.meta.dirname);
 const read = (rel: string) => readFileSync(resolve(DESIGN, rel), 'utf8');
 const components = parseCss(read('components/components.css'));
-const gallery = parseCss(read('gallery.css'));
 const base = parseCss(read('tokens.css'));
 
 function walk(dir: string): string[] {
@@ -384,16 +383,5 @@ describe('every colour pair components.css draws is in the contrast gate', () =>
   ])('negative control (%s): %s fails', (_id, rule, message) => {
     const mutated = parseCss(`${read('components/components.css')}\n${rule}\n`);
     expect(ungated(drawnColorPairs(mutated, base, surfaces), 'light')).toEqual(expect.arrayContaining([expect.stringMatching(message)]));
-  });
-});
-
-describe('F9: gallery layout', () => {
-  test('status pills keep their own width (grid items are not stretched)', () => {
-    expect(declared(gallery, '.gal-status', 'justify-items')).toBe('start');
-  });
-  test('the palette table never truncates its headers', () => {
-    const cvd = gallery.filter((r) => r.selectors.some((s) => s.startsWith('.gal-cvd')));
-    expect(cvd.length).toBeGreaterThan(0);
-    expect(cvd.filter((r) => r.decl['text-overflow'] === 'ellipsis' || r.decl['table-layout'] === 'fixed')).toEqual([]);
   });
 });

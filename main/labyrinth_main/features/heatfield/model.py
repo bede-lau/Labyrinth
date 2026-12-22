@@ -375,7 +375,6 @@ DETACHMENT_SCAN = tuple(round(0.30 + 0.05 * i, 2) for i in range(13))  # 0.30 ..
 ROLLOVER_BISECTIONS = 60  # fixed count (deterministic): the radiated fraction at which a divertor's closure folds
 TOTAL_FLUX_GRID = 0.001  # step of the scan that brackets the peak of the total target particle flux
 TOTAL_FLUX_REFINE = 60  # fixed golden-section steps inside that bracket
-COMPARISONS = ("equal", "atLeast", "range", "state")  # "state" (version 12): a categorical claim, equal as a string
 # Version 12 (D-053): the four fixtures above need an attached reference (the attached state at f 0.35, or a fold in the
 # scan). When every divertor is already detached at f = 0 they are not computable: no ratio between two detached states
 # is formed, and the scan is not moved to another power to make them computable.
@@ -653,11 +652,6 @@ class Model:
             row = B[self.j_k[k]]
             out.append(((1 - fr) * row[i0 % self.inp.n_theta] + fr * row[(i0 + 1) % self.inp.n_theta]) / self.inp.params["B0"])
         return np.array(out)
-
-    def target_loads(self, shares: np.ndarray, b: np.ndarray, w: np.ndarray | None = None) -> np.ndarray:
-        """Step 8: peak target heat flux q_t,k = P_k b_k / (A_wet w_k) (MW/m^2), w_k the footprint-width factor (8b)."""
-        w = np.ones(len(shares)) if w is None else w
-        return shares * b / (self.inp.params["wettedArea"] * w)
 
     def width_factor(self, t_u: float) -> float:
         """Step 8b (version 8): footprint width relative to T_lambda, w = (T_u / T_lambda)^e_lambda (conduction-limited

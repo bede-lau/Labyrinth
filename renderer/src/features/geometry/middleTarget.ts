@@ -36,8 +36,6 @@ export const TM5H_EMC3_COMPONENTS_KW = {
 export const TM5H_EMC3_UNIT_KW = 997.64;
 /** TM5H_EMC3_UNIT_KW in MW at the precision D-059 uses (0.9976 MW, the listed modules' sum). */
 export const TM5H_EMC3_UNIT_MW = 0.9976;
-/** TM5h's own power in that unit (kW), Naujoks et al. 2026, Fig. 5: documentation only (the load uses the max. load). */
-export const TM5H_EMC3_TM5H_KW = 22.54;
 /** W7-X's divertor units (Naujoks et al. 2026, Fig. 5: "one of the 10 divertor units", load symmetry assumed). */
 export const W7X_DIVERTOR_UNITS = 10;
 /** Radiation begins to creep into the confined region above f_rad ≈ 0.6 (Naujoks et al. 2026, l.32). */

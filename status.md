@@ -7,6 +7,18 @@
 
 ## Current state
 
+### 2026-12-22: D-064 — unused code removed
+- Owner: "remove half the code but still make it possible to run; remove as much useless code as you can". 73,555 → about 64,550 lines
+  (−12 %): the retired pages, the gallery, and every declaration, style rule and field without a reader. Half is not reachable by
+  removing useless code alone: about 28,500 of the remaining lines are tests of live code.
+- Retired outcomes: G10, T8–T12, F8, B6–B7, H10–H12, H14, H16 (their pages were unreachable since D-050). A4 is now stated in DESIGN.md and tested there.
+- The retired Heat & field page's tests were the only cover for playback and 3D hover, which are live: both now have direct tests.
+- Also here: targets behind the see-through plasma fade in the W7-X Model 3D view (`880227f`), closing D-063's rendering question.
+- Checks (native Windows): vitest 1978/1978, build, boundaries, artifacts byte-identical. Python passes except 15 test_server tests; in
+  test_live_gx 196 pass and the 37 that need POSIX signals or a spawned server mostly fail or hang here. The old code (`880227f`) gives the
+  same live-GX results test for test. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- Open, owner's call: W11, the W7-X photo's source and licence.
+
 ### 2026-12-22: D-063 — newcomer user-testing pass, every finding fixed
 - Owner: "use it like you're actually a user … find bugs and fix it". Four testers (Edge via Playwright, real time, widths 320–1920,
   both themes, keyboard only) logged 41 issues: shell S1–S10, Demo D1–D9, W7-X Model W1–W12, Advance/Forecast/Spatial V1–V10.
@@ -16,7 +28,7 @@
 - Fixed in renderer (shell, Demo, geometry, heatfield, live-gx, forecast, spatial, budget, design) and main (budget guard reason).
   Contract: live-status `budget.reason` (optional). Not bugs: V9 (replay keeps position while mounted), S6 (sr-only overflow).
 - Open, owner's call: W11 — the W7-X photo (renderer/public/w7x-assembly.jpg) has no recorded source or licence, so no credit
-  can be shown; the 3D view draws plates over the see-through plasma even when they are behind it (rendering decision).
+  can be shown. (The 3D plates-behind-plasma question was closed by `880227f`.)
 - Reviewed per area (all APPROVE after fixes). 15 test_server tests and one test_live_gx L6 test fail on native Windows only
   (signals/symlinks) — identical on the base commit; verify.sh not run (no WSL).
 

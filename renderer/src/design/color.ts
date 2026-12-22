@@ -1,4 +1,4 @@
-// Colour science used by the design-system tests and the gallery.
+// Colour science used by the design-system tests.
 // Self-contained (no dependencies) so the checks can be audited line by line.
 //
 //  - sRGB <-> linear RGB (IEC 61966-2-1), relative luminance and WCAG 2.x contrast ratio
@@ -31,11 +31,8 @@ export function rgbToHex(rgb: RGB): string {
 }
 
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const fromLinear = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
 export const srgbToLinear = (rgb: RGB): RGB => rgb.map(toLinear) as unknown as RGB;
-export const linearToSrgb = (rgb: RGB): RGB =>
-  rgb.map((c) => fromLinear(Math.min(1, Math.max(0, c)))) as unknown as RGB;
 
 /** WCAG 2.x relative luminance. */
 export function relativeLuminance(hex: string): number {
@@ -115,9 +112,6 @@ export function deltaE2000(lab1: Lab, lab2: Lab): number {
   return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
 }
 
-/** CIE76 (Euclidean Lab) difference, reported alongside CIEDE2000 for reference. */
-export const deltaE76 = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
 export type Deficiency = 'protanopia' | 'deuteranopia' | 'tritanopia';
 export type CvdModel = 'machado2009' | 'vienot1999';
 
@@ -171,9 +165,6 @@ export function simulateLinear(hex: string, deficiency: Deficiency, model: CvdMo
 
 export const simulateLab = (hex: string, d: Deficiency, model: CvdModel = 'machado2009'): Lab =>
   linearRgbToLab(simulateLinear(hex, d, model));
-
-export const simulateHex = (hex: string, d: Deficiency, model: CvdModel = 'machado2009'): string =>
-  rgbToHex(linearToSrgb(simulateLinear(hex, d, model)));
 
 /** `rgba()` string for a hex token at the given alpha (used for bands and shading). */
 export function withAlpha(hex: string, alpha: number): string {

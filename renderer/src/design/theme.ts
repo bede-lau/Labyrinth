@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { themes, type ThemeName, type ThemeTokens } from './tokens';
+import { type ThemeName } from './tokens';
 
 export type ThemePreference = ThemeName | 'system';
 
@@ -84,7 +84,3 @@ export function useResolvedTheme(): ThemeName {
   return useSyncExternalStore(subscribe, () => resolveTheme(), () => 'light');
 }
 
-/** React hook: the token object for the resolved theme (for Plotly / Three). */
-export function useThemeTokens(): ThemeTokens {
-  return themes[useResolvedTheme()];
-}

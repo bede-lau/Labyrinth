@@ -14,10 +14,8 @@ import {
   axisTitle,
   FORECAST_LINES,
   forecastStyle,
-  meanSegment,
   plotLayout,
   seriesStyle,
-  uncertaintyBand,
   unsampledShapes,
   windowShape,
 } from './plotTheme';
@@ -272,7 +270,7 @@ function tokenValues(theme: ThemeName): Set<string> {
   // Derived alphas are allowed only as token-at-alpha.
   for (const v of [...vals]) {
     if (!v.startsWith('#')) continue;
-    for (const a of [0, themes[theme].plot.unsampledAlpha, themes[theme].plot.bandAlpha]) vals.add(withAlpha(v, a));
+    for (const a of [0, themes[theme].plot.unsampledAlpha]) vals.add(withAlpha(v, a));
   }
   return vals;
 }
@@ -284,10 +282,8 @@ describe.each(THEMES)('emitted theme colours are tokens — %s', (theme) => {
     plotLayout(theme, {}, { narrow: true }),
     ...SERIES_IDS.map((s) => seriesStyle(s, theme)),
     ...FORECAST_LINES.map((l) => forecastStyle(l, theme)),
-    ...SERIES_IDS.map((s) => uncertaintyBand([0, 1], [1, 2], 0.1, s, theme)),
     windowShape([300, 400], theme, '300–400'),
     ...unsampledShapes([0, 100], theme),
-    meanSegment([1200, 1500], 2.22, 'triangular', theme),
     sceneTheme(theme),
   ];
   test('every colour is a token value', () => {

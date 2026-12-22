@@ -62,7 +62,6 @@ def stella_published_cpu_hours() -> int:
 @dataclass(frozen=True)
 class FullGrid:
     steps: int
-    s_per_step: float
     hours: float
     days: float
     usd: float
@@ -74,5 +73,5 @@ def full_grid(timestep_factor: float = 1.0) -> FullGrid:
     ``timestep_factor`` = 0.5 models a halved stable timestep (twice the steps)."""
     steps = pricing.FULL_GRID_STEPS / timestep_factor
     hours = steps * pricing.FULL_GRID_S_PER_STEP / 3600.0
-    return FullGrid(steps=int(round(steps)), s_per_step=pricing.FULL_GRID_S_PER_STEP, hours=hours,
+    return FullGrid(steps=int(round(steps)), hours=hours,
                     days=hours / 24.0, usd=hours * pricing.FULL_GRID_RATE_USD_PER_H)

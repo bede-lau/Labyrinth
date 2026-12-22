@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FORECAST_LINES, THEMES, forecastStyle, themes } from '../../design';
-import { absErrorRange, chartSpec, errorChartSpec, fluxRange, forecastChartSpec, spokenCaption } from './chart';
+import { chartSpec, errorChartSpec, fluxRange, forecastChartSpec, spokenCaption } from './chart';
 import { FLUX_UNIT, FORECASTERS, INITIAL, advance, completeState, plottedWindows, type ForecastArtifact } from './model';
 
 const ARTIFACT: ForecastArtifact = JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/forecast.json'), 'utf8'));
@@ -181,13 +181,3 @@ test('the percentage-error spec draws a window only after its Reveal, with no hi
   expect(chartSpec('flux', ARTIFACT, INITIAL, 'frozen', 'dark')).toEqual(forecastChartSpec(ARTIFACT, INITIAL, 'frozen', 'dark'));
 });
 
-test('F7 absErrorRange starts at 0 and leaves a quarter above the largest drawn error (at least 0.01); [0, 1] when nothing is drawn', () => {
-  expect(absErrorRange([])).toEqual([0, 1]);
-  const [lo, hi] = absErrorRange([0.1, 0.02]);
-  expect(lo).toBe(0);
-  expect(hi).toBeCloseTo(0.125, 15);
-  expect(absErrorRange([0.001])[1]).toBeCloseTo(0.0125, 15);
-  // The overview's axis brackets every error.
-  const all = ARTIFACT.steps.flatMap((s) => [s.absErrPersistence, s.absErrFrozen]);
-  expect(absErrorRange(all)[1]).toBeGreaterThan(Math.max(...all));
-});

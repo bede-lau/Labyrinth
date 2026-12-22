@@ -134,7 +134,6 @@
   --lab-plot-window-edge: #238c8d;
   --lab-plot-unsampled: #c9d2d6;
   --lab-plot-unsampled-alpha: 0.35;
-  --lab-plot-band-alpha: 0.18;
   --lab-plot-predicted: #c85a0a;
   --lab-scene-background: #ffffff;
   --lab-scene-surface-line: #b8c6cc;
@@ -262,7 +261,6 @@
     --lab-plot-window-edge: #379495;
     --lab-plot-unsampled: #3a4a51;
     --lab-plot-unsampled-alpha: 0.35;
-    --lab-plot-band-alpha: 0.22;
     --lab-plot-predicted: #f08a3c;
     --lab-scene-background: #111b20;
     --lab-scene-surface-line: #3c4d55;
@@ -390,7 +388,6 @@
   --lab-plot-window-edge: #379495;
   --lab-plot-unsampled: #3a4a51;
   --lab-plot-unsampled-alpha: 0.35;
-  --lab-plot-band-alpha: 0.22;
   --lab-plot-predicted: #f08a3c;
   --lab-scene-background: #111b20;
   --lab-scene-surface-line: #3c4d55;

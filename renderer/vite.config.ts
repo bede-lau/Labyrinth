@@ -99,9 +99,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // F13 (comment corrected, FE2-7): each test file still runs in its own VM context with its own jsdom
     // window — vitest's runVmTests calls the environment's setupVM() for every file, which creates a new
-    // JSDOM — so globals, the DOM, location, storage and module state start fresh per file
-    // (src/shell/isolation/ + build.test.ts check this deterministically, in one worker). What a worker
-    // keeps between files is the loaded jsdom package and the compiled code of external modules, so they
+    // JSDOM — so globals, the DOM, location, storage and module state start fresh per file.
+    // What a worker keeps between files is the loaded jsdom package and the compiled code of external modules, so they
     // are not imported again for every file: that import was 64 % of the suite's time. Not isolated: the
     // worker's real `process` (every context gets the same object), so a test that changes process.env
     // must restore it. Full suite, 4 workers, same 29 files / 1158 tests: 137 s with 'threads', 40 s with

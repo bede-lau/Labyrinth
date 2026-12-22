@@ -15,20 +15,15 @@ backend: backend-engineer (`main/labyrinth_main/features/transport/`) · fronten
 - T7. Triangular: published mean **2.22** over 1200–1500, `rawTraceStatus: unverified`, no triangular trace emitted.
 
 Frontend:
-- T8. Plotly overlay of stella and GENE bean traces (shared axes, labelled units), window bands for 200–300/300–400/1500–1900.
-- T9. Window table: mean ± stderr, coverage, stationarity, and an explicit "saturated agreement: claim allowed / not allowed" per row.
-- T10. Discrepancy card: reduced Modal 5.79 vs archive values with delta; fixture rows (claimed vs computed, ✓/✗).
-- T11. Triangular card separate from the bean plot, labelled "published mean, raw trace unverified".
-- T12. When the live API reports GX samples, they overlay in archive units with a LIVE label; otherwise no GX series is drawn.
 - T13. Live comparison (D-024): only when a valid, fresh live-status snapshot has mode `live` and carries `comparison`, a "Live comparison" section shows per window (200–300, 300–400) the live coverage, mean ± stderr (approximate marked as a lower bound, "—" for null), N_eff vs the gate 20, stationarity ("Undecidable" for null), the live trace's own claim gate, and for stella and GENE the archive mean, the signed Δ and the verdict (Agree / Disagree / Inconclusive / No claim); "Saturated agreement: claim allowed" only when the backend flag is true **and** an `agree` verdict is present (a flag without one is shown as an inconsistency); empty `windows` shows "could not be computed" with the reason; nothing in any other state.
 
-> **D-050:** The transport view (Check transport, on the Validation route since ceb0689) is not reachable in the app since D-050 (the owner's decision of 2026-11-30); its outcomes are tested on the components. T13's live comparison is also shown in the Advance plasma view (task 06).
+> **Retired by D-064:** the Check transport view (T8–T12), unreachable since D-050. The numbers stay in the artifact (T1–T7); the live comparison (T13) and the live GX overlay are in the Advance plasma view (task 06).
 
 ## Tests
 | # | Test |
 |---|---|
 | T1–T7 | `main/tests/test_transport.py::test_T1_*` … `test_T7_*` |
-| T8–T13 | `renderer/src/features/transport/*.test.tsx`, one `test('T8 …')` per outcome |
+| T13 | `renderer/src/features/transport/LiveComparison.test.tsx` |
 
 ## Status
 DONE

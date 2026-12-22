@@ -11,20 +11,8 @@ export const SPATIAL_FIXTURE = {
   gpuMean: 'gpu-mean-s',
 } as const;
 
-const PLACED: readonly string[] = Object.values(SPATIAL_FIXTURE);
-
 export function fixtureById(a: SpatialArtifact, id: string): FixtureCheckData | null {
   return a.fixtures.find((f) => f.id === id) ?? null;
-}
-
-/** Fixtures no panel places: shown on their own, never dropped. */
-export function otherFixtures(a: SpatialArtifact): FixtureCheckData[] {
-  return a.fixtures.filter((f) => !PLACED.includes(f.id));
-}
-
-/** Unit of a spatial fixture, from its id: means are seconds; the speedup and the run tally are counts. */
-export function fixtureUnit(f: FixtureCheckData): string {
-  return /-s$/.test(f.id) ? 's' : 'dimensionless';
 }
 
 /** What backs the figures of one panel, as a status pill. */

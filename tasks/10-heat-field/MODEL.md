@@ -726,7 +726,7 @@ Why the two corners fail:
 - That policy commanded the most negative requirement over the horizon, and decided seeding on the current load. It
   could command the strike line *into* the edge zone, because the forbidden set in s is not convex. It was replaced
   after the first event run by the policy above (D-056 work, 2026-12-08).
-- Same margin, horizon, ramp and step. Re-run with `event.required_current`.
+- Same margin, horizon, ramp and step. Re-run with `event.required_current` at commit `880227f` (removed since, D-064).
 
 | s₄₃ (cm) | k_I (cm/kA) | k_cc (cm/kA) | max load/rating | time over (s) | I_cc min (kA) | pass |
 |---|---|---|---|---|---|---|
