@@ -16,7 +16,7 @@ export const FLUX_UNIT = 'Q_{gB,i}';
 export const TIME_UNIT = 'a/v_{th,i}';
 /** The unified hover header: the time, rounded, with its unit. */
 export const HOVER_TITLE = `t = %{x:.0f} ${plotlyUnit(TIME_UNIT)}`;
-/** Width of one legend entry (swatch + name), px: the longest name ("GENE bean (archive)") plus a clear gap. */
+/** Width of one legend entry (swatch + name), px: the longest name ("GX triangular · GPU 1 (live)") plus a clear gap. */
 export const LEGEND_ENTRY_PX = 190;
 
 export function playFigure(

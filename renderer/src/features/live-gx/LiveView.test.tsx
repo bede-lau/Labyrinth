@@ -13,7 +13,7 @@ import {
   type SavedRun,
 } from '../../lib/liveStatus';
 import { LiveView } from './LiveView';
-import { canLaunch, canTerminate, clockAdvance, launchBlockedReason, overlapClaim, provenanceIsLive, savedRunQualified, trackClocks } from './model';
+import { canLaunch, canTerminate, clockAdvance, launchBlockedReason, launchPanelFolds, overlapClaim, provenanceIsLive, savedRunQualified, trackClocks } from './model';
 
 const plotly = vi.hoisted(() => ({ react: vi.fn(), purge: vi.fn() }));
 vi.mock('plotly.js-dist-min', () => ({ default: plotly }));
@@ -178,6 +178,8 @@ test('L9 unreachable / unavailable / fallback show an unmistakable label and pla
   expect(apiReason.tagName).toBe('DETAILS');
   expect(within(apiReason).getByText(/No Modal credentials/)).toBeInTheDocument();
   expect(within(apiReason).getByText(/No Modal credentials/)).not.toBeVisible();
+  // D-066: the launch panel is folded here; open it, then the API's words one level deeper.
+  await userEvent.click(screen.getByText('Live runs: unavailable'));
   await userEvent.click(within(apiReason).getByText(/the API's own words/));
   expect(within(apiReason).getByText(/No Modal credentials/)).toBeVisible();
   // The backend's own fallback label is part of the state label, not only of the player.
@@ -566,7 +568,7 @@ test('L9 T13 the live chart carries a one-line archive comparison summary and th
   expect(screen.queryByText(/^Archive comparison/)).toBeNull();
 });
 
-test('A3 L9 a missing transport artifact on Advance plasma names the file instead of a blank replay panel', async () => {
+test('A3 L9 a missing transport artifact on Plasma simulations names the file instead of a blank replay panel', async () => {
   vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) =>
     String(input) === '/artifacts/transport.json' ? new Response('not found', { status: 404 }) : new Response('Bad gateway', { status: 502 }),
   );
@@ -598,23 +600,151 @@ test('L9 a saved run with a broken shape is rejected by the loader and archived 
   }
 });
 
-test('DS-21 V6 one "Replay · $0" pill (the mode pill), a plain Replay pill on the replay panel, an icon on the mode banner, and "latest Q" carries its unit', async () => {
+test('DS-21 V6 D-066 one Replay pill on the page, in the page head, and no stat cards or visible "Playing" line under the chart', async () => {
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  const label = await screen.findByTestId('playback-label');
+  const replay = screen.getByRole('region', { name: 'Replay: archived stella and GENE bean traces' });
+  expect([...document.querySelectorAll('[data-status="replay"]')].map((p) => p.textContent)).toEqual(['Replay · $0']);
+  expect(pills()).toContainElement(screen.getByText('Replay · $0'));
+  expect(screen.getByTestId('mode-banner').querySelector('svg[data-icon="replay"]')).not.toBeNull();
+  // The label and the chart's numbers stay for screen readers only.
+  expect(label).toHaveClass('lab-visually-hidden');
+  const chart = within(replay).getByRole('img');
+  const summary = document.getElementById(chart.getAttribute('aria-describedby')!)!;
+  expect(summary).toHaveClass('lab-visually-hidden');
+  expect(summary).toHaveTextContent(/stella \(saved\): \d+ of \d+ samples shown, latest Q = \d+\.\d{3} .*; GENE \(saved\): /);
+  expect(replay.querySelector('.lab-stat')).toBeNull();
+});
+
+/* ============================== D-066 the page and its fold =================================== */
+
+const sentence = () => screen.getByTestId('page-sentence').textContent;
+const fold = () => screen.getByTestId('launch-panel');
+const foldSummary = () => fold().querySelector('summary')!;
+const PRECEDES = Node.DOCUMENT_POSITION_FOLLOWING;
+
+test('D-066 the page opens on its title, one plain sentence and the chart; the launch panel comes after', async () => {
   render(<LiveView pollMs={60_000} autoPlay={false} />);
   await screen.findByTestId('playback-label');
-  const replay = screen.getByRole('region', { name: 'Replay: archived stella and GENE bean traces' });
-  // V6 (D-063): "Replay · $0" appears once on the page, as the mode pill; the replay panel's pill says "Replay" and its subtitle "at $0".
-  expect(screen.getAllByText('Replay · $0')).toHaveLength(1);
-  expect(within(pills()).getByText('Replay · $0')).toBeInTheDocument();
-  expect(within(replay).queryByText('Replay · $0')).toBeNull();
-  expect(within(replay).getByText('Replay')).toBeInTheDocument();
-  expect(replay).toHaveTextContent('Saved evidence played back at $0.');
-  expect(screen.getByTestId('mode-banner').querySelector('svg[data-icon="replay"]')).not.toBeNull();
-  const notes = [...replay.querySelectorAll('.lab-stat__note')].filter((n) => /latest Q/.test(n.textContent ?? ''));
-  expect(notes).toHaveLength(2); // stella and GENE
-  for (const note of notes) {
-    expect(note.textContent).toMatch(/latest Q = \d+\.\d{3}\sQgB,i$/);
-    expect(note.querySelector('sub')).toHaveTextContent('gB,i');
+  const title = screen.getByRole('heading', { level: 2, name: 'Plasma simulations' });
+  await waitFor(() => expect(fold()).not.toHaveAttribute('open'));
+  expect(sentence()).toBe('Saved results from two simulation codes, played back. Nothing is running.');
+  const chart = screen.getByRole('img', { name: /^Replay chart/ });
+  expect(title.compareDocumentPosition(chart) & PRECEDES).toBeTruthy();
+  expect(chart.compareDocumentPosition(fold()) & PRECEDES).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+  expect(screen.getByRole('slider', { name: 'Time' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Show all' })).toBeDisabled(); // it opens on the whole trace here
+});
+
+test('D-066 the sentence is true in every mode: a live run, a possible bill, and a saved GX run each say so', async () => {
+  server.status = liveNow();
+  const a = render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(sentence()).toBe('A simulation is running now on two cloud GPUs. The chart shows its newest results.'));
+  a.unmount();
+
+  server.status = status('fallback', { reason: `${FAILED}: GPU 0 (bean).`, fallback: { active: true, label: 'Worker failed.', savedRunId: null } });
+  const b = render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await dangerAlert('TERMINATE FAILED — GPUs may still be billing');
+  expect(sentence()).toBe('Saved results from two simulation codes, played back. This is not a live run.');
+  b.unmount();
+
+  server.status = status('idle', { qualified: true, fallback: { active: false, label: '', savedRunId: SAVED.savedRunId } });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(sentence()).toBe('Saved results from an earlier test run, played back. Nothing is running.'));
+});
+
+test('D-066 before the first status arrives the page does not claim that nothing is running', async () => {
+  const answer = deferred<LiveStatus | null>();
+  server.status = () => answer.promise;
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await screen.findByTestId('playback-label');
+  expect(sentence()).toBe('Saved results from two simulation codes, played back.');
+  answer.resolve(status('unavailable'));
+  await waitFor(() => expect(sentence()).toMatch(/ Nothing is running\.$/));
+});
+
+test('D-066 an open panel shows no "unavailable" summary in a browser either: the CSS hides it, not only the attribute', () => {
+  const css = readFileSync(resolve(__dirname, 'live.css'), 'utf8');
+  expect(css).toMatch(/\.lg-launch > summary\[hidden\] \{ display: none; \}/);
+});
+
+const BUDGET = { ceilingUsd: 40, billedUsd: 0, pendingUsd: 8.1, slotEstimateUsd: 2.65, slotFits: false, hardTimeoutS: 1500 };
+test.each([
+  ['the API says unavailable', status('unavailable', { budget: BUDGET }), 'Spending guard: next run blocked. $8.10 pending of $40'],
+  ['money was billed', status('unavailable', { budget: { ...BUDGET, billedUsd: 1.5, slotFits: true } }), 'Spending guard: next run approved. $1.50 billed, $8.10 pending of $40'],
+  ['the API does not answer', null, 'Spending guard: not reachable.'],
+] as const)('D-066 the launch panel is folded when %s, and its summary gives the guard\'s state from the data', async (_name, s, guard) => {
+  server.status = s;
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(fold()).not.toHaveAttribute('open'));
+  await waitFor(() => expect(foldSummary()).toHaveTextContent(`Live runs: unavailable ${guard}`));
+  expect(foldSummary()).toBeVisible();
+  for (const hidden of [screen.getByTestId('mode-banner'), screen.getByText('Launch live slot…'), screen.getByText('Terminate')]) expect(hidden).not.toBeVisible();
+  // One click opens it; the raw API text is still one level deeper.
+  await userEvent.click(foldSummary());
+  expect(screen.getByTestId('mode-banner')).toBeVisible();
+  expect(screen.getByText('Launch live slot…')).toBeVisible();
+  expect(screen.getByTestId('api-reason').querySelector('p')).not.toBeVisible();
+});
+
+test.each([
+  ['idle', status('idle', { qualified: true })],
+  ['launching', status('launching')],
+  ['live', liveNow()],
+  ['fallback', status('fallback', { qualified: true })],
+  ['terminated', status('terminated')],
+  ['unavailable, but workers are listed', status('unavailable', { workers: [worker(0, 1, 1), worker(1, 1, 1)] })],
+  ['unavailable, but a termination failed', status('unavailable', { reason: `${FAILED}: GPU 0 (bean).` })],
+  ['unavailable, but a stop is unconfirmed', status('unavailable', { reason: 'Stop requested; terminating workers — not confirmed yet.' })],
+] as const)('D-066 the launch panel is open and cannot be folded: %s', async (_name, s) => {
+  server.status = s;
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(screen.queryByText(/connecting to the live API/)).toBeNull());
+  expect(fold()).toHaveAttribute('open');
+  expect(foldSummary()).not.toBeVisible();
+  expect(launchButton()).toBeVisible();
+  expect(screen.getByRole('button', { name: /terminate/i })).toBeVisible();
+  expect(screen.getByTestId('budget-line')).toBeVisible();
+});
+
+test('D-066 a folded panel opens by itself when live runs become possible, and stays open through a failed launch and a lost API', async () => {
+  const user = userEvent.setup();
+  server.status = status('unavailable');
+  render(<LiveView pollMs={40} autoPlay={false} />);
+  await waitFor(() => expect(fold()).not.toHaveAttribute('open'));
+  server.status = status('idle', { qualified: true });
+  await waitFor(() => expect(launchButton()).toBeVisible());
+  await waitFor(() => expect(launchButton()).toBeEnabled());
+  server.launch = 'network-error';
+  await user.click(launchButton());
+  server.status = null; // the API goes away with the request
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Confirm launch/ }));
+  const alert = await dangerAlert(/CONNECTION LOST/);
+  expect(alert).toBeVisible();
+  expect(within(alert).getByRole('button', { name: 'Terminate' })).toBeVisible();
+});
+
+test('D-066 the fold rule (pure): only unavailable or unreachable, with nothing running, unresolved or to report', () => {
+  const at = 1;
+  const quiet = { terminateEnabled: false, busy: false };
+  const ready = (data: LiveStatus, extra: Partial<Extract<LiveState, { status: 'ready' }>> = {}): LiveState => ({ status: 'ready', data, receivedAt: at, freshForMs: 5_000, ...extra });
+  const lost = (data: LiveStatus, cause: 'network' | 'stale'): LiveState => ({ status: 'unreachable', cause, message: 'x', lastKnown: { data, receivedAt: at } });
+  expect(launchPanelFolds(ready(status('unavailable')), quiet)).toBe(true);
+  expect(launchPanelFolds({ status: 'unreachable', cause: 'network', message: 'x' }, quiet)).toBe(true);
+  expect(launchPanelFolds(lost(status('idle'), 'network'), quiet)).toBe(true);
+  expect(launchPanelFolds(lost(status('unavailable'), 'stale'), quiet)).toBe(true);
+
+  expect(launchPanelFolds({ status: 'connecting' }, quiet)).toBe(false);
+  expect(launchPanelFolds(ready(status('unavailable')), { ...quiet, terminateEnabled: true })).toBe(false);
+  expect(launchPanelFolds(ready(status('unavailable')), { ...quiet, busy: true })).toBe(false);
+  for (const launchPhase of ['sent', 'accepted', 'refused', 'unknown'] as const) {
+    expect(launchPanelFolds(ready(status('unavailable'), { launchPhase }), quiet), launchPhase).toBe(false);
   }
+  expect(launchPanelFolds(ready(status('unavailable'), { launchLocked: true }), quiet)).toBe(false);
+  expect(launchPanelFolds(lost(liveNow(), 'network'), quiet)).toBe(false);
+  expect(launchPanelFolds(lost(liveNow(), 'stale'), quiet)).toBe(false);
+  expect(launchPanelFolds(lost(status('idle'), 'stale'), quiet)).toBe(false);
 });
 
 /* ============================== L10 =========================================================== */
@@ -1088,11 +1218,8 @@ test.each([
   expect(pills).toEqual([pill]);
 });
 
-test('cross-RX-11 the archive replay subtitle says why no GX run plays: none recorded, could not be loaded, or not qualified', async () => {
-  const replaySubtitle = async () => {
-    const region = await screen.findByRole('region', { name: 'Replay: archived stella and GENE bean traces' });
-    return region.querySelector('.lab-panel__subtitle')?.textContent ?? '';
-  };
+test('cross-RX-11 the launch panel says once why no GX run plays: none recorded, could not be loaded, or not qualified', async () => {
+  const why = async () => (await screen.findByTestId('no-gx-run')).textContent;
   const named = status('idle', { qualified: true, reason: 'Qualified.', fallback: { active: false, label: '', savedRunId: SAVED.savedRunId } });
 
   // 1. A qualified saved run is named, and GET /api/live/runs/<id> fails.
@@ -1100,26 +1227,26 @@ test('cross-RX-11 the archive replay subtitle says why no GX run plays: none rec
   server.savedRun = { savedRunId: SAVED.savedRunId, initVerified: true };
   const a = render(<LiveView pollMs={60_000} autoPlay={false} />);
   expect(await screen.findByRole('note', { name: new RegExp(`Saved run ${SAVED.savedRunId} could not be loaded`) })).toBeInTheDocument();
-  expect(await replaySubtitle()).toBe(`Saved evidence played back at $0. No GX run is shown: none is live, and saved run ${SAVED.savedRunId} could not be loaded.`);
+  expect(await why()).toBe(`No GX run is shown: none is live, and saved run ${SAVED.savedRunId} could not be loaded.`);
   a.unmount();
 
   // 2. The run is served but did not pass every check.
   server.savedRun = { ...SAVED, checks: { ...SAVED.checks, overlap: false } };
   const b = render(<LiveView pollMs={60_000} autoPlay={false} />);
   expect(await screen.findByRole('note', { name: new RegExp(`Saved run ${SAVED.savedRunId} did not pass every check`) })).toBeInTheDocument();
-  expect(await replaySubtitle()).toBe(`Saved evidence played back at $0. No GX run is shown: none is live, and saved run ${SAVED.savedRunId} did not pass every check.`);
+  expect(await why()).toBe(`No GX run is shown: none is live, and saved run ${SAVED.savedRunId} did not pass every check.`);
   b.unmount();
 
   // 3. None is recorded.
   server.status = status('idle', { qualified: true, reason: 'Qualified.' });
   const c = render(<LiveView pollMs={60_000} autoPlay={false} />);
-  await waitFor(async () => expect(await replaySubtitle()).toBe('Saved evidence played back at $0. No GX run is shown: none is live, and no qualified GX rehearsal is recorded.'));
+  await waitFor(async () => expect(await why()).toBe('No GX run is shown: none is live, and no qualified GX rehearsal is recorded.'));
   c.unmount();
 
   // 4. No status at all: nothing is known about a recording, and nothing is claimed.
   server.status = null;
   render(<LiveView pollMs={60_000} autoPlay={false} />);
-  await waitFor(async () => expect(await replaySubtitle()).toBe('Saved evidence played back at $0. No GX run is shown: none is live, and the live API names no saved run.'));
+  await waitFor(async () => expect(await why()).toBe('No GX run is shown: none is live, and the live API names no saved run.'));
 });
 
 test('FE2-1 a render error in the replay (wrong-shaped transport artifact) leaves the alert and Terminate up while GPUs may be billing', async () => {
@@ -1339,6 +1466,6 @@ test('V5 V6 V10 (D-063) the replay chart: hover header rounded with its unit, le
   expect(layout.xaxis.unifiedhovertitle).toEqual({ text: 't = %{x:.0f} a/v<sub>th,i</sub>' });
   expect(layout.xaxis.hoverformat).toBe('.0f');
   expect(layout.legend).toMatchObject({ entrywidth: 190, entrywidthmode: 'pixels' });
-  expect(data.map((d) => d.hovertemplate)).toEqual(['stella bean (archive): Q = %{y:.3f}<extra></extra>', 'GENE bean (archive): Q = %{y:.3f}<extra></extra>']);
+  expect(data.map((d) => d.hovertemplate)).toEqual(['stella (saved): Q = %{y:.3f}<extra></extra>', 'GENE (saved): Q = %{y:.3f}<extra></extra>']);
   expect(config).toMatchObject({ displayModeBar: false, displaylogo: false });
 });

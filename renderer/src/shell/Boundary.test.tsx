@@ -48,7 +48,7 @@ test('a crash in the live-session alert is itself reported as an alert, never sw
   // Everything else is still on the page.
   expect(screen.getByText('view:locate')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('W7-X Model');
-  expect(within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link')).toHaveLength(ROUTES.length);
+  expect(within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link', { hidden: true })).toHaveLength(ROUTES.length);
   expect(screen.getByRole('radiogroup', { name: 'Colour theme' })).toBeInTheDocument();
 });
 

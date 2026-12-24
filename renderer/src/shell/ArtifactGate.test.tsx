@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useArtifact } from '../lib/artifacts';
 import { ArtifactGate, ViewErrorBoundary } from './ArtifactGate';
 
 function Probe({ fetchImpl, validate }: { fetchImpl: typeof fetch; validate?: (d: { x?: number }) => string | null }) {
   const state = useArtifact<{ x?: number }>('spatial', fetchImpl);
   return (
-    <ArtifactGate state={state} view="Spatial parallelism" file="artifacts/spatial.json" validate={validate}>
+    <ArtifactGate state={state} view="Two-GPU test" file="artifacts/spatial.json" validate={validate}>
       {(d) => <p>data x={d.x}</p>}
     </ArtifactGate>
   );
@@ -25,19 +26,24 @@ test('A3 artifact loading/error/data states: missing or invalid artifacts name t
 
   // missing (HTTP 404)
   const missing = render(<Probe fetchImpl={respond('nope', 404)} />);
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Could not load artifacts/spatial.json' })).toBeInTheDocument());
-  expect(screen.getByRole('note')).toHaveTextContent('artifacts/spatial.json is missing or invalid');
-  expect(screen.getByText(/HTTP 404/)).toBeInTheDocument();
-  expect(screen.getByText(/build_artifacts/)).toBeInTheDocument();
+  // D-066: a plain sentence and the file name first; the message and the command one click away.
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'These results could not be loaded' })).toBeInTheDocument());
+  expect(screen.getByText('Could not load artifacts/spatial.json')).toBeVisible();
+  expect(screen.getByText('The file may be missing or damaged. Try reloading the page.')).toBeVisible();
+  expect(screen.getByText(/HTTP 404/)).not.toBeVisible();
+  expect(screen.getByText(/build_artifacts/)).not.toBeVisible();
+  await userEvent.click(screen.getByText('Technical details'));
+  expect(screen.getByText(/HTTP 404/)).toBeVisible();
+  expect(screen.getByText(/build_artifacts/)).toBeVisible();
   missing.unmount();
 
   // invalid: wrong schemaVersion, then not JSON at all
   const wrong = render(<Probe fetchImpl={respond(JSON.stringify({ schemaVersion: 2 }))} />);
   await waitFor(() => expect(screen.getByText(/unexpected schemaVersion/)).toBeInTheDocument());
-  expect(screen.getByRole('heading', { name: /artifacts\/spatial\.json/ })).toBeInTheDocument();
+  expect(screen.getByText('Could not load artifacts/spatial.json')).toBeInTheDocument();
   wrong.unmount();
   const garbage = render(<Probe fetchImpl={respond('<html>')} />);
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Could not load artifacts/spatial.json' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('Could not load artifacts/spatial.json')).toBeInTheDocument());
   garbage.unmount();
 
   // invalid shape caught by the view's structural check
@@ -49,11 +55,11 @@ test('A3 artifact loading/error/data states: missing or invalid artifacts name t
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const err = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(
-    <ViewErrorBoundary view="Locate the tubes" files={['artifacts/geometry.json']}>
+    <ViewErrorBoundary view="W7-X Model" files={['artifacts/geometry.json']}>
       <Boom />
     </ViewErrorBoundary>,
   );
-  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json' })).toBeInTheDocument();
+  expect(screen.getByText('Could not load artifacts/geometry.json')).toBeInTheDocument();
   expect(screen.getByText('tubes[0].samples is undefined')).toBeInTheDocument();
   warn.mockRestore();
   err.mockRestore();

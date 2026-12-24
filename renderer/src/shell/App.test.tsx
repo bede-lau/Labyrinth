@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { THEME_STORAGE_KEY } from '../design';
 import { App, TAGLINE } from './App';
-import { DEFAULT_ROUTE, ROUTES, sourceHint, sourceLabel } from './routes';
-import type { LiveStatus } from '../lib/liveStatus';
+import { DEFAULT_ROUTE, MODEL_HINT, ROUTES, routeDef, routeNote } from './routes';
+import type { LiveState, LiveStatus } from '../lib/liveStatus';
 
 // The shell is tested on its own: each view is replaced by a marker so the shell's routing, the live-session bar
 // and the header are what is exercised (the views have their own tests). `boom` lets a test make a view throw while
@@ -60,8 +60,19 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const serveStatus = (body: unknown) => stubFetch((url) => (url === '/api/live/status' ? json(body) : new Response('', { status: 404 })));
 const statusCalls = (f: ReturnType<typeof stubFetch>) => f.mock.calls.filter((c) => String(c[0]) === '/api/live/status').length;
 
-const navLinks = () => within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link');
-const navLabels = () => navLinks().map((l) => l.querySelector('.shell-nav__label')?.textContent);
+const nav = () => within(screen.getByRole('navigation', { name: 'Views' }));
+const homeLink = () => nav().getByRole('link', { name: 'W7-X Model interactive model' });
+const research = () => nav().getByRole('button', { name: /^Research/ });
+/** Every link of the nav, the Research menu's included (hidden while it is closed). */
+const navLinks = () => nav().getAllByRole('link', { hidden: true });
+const RESEARCH_ROUTES = ROUTES.filter((r) => r.id !== 'locate');
+type User = ReturnType<typeof userEvent.setup>;
+/** Open a page the way a reader does: the model's link, or Research and then the item. */
+async function visit(user: User, id: string) {
+  if (id === 'locate') return user.click(homeLink());
+  await user.click(research());
+  await user.click(nav().getByRole('link', { name: new RegExp('^' + routeDef(id as 'advance').label) }));
+}
 /** The owner's live-session bar under the header: "Modal session active" with Terminate (launching or live, no danger). */
 const sessionBar = () => screen.queryByText('Modal session active');
 const probe = () => screen.getByTestId('view-live-probe');
@@ -86,79 +97,123 @@ test('an unknown route opens the W7-X Model (the default view)', async () => {
   expect(screen.queryByRole('contentinfo')).toBeNull();
 });
 
-test('A1 four keyboard-accessible views, current page and route announcements', async () => {
+test('A1 A6 the nav is the W7-X Model link and a Research menu; every item names its source in plain words (D-066)', async () => {
   const user = userEvent.setup();
-  render(<App />);
-  const links = within(screen.getByRole('navigation', {name: 'Views'})).getAllByRole('link');
-  expect(navLabels()).toEqual(['W7-X Model', 'Advance plasma', 'Forecast replay', 'Spatial parallelism']);
-  for (const [i, route] of ROUTES.entries()) {
-    links[i]!.focus();
-    await user.keyboard('{Enter}');
-    await waitFor(() => expect(links[i]).toHaveAttribute('aria-current', 'page'));
-    expect(links[i]).toHaveFocus();
-    expect(screen.getByRole('main')).toHaveAccessibleName(route.label);
-  }
-  screen.getByRole('main').focus();
-  act(() => { location.hash = '#/forecast'; });
-  await waitFor(() => expect(screen.getByTestId('route-announcer')).toHaveTextContent('Forecast replay view'));
-  expect(screen.getByRole('main')).toHaveFocus();
-});
-
-test('A6 every route declares its data source and the nav prints the non-replay ones', () => {
+  render(<App pollMs={60_000} />);
   expect(ROUTES.map((r) => [r.id, r.source])).toEqual([
     ['locate', 'model'], ['advance', 'live'], ['forecast', 'replay'], ['spatial', 'replay'],
   ]);
-  render(<App />);
-  const sources = navLinks().map((l) => l.querySelector('.shell-nav__source')?.textContent ?? null);
-  expect(sources).toEqual([sourceLabel('model'), sourceLabel('live'), null, null]);
-  expect(sources[0]).toBe('illustrative model');
-  expect(sources[1]).toBe('GX run · gated');
-  expect(screen.queryByText('replay', { selector: '.shell-nav__source' })).toBeNull();
+  // Closed: one link and one button, and the model says it is a model.
+  expect(nav().getAllByRole('link')).toEqual([homeLink()]);
+  expect(nav().getAllByRole('button')).toEqual([research()]);
+  expect(homeLink()).toHaveAttribute('aria-current', 'page');
+  expect(homeLink()).toHaveAttribute('title', MODEL_HINT);
+  expect(MODEL_HINT).toMatch(/not measured W7-X data/);
+  expect(research()).toHaveAccessibleName('Research');
+  expect(research()).toHaveAttribute('aria-expanded', 'false');
+
+  await user.click(research());
+  expect(research()).toHaveAttribute('aria-expanded', 'true');
+  const menu = document.getElementById(research().getAttribute('aria-controls')!)!;
+  expect(menu).toBeVisible();
+  expect(within(menu).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+    ['Plasma simulations saved results', '#/advance'],
+    ['Forecast test saved results', '#/forecast'],
+    ['Two-GPU test recorded test, not W7-X', '#/spatial'],
+  ]);
+  expect(within(menu).getByRole('button', { name: /^W7-X photo/ })).toBeInTheDocument();
 });
 
-test('A1 navigation reaches all four views by keyboard and the URL hash names the view', async () => {
+test('A6 the Plasma simulations line follows the live status: never "saved results" while a run may be active', () => {
+  const advance = routeDef('advance');
+  const ready = (data: LiveStatus, extra: Partial<Extract<LiveState, { status: 'ready' }>> = {}): LiveState => ({ status: 'ready', data, ...extra });
+  expect(routeNote(advance, { status: 'connecting' })).toBe('saved results');
+  expect(routeNote(advance, ready(status('unavailable')))).toBe('saved results');
+  expect(routeNote(advance, ready(status('live')))).toBe('live run now');
+  expect(routeNote(advance, ready(status('launching')))).toBe('live run starting');
+  expect(routeNote(advance, ready(status('idle'), { launchPhase: 'sent' }))).toBe('live run starting');
+  const workers: LiveStatus['workers'] = [{ gpuIndex: 0, deviceId: '', tube: 'bean', state: 'pending', simTime: 0, samples: [] }];
+  expect(routeNote(advance, ready(status('idle', { workers })))).toBe('live run starting');
+  expect(routeNote(advance, ready(status('terminated', { workers })))).toBe('checking status');
+  expect(routeNote(advance, { status: 'unreachable', cause: 'stale', message: 'x', lastKnown: { data: status('live'), receivedAt: 1 } })).toBe('checking status');
+  expect(routeNote(advance, ready(status('live', { reason: 'TERMINATE FAILED' })))).toBe('live run, state not confirmed');
+  expect(routeNote(routeDef('forecast'), ready(status('live')))).toBe('saved results');
+});
+
+test('A1 by keyboard: Research opens, each page is reached with Tab and Enter, the hash names it and focus stays in the nav', async () => {
   const user = userEvent.setup();
-  render(<App />);
-
-  // Empty hash is normalised to the default view: the W7-X Model, first in the nav.
-  expect(location.hash).toBe('#/locate');
-  expect(screen.getByText('view:locate')).toBeInTheDocument();
-
-  const links = navLinks();
-  expect(links.map((l) => l.getAttribute('href'))).toEqual(['#/locate', '#/advance', '#/forecast', '#/spatial']);
-  expect(links.map((l) => l.getAttribute('href'))).toEqual(ROUTES.map((r) => `#/${r.id}`));
-  expect(links[0]).toHaveAttribute('aria-current', 'page');
-  // Keyboard: Tab past the skip link to the nav, then through each link + Enter.
-  for (let n = 0; n < 6 && document.activeElement !== links[0]; n++) await user.tab();
-  for (const [i, r] of ROUTES.entries()) {
-    if (i > 0) await user.tab();
-    expect(links[i]).toHaveFocus();
+  render(<App pollMs={60_000} />);
+  expect(location.hash).toBe('#/locate'); // an empty hash is normalised to the default view
+  for (let n = 0; n < 6 && document.activeElement !== homeLink(); n++) await user.tab();
+  expect(homeLink()).toHaveFocus();
+  await user.tab();
+  expect(research()).toHaveFocus();
+  for (const [i, r] of RESEARCH_ROUTES.entries()) {
+    await user.keyboard('{Enter}');
+    for (let n = 0; n <= i; n++) await user.tab();
+    const link = nav().getByRole('link', { name: new RegExp('^' + r.label) });
+    expect(link).toHaveFocus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(location.hash).toBe(`#/${r.id}`));
-    await waitFor(() => expect(screen.getByText(`view:${r.id}`)).toBeInTheDocument());
-    expect(links[i]).toHaveAttribute('aria-current', 'page');
-    expect(links.filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1);
+    expect(await screen.findByText(`view:${r.id}`)).toBeVisible();
+    // The menu closes, its button keeps the focus and shows which page is open.
+    expect(research()).toHaveAttribute('aria-expanded', 'false');
+    expect(research()).toHaveFocus();
+    expect(research()).toHaveAccessibleName(`Research ${r.label}`);
+    expect(navLinks().filter((l) => l.getAttribute('aria-current') === 'page').map((l) => l.getAttribute('href'))).toEqual([`#/${r.id}`]);
+    expect(screen.getByTestId('route-announcer')).toHaveTextContent(`${r.label} view`);
     expect(screen.getByRole('main')).toHaveAccessibleName(r.label);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(r.label);
     expect(document.title).toBe(`${r.label} · Labyrinth`);
   }
-
-  // Back/forward or a pasted URL: a hash change alone switches the view.
-  act(() => {
-    location.hash = '#/forecast';
-  });
-  await waitFor(() => expect(screen.getByText('view:forecast')).toBeInTheDocument());
-  act(() => {
-    location.hash = '#/spatial';
-  });
-  await waitFor(() => expect(screen.getByText('view:spatial')).toBeInTheDocument());
-
-  // Unknown hash falls back to the default view and rewrites the URL.
-  act(() => {
-    location.hash = '#/nope';
-  });
-  await waitFor(() => expect(screen.getByText('view:locate')).toBeInTheDocument());
+  // An unknown hash falls back to the default view and rewrites the URL.
+  act(() => { location.hash = '#/nope'; });
+  await waitFor(() => expect(screen.getByText('view:locate')).toBeVisible());
   expect(location.hash).toBe('#/locate');
+  expect(research()).toHaveAccessibleName('Research');
+});
+
+test('D-066 the Research menu closes on Escape, on a click outside and when the keyboard leaves it', async () => {
+  const user = userEvent.setup();
+  render(<App pollMs={60_000} />);
+  const expanded = () => research().getAttribute('aria-expanded');
+  await user.click(research());
+  await user.tab();
+  await user.keyboard('{Escape}');
+  expect(expanded()).toBe('false');
+  expect(research()).toHaveFocus();
+  expect(nav().queryByRole('link', { name: /^Forecast test/ })).toBeNull();
+
+  await user.click(research());
+  expect(expanded()).toBe('true');
+  await user.click(screen.getByRole('main'));
+  expect(expanded()).toBe('false');
+
+  await user.click(research());
+  await user.tab({ shift: true });
+  expect(homeLink()).toHaveFocus();
+  expect(expanded()).toBe('false');
+
+  // The button itself toggles.
+  await user.click(research());
+  await user.click(research());
+  expect(expanded()).toBe('false');
+});
+
+test('D-066 the W7-X photo opens from the menu, with a labelled way out', async () => {
+  const user = userEvent.setup();
+  render(<App pollMs={60_000} />);
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.shell-photo')!;
+  // jsdom's own dialog methods are not relied on.
+  dialog.showModal = vi.fn(() => { dialog.setAttribute('open', ''); });
+  dialog.close = vi.fn(() => { dialog.removeAttribute('open'); });
+  await user.click(research());
+  await user.click(nav().getByRole('button', { name: /^W7-X photo/ }));
+  expect(dialog.showModal).toHaveBeenCalledTimes(1);
+  expect(research()).toHaveAttribute('aria-expanded', 'false');
+  expect(within(dialog).getByRole('img', { name: /Wendelstein 7-X during assembly/ })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+  expect(dialog.close).toHaveBeenCalledTimes(1);
 });
 
 test('visited tabs retain their mounted view until the shell is reloaded', async () => {
@@ -167,14 +222,14 @@ test('visited tabs retain their mounted view until the shell is reloaded', async
   expect(screen.queryByText('view:spatial')).toBeNull();
   const markers = new Map<string, HTMLElement>();
 
-  for (const { id, label } of ROUTES) {
-    await user.click(screen.getByRole('link', { name: new RegExp('^' + label) }));
+  for (const { id } of ROUTES) {
+    await visit(user, id);
     const view = await screen.findByText('view:' + id);
     expect(view).toBeVisible();
     markers.set(id, view);
   }
-  for (const { id, label } of ROUTES) {
-    await user.click(screen.getByRole('link', { name: new RegExp('^' + label) }));
+  for (const { id } of ROUTES) {
+    await visit(user, id);
     await waitFor(() => expect(markers.get(id)).toBeVisible());
     expect(screen.getByText('view:' + id)).toBe(markers.get(id));
     for (const [other, view] of markers) {
@@ -184,7 +239,7 @@ test('visited tabs retain their mounted view until the shell is reloaded', async
 
   first.unmount();
   render(<App />);
-  // The reload opens the last route visited (Spatial parallelism) and mounts nothing else.
+  // The reload opens the last route visited (Two-GPU test) and mounts nothing else.
   expect(screen.getByText('view:spatial')).not.toBe(markers.get('spatial'));
   expect(screen.queryByText('view:locate')).toBeNull();
   expect(screen.queryByText('view:forecast')).toBeNull();
@@ -207,60 +262,14 @@ test('A1 a route change is announced and moves focus to the view, unless the key
     location.hash = '#/forecast';
   });
   await waitFor(() => expect(main).toHaveFocus());
-  expect(main).toHaveAccessibleName('Forecast replay');
-  expect(announcer).toHaveTextContent('Forecast replay view');
+  expect(main).toHaveAccessibleName('Forecast test');
+  expect(announcer).toHaveTextContent('Forecast test view');
 
-  // Keyboard on a nav link: the announcement is made and focus stays on the link (Tab continues along the nav).
-  const links = navLinks();
-  links[3]!.focus();
-  await user.keyboard('{Enter}');
-  await waitFor(() => expect(announcer).toHaveTextContent('Spatial parallelism view'));
+  // From the nav: the announcement is made and focus stays in the nav.
+  await visit(user, 'spatial');
+  await waitFor(() => expect(announcer).toHaveTextContent('Two-GPU test view'));
   expect(screen.getByText('view:spatial')).toBeInTheDocument();
-  expect(links[3]).toHaveFocus();
-});
-
-test('DS-5 the active nav tab is centred inside the nav scroller (the page is never scrolled) and hidden edges are flagged', async () => {
-  const scrollIntoView = vi.fn();
-  Element.prototype.scrollIntoView = scrollIntoView;
-  render(<App pollMs={60_000} />);
-  const scroller = screen.getByRole('navigation', { name: 'Views' }).querySelector<HTMLElement>('.shell-nav__scroll')!;
-  expect(scroller).not.toBeNull();
-  const links = navLinks();
-  // Four 122 px tabs inside a 215 px scroller.
-  Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 215 });
-  Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 488 });
-  scroller.getBoundingClientRect = () => ({ left: 0, width: 215 }) as DOMRect;
-  links.forEach((l, i) => {
-    l.getBoundingClientRect = () => ({ left: i * 122 - scroller.scrollLeft, width: 122 }) as DOMRect;
-  });
-
-  const go = async (id: string) => {
-    act(() => {
-      location.hash = `#/${id}`;
-    });
-    await waitFor(() => expect(screen.getByText(`view:${id}`)).toBeInTheDocument());
-  };
-  // The edge cue is state set from the scroll effect: it lands one render after the view (waited for, not raced).
-  await go('advance'); // 122 − (215 − 122) / 2 = 75.5, rounded
-  expect(scroller.scrollLeft).toBe(76);
-  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
-  await go('forecast'); // 244 − (215 − 122) / 2 = 197.5, rounded
-  expect(scroller.scrollLeft).toBe(198);
-  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
-  await go('spatial'); // 366 − (215 − 122) / 2, clamped to 488 − 215
-  expect(scroller.scrollLeft).toBe(273);
-  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'start'));
-  await go('locate'); // first tab: back at 0, only the end is hidden
-  expect(scroller.scrollLeft).toBe(0);
-  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'end'));
-  // A manual swipe updates the edge cue as well.
-  scroller.scrollLeft = 100;
-  act(() => {
-    scroller.dispatchEvent(new Event('scroll'));
-  });
-  expect(scroller).toHaveAttribute('data-fade', 'both');
-  expect(scrollIntoView).not.toHaveBeenCalled();
-  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; // jsdom has none: leave it as it was
+  expect(research()).toHaveFocus();
 });
 
 // --------------------------------------------------------------------------------------------- A2 global mode
@@ -460,7 +469,7 @@ test('A2 a partial or malformed status body never blanks the page: it is rejecte
     expect(document.querySelector('[data-status="live"]')).toBeNull();
     expect(navLinks()).toHaveLength(ROUTES.length);
     expect(screen.getByText('view:forecast')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Forecast replay');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Forecast test');
     r.unmount();
   }
 });
@@ -495,7 +504,7 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
   boom.spatial = true;
   history.replaceState(null, '', '#/locate');
   render(<App pollMs={60_000} />);
-  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json, artifacts/heatfield.json' })).toBeInTheDocument();
+  expect(screen.getByText('Could not load artifacts/geometry.json, artifacts/heatfield.json')).toBeInTheDocument();
   expect(screen.getByText('geometry unavailable')).toBeInTheDocument();
   // The shell survives: nav and view title are still there.
   expect(navLinks()).toHaveLength(ROUTES.length);
@@ -506,12 +515,12 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
     location.hash = '#/forecast';
   });
   await waitFor(() => expect(screen.getByText('view:forecast')).toBeInTheDocument());
-  expect(screen.queryByRole('heading', { name: /^Could not load/ })).toBeNull();
+  expect(screen.getByText(/^Could not load artifacts\/geometry/)).not.toBeVisible(); // still mounted, not shown
 
   act(() => {
     location.hash = '#/spatial';
   });
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Could not load artifacts/spatial.json' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('Could not load artifacts/spatial.json')).toBeInTheDocument());
   // Every route names the file its view reads.
   expect(ROUTES.map((r) => [r.id, r.files])).toEqual([
     ['locate', ['artifacts/geometry.json', 'artifacts/heatfield.json']],
@@ -543,7 +552,7 @@ test('FE2-1 a view that fails to render during a billing risk leaves the Termina
   history.replaceState(null, '', '#/locate');
   render(<App pollMs={60_000} />);
   const alert = await screen.findByRole('alert', { name: 'Danger: TERMINATE FAILED — GPUs may still be billing' });
-  expect(screen.getByRole('heading', { name: 'Could not load artifacts/geometry.json, artifacts/heatfield.json' })).toBeInTheDocument();
+  expect(screen.getByText('Could not load artifacts/geometry.json, artifacts/heatfield.json')).toBeInTheDocument();
   // The alert sits above the view, outside it: the failed view cannot take the control away.
   expect(screen.getByRole('main').contains(alert)).toBe(false);
   const retry = within(alert).getByRole('button', { name: 'Retry terminate' });
@@ -618,47 +627,21 @@ test('S10 the header says in one short line what the app is for, beside the word
   expect(tagline.closest('.shell-wordmark')?.textContent).toBe(`Labyrinth ${TAGLINE}`);
 });
 
-test('S10 each non-replay source label under a tab explains itself in plain words on hover', () => {
-  render(<App pollMs={60_000} />);
-  // On the link itself, so the hint still shows on phones, where the source line is visually hidden.
-  const links = navLinks();
-  expect(links.map((l) => l.getAttribute('title'))).toEqual([sourceHint('model'), sourceHint('live'), null, null]);
-  expect(sourceHint('model')).toMatch(/not measured W7-X data/);
-  expect(sourceHint('live')).toMatch(/Nothing starts without your confirmation/);
-  // The tooltip does not change what the link is called.
-  expect(navLinks()[0]).toHaveAccessibleName('W7-X Model illustrative model');
-});
-
-test('S2-S4 the header layout bands never hide a tab: the tabs get their own row, then wrap, instead of scrolling', () => {
+test('D-066 header layout: the nav never scrolls, notes and tagline show on phones, the theme switch is tall enough to touch', () => {
   const css = readFileSync(resolve(import.meta.dirname, 'shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const block = (query: string) => {
-    const start = css.indexOf(`@media (${query})`);
-    expect(start, query).toBeGreaterThanOrEqual(0);
-    let depth = 0;
-    for (let i = css.indexOf('{', start); i < css.length; i++) {
-      if (css[i] === '{') depth++;
-      else if (css[i] === '}' && --depth === 0) return css.slice(start, i);
-    }
-    return '';
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`);
+    expect(at, selector).toBeGreaterThanOrEqual(0);
+    return css.slice(at, css.indexOf('}', at));
   };
-  // Below the one-row width the tabs move to a second row of their own, across the full width.
-  expect(block('max-width: 1179.98px')).toMatch(/\.shell-nav\s*\{[^}]*grid-column:\s*1 \/ -1/);
-  // On phones they wrap rather than scroll out of sight, and a long label wraps between words.
-  expect(block('max-width: 760px')).toMatch(/\.shell-nav__list\s*\{[^}]*flex-wrap:\s*wrap/);
-  expect(block('max-width: 520px')).toMatch(/\.shell-nav__link\s*\{[^}]*white-space:\s*normal/);
-  // Phones hide the source line from sight only: clipped, never display:none, so it stays in the link's name.
-  expect(block('max-width: 520px')).toMatch(/\.shell-nav__source\s*\{[^}]*clip:\s*rect\(0 0 0 0\)/);
-  expect(block('max-width: 520px')).not.toMatch(/\.shell-nav__source\s*\{[^}]*display:\s*none/);
-  // The assignments slot is budgeted on every view (no :has() or view-dependent rule), so the header keeps its height.
-  expect(css).not.toMatch(/:has\(/);
-});
-
-test('S2 the assignments slot stays just before the theme switch, inside the header actions', () => {
-  render(<App pollMs={60_000} />);
-  const radios = within(screen.getByRole('banner')).getByRole('radiogroup', { name: 'Colour theme' });
-  const slot = radios.previousElementSibling;
-  expect(slot).toHaveClass('shell-header__assignments');
-  expect(slot?.parentElement).toHaveClass('shell-header__actions');
+  expect(css).not.toMatch(/shell-nav__scroll|mask-image/);
+  expect(rule('.shell-nav')).not.toMatch(/overflow|wrap/); // an overflow would also clip the menu
+  expect(rule('.shell-research__menu')).not.toMatch(/display:/); // `hidden` must win
+  expect(rule('.shell-header .lab-seg__opt')).toMatch(/min-height:\s*32px/);
+  expect(css).not.toMatch(/\.shell-nav__note\s*\{[^}]*(display:\s*none|clip)/);
+  // The tagline goes only below 360 px.
+  expect([...css.matchAll(/\.shell-tagline\s*\{\s*display:\s*none/g)]).toHaveLength(1);
+  expect(css.slice(css.indexOf('@media (max-width: 359.98px)'))).toMatch(/\.shell-tagline\s*\{\s*display:\s*none/);
 });
 
 test('S1 the inline start-up script in index.html restores the same key, and only light or dark (no drift from theme.ts)', () => {

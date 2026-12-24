@@ -1,5 +1,5 @@
-// Plotly adapter for Advance plasma. The same figure as transport/PlotlyChart (role="img" chart, aria-label, visible
-// text summary), but without Plotly's toolbar (V10, D-063): its eight buttons were tab stops between the replay
+// Plotly adapter for Plasma simulations: a role="img" chart with an aria-label and a text summary for screen readers
+// (visible only if the chart cannot be drawn), without Plotly's toolbar (V10, D-063): its eight buttons were tab stops between the replay
 // controls and the rest of the page. jsdom has no WebGL/canvas: tests mock 'plotly.js-dist-min'.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Callout, plotConfig, type PlotLayout } from '../../design';
@@ -30,7 +30,7 @@ export interface PlotlyChartProps {
   layout: PlotLayout;
   /** Accessible name of the chart image. */
   ariaLabel: string;
-  /** Text equivalent of the chart, rendered visibly under it. */
+  /** Text equivalent of the chart. */
   summary: string;
 }
 
@@ -62,12 +62,12 @@ export function PlotlyChart({ data, layout, ariaLabel, summary }: PlotlyChartPro
   return (
     <figure className="lg-figure">
       <div ref={ref} className="lg-chart" role="img" aria-label={ariaLabel} aria-describedby={`${id}-summary`} />
-      <figcaption id={`${id}-summary`} className="lg-figure__summary">
+      <figcaption id={`${id}-summary`} className={error ? 'lg-figure__summary' : 'lab-visually-hidden'}>
         {summary}
       </figcaption>
       {error && (
         <Callout tone="warn" title="Chart could not be drawn">
-          {error} The text summary above and the tables below carry the same numbers.
+          {error} The text above carries the latest numbers.
         </Callout>
       )}
     </figure>

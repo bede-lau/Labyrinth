@@ -1,10 +1,11 @@
-// Advance plasma (task 06, L9–L10). Reads the shared live status (lib/liveStatus.ts, one poller for
+// Plasma simulations (task 06, L9–L10; D-066). Reads the shared live status (lib/liveStatus.ts, one poller for
 // the whole app). LIVE appears ONLY when the API reports mode "live" on a current, valid answer; every
 // other state plays saved evidence and says so. Launch needs a fresh idle (or settled fallback) snapshot
 // + the budget guard's approval + an explicit confirmation of the exact slot cost, and locks after one
 // POST. Terminate stays available whenever a session may still be billing, and every unconfirmed
 // termination is a loud alert. The status, alerts and controls never depend on the evidence below them:
-// the worker list, the live chart and the replay each sit in their own error boundary (FE2-1).
+// the worker list, the live chart and the replay each sit in their own error boundary (FE2-1). The launch panel
+// folds away only while live runs are unavailable and nothing may be billing (launchPanelFolds, D-066).
 import {
   Component,
   useEffect,
@@ -56,7 +57,9 @@ import {
   canLaunch,
   canTerminate,
   clockAdvance,
+  guardLine,
   launchBlockedReason,
+  launchPanelFolds,
   modeView,
   overlapClaim,
   provenanceIsLive,
@@ -142,7 +145,7 @@ export const PENDING_TIP =
 /** V2 (D-063): the words this view uses, in plain language. */
 export const ADVANCE_GLOSSARY: readonly GlossaryEntry[] = [
   { term: 'GX', meaning: 'A plasma turbulence simulation that runs on GPUs. A live GX run is what this page can launch.' },
-  { term: 'stella, GENE', meaning: 'Two established turbulence codes. Their saved results for the same case are what the replay plays.' },
+  { term: 'stella, GENE', meaning: 'Two established turbulence codes. Their saved results for the same bean-shaped slice of plasma are what the replay plays.' },
   { term: 'Flux tube', meaning: 'A thin slice of plasma that follows one magnetic field line. Each GPU simulates one: the bean-shaped or the triangular one.' },
   { term: 'Q (Q_gB,i)', meaning: 'Ion heat flux: how fast heat leaks out of the plasma, in standard (gyro-Bohm) units. Higher means more heat lost.' },
   { term: 't (a/v_th,i)', meaning: 'Simulation time, counted in the time an ion takes to cross the plasma radius (about a microsecond for W7-X-like parameters).' },
@@ -152,7 +155,6 @@ export const ADVANCE_GLOSSARY: readonly GlossaryEntry[] = [
   { term: 'Pending', meaning: PENDING_TIP },
   { term: 'Unrehearsed', meaning: 'The live run has never been tested end to end, so only saved results are shown.' },
 ];
-
 
 export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false }: LiveViewProps = {}) {
   const live = useLiveStatus(pollMs);
@@ -234,6 +236,11 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
       body: `The request left this page but its outcome is unknown, so GPUs may be billing until a current status shows the mode. Use Terminate if in doubt, and ${DASHBOARD}`,
     });
   }
+  const folds = launchPanelFolds(live, {
+    terminateEnabled,
+    busy: alerts.length > 0 || dialog !== null || dialogClosed !== null || launch !== null || terminating > 0 || shownTerminate !== null,
+  });
+  const rehearsal = saved.status === 'ready' && savedRunQualified(saved.run) ? saved : null;
   const retry = termFailed || problem?.marker === 'TERMINATE FAILED';
 
   const closeDialog = (why: string | null) => {
@@ -310,126 +317,162 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
   );
 
   const provenance = data?.provenance;
+  const comparison = liveComparison(live);
+  // The API's raw text, one level below the plain line that stands for it.
+  const apiWords =
+    data && !statusProblem && danger?.kind !== 'stop-unconfirmed' && plainUnavailable(data)
+      ? data.reason
+      : live.status === 'unreachable' && !danger && live.cause !== 'stale'
+        ? live.message
+        : null;
 
   return (
-    <div className="lg-view" data-split={!isLiveNow && !data?.workers.length && alerts.length === 0}>
-      <Panel
-        title="Nonlinear GX on two A100s"
-        subtitle="Each GPU advances one local flux tube independently. Launch requires cost confirmation."
-        status={
-          <div className="lg-pills" data-testid="mode-pills">
-            {mv.pills.map((p) => (
-              <StatusPill key={`${p.status}:${p.text}`} status={p.status} size="md">
-                {p.text}
-              </StatusPill>
-            ))}
-            {provenance && (
-              <ProvenanceBadge provenance={provenance} subject="live GX status" live={provenanceIsLive(live, Date.now())} />
-            )}
-          </div>
-        }
-      >
-        {alerts.length > 0 && (
-          <div className="lg-alerts">
-            {alerts.map((a, i) => (
-              <Alert
-                key={a.kind}
-                className="lg-alert"
-                title={a.title}
-                reason={a.reason}
-                announce={!(shellAnnouncesDanger && danger?.kind === a.kind && danger.detail === a.reason)}
-                action={i === 0 ? terminateButton : undefined}
-              >
-                {a.body}
-              </Alert>
-            ))}
-          </div>
-        )}
-
-        <div className="lg-banner" data-tone={mv.tone} data-live={isLiveNow} data-testid="mode-banner">
-          <Icon name={mv.icon} size={18} className="lg-banner__icon" />
-          <div className="lg-banner__text">
-            <p className="lg-banner__title">{mv.title}</p>
-            <p className="lg-banner__body">
-              {live.status === 'ready'
-                ? statusProblem || danger?.kind === 'stop-unconfirmed'
-                  ? 'The API reason is quoted in the alert above. This label stays until the API reports the termination as confirmed.'
-                  : plainUnavailable(live.data) ?? live.data.reason
-                : live.status === 'connecting'
-                  ? 'Waiting for the first status poll.'
-                  : danger || live.cause === 'stale'
-                    ? `${live.message}. Polling continues; this page updates as soon as the API answers again.`
-                    : `${live.message}. No backend is answering (static replay build), so nothing can be launched from here.`}
-            </p>
-            {data && data.fallback.label && <p className="lg-banner__body lg-banner__fallback">{data.fallback.label}</p>}
-            {data && !statusProblem && danger?.kind !== 'stop-unconfirmed' && plainUnavailable(data) && (
-              <details className="lg-more" data-testid="api-reason">
-                <summary>Why? (the API's own words)</summary>
-                <p>{data.reason}</p>
-              </details>
-            )}
-          </div>
+    <div className="lg-view">
+      <header className="lg-head">
+        <div>
+          <h2 className="lg-head__title">Plasma simulations</h2>
+          <p className="lg-head__sentence" data-testid="page-sentence">
+            {isLiveNow
+              ? 'A simulation is running now on two cloud GPUs. The chart shows its newest results.'
+              : `${
+                  rehearsal ? 'Saved results from an earlier test run' : 'Saved results from two simulation codes'
+                }, played back.${live.status === 'connecting' ? '' : zeroCost ? ' Nothing is running.' : ' This is not a live run.'}`}
+          </p>
         </div>
-
-        <BudgetLine live={live} />
-
-        <div className="lg-actions">
-          <button
-            ref={launchRef}
-            type="button"
-            className="lg-btn lg-btn--primary"
-            disabled={!launchEnabled}
-            aria-describedby={!launchEnabled && launch?.outcome !== 'pending' ? 'lg-launch-why' : undefined}
-            onClick={openDialog}
-          >
-            {launch?.outcome === 'pending' ? 'Launching…' : 'Launch live slot…'}
-          </button>
-          {alerts.length === 0 && terminateButton}
-          {!launchEnabled && launch?.outcome !== 'pending' && (
-            <span id="lg-launch-why" className="lg-why">
-              Launch disabled: {launchWhy}
-            </span>
+        <div className="lg-pills" data-testid="mode-pills">
+          {mv.pills.map((p) => (
+            <StatusPill key={`${p.status}:${p.text}`} status={p.status} size="md">
+              {p.text}
+            </StatusPill>
+          ))}
+          {provenance && (
+            <ProvenanceBadge provenance={provenance} subject="live GX status" live={provenanceIsLive(live, Date.now())} />
           )}
         </div>
-        {dialogClosed && (
-          <p className="lg-msg" role="status" aria-label="Launch confirmation closed" data-ok="false">
-            Launch confirmation closed, nothing was sent: {dialogClosed}
-          </p>
-        )}
-        {launch && (launch.outcome === 'accepted' || launch.outcome === 'refused') && (
-          <p className="lg-msg" role={launch.outcome === 'accepted' ? 'status' : 'alert'} data-ok={launch.outcome === 'accepted'}>
-            {launch.outcome === 'accepted' ? 'Launch accepted: ' : 'Launch refused: '}
-            {launch.text.replace(/^launch refused:\s*/i, '')}
-          </p>
-        )}
-        {launch?.outcome === 'unknown' && live.launchPhase !== 'unknown' && live.status === 'ready' && (
-          <p className="lg-msg" role="status" data-ok="false">
-            Launch outcome unknown ({launch.text}); the status received since reports mode "{live.data.mode}".
-          </p>
-        )}
-        {shownTerminate?.confirmed && (
-          <p className="lg-msg" role="status" data-ok="true">
-            Terminate confirmed: {shownTerminate.reason}
-          </p>
-        )}
-        {dialog && <ConfirmLaunch budget={dialog} onCancel={() => closeDialog(null)} onConfirm={doLaunch} />}
-        <Glossary entries={ADVANCE_GLOSSARY} />
-      </Panel>
+      </header>
 
-      {/* FE2-1: everything below reads evidence; a failure there must never take the controls above with it. */}
+      {/* FE2-1: the sections that read evidence sit in their own boundaries; a failure there never takes the controls with it. */}
+      {isLiveNow && data ? (
+        <SectionBoundary what="the live chart" resetKey={data.workers}>
+          <LiveChart workers={data.workers} comparison={comparison} />
+        </SectionBoundary>
+      ) : (
+        <SectionBoundary what="the replay" resetKey={`${transport.status}|${saved.status}`}>
+          <ReplayPanel saved={saved} transport={transport} autoPlay={autoPlay} pill={!mv.pills.some((p) => p.status === 'replay')} />
+        </SectionBoundary>
+      )}
+
+      {/* One element in both states, so a status change never remounts a control. Open, it has no visible summary: it cannot be closed. */}
+      <details className="lg-launch" data-testid="launch-panel" data-folds={folds} open={!folds}>
+        <summary hidden={!folds}>
+          <strong>Live runs: unavailable</strong> <span className="lab-num">{guardLine(live)}</span>
+        </summary>
+        <Panel
+          title="Nonlinear GX on two A100s"
+          subtitle="Each GPU advances one local flux tube independently. Launch requires cost confirmation."
+        >
+          {alerts.length > 0 && (
+            <div className="lg-alerts">
+              {alerts.map((a, i) => (
+                <Alert
+                  key={a.kind}
+                  className="lg-alert"
+                  title={a.title}
+                  reason={a.reason}
+                  announce={!(shellAnnouncesDanger && danger?.kind === a.kind && danger.detail === a.reason)}
+                  action={i === 0 ? terminateButton : undefined}
+                >
+                  {a.body}
+                </Alert>
+              ))}
+            </div>
+          )}
+
+          <div className="lg-banner" data-tone={mv.tone} data-live={isLiveNow} data-testid="mode-banner">
+            <Icon name={mv.icon} size={18} className="lg-banner__icon" />
+            <div className="lg-banner__text">
+              <p className="lg-banner__title">{mv.title}</p>
+              <p className="lg-banner__body">
+                {live.status === 'ready'
+                  ? statusProblem || danger?.kind === 'stop-unconfirmed'
+                    ? 'The API reason is quoted in the alert above. This label stays until the API reports the termination as confirmed.'
+                    : plainUnavailable(live.data) ?? live.data.reason
+                  : live.status === 'connecting'
+                    ? 'Waiting for the first status poll.'
+                    : danger || live.cause === 'stale'
+                      ? `${live.message}. Polling continues; this page updates as soon as the API answers again.`
+                      : 'No backend is answering (static replay build), so nothing can be launched from here.'}
+              </p>
+              {data && data.fallback.label && <p className="lg-banner__body lg-banner__fallback">{data.fallback.label}</p>}
+              {apiWords && (
+                <details className="lg-more" data-testid="api-reason">
+                  <summary>Why? (the API's own words)</summary>
+                  <p>{apiWords}</p>
+                </details>
+              )}
+            </div>
+          </div>
+
+          <BudgetLine live={live} />
+
+          <div className="lg-actions">
+            <button
+              ref={launchRef}
+              type="button"
+              className="lg-btn lg-btn--primary"
+              disabled={!launchEnabled}
+              aria-describedby={!launchEnabled && launch?.outcome !== 'pending' ? 'lg-launch-why' : undefined}
+              onClick={openDialog}
+            >
+              {launch?.outcome === 'pending' ? 'Launching…' : 'Launch live slot…'}
+            </button>
+            {alerts.length === 0 && terminateButton}
+            {!launchEnabled && launch?.outcome !== 'pending' && (
+              <span id="lg-launch-why" className="lg-why">
+                Launch disabled: {launchWhy}
+              </span>
+            )}
+          </div>
+          {dialogClosed && (
+            <p className="lg-msg" role="status" aria-label="Launch confirmation closed" data-ok="false">
+              Launch confirmation closed, nothing was sent: {dialogClosed}
+            </p>
+          )}
+          {launch && (launch.outcome === 'accepted' || launch.outcome === 'refused') && (
+            <p className="lg-msg" role={launch.outcome === 'accepted' ? 'status' : 'alert'} data-ok={launch.outcome === 'accepted'}>
+              {launch.outcome === 'accepted' ? 'Launch accepted: ' : 'Launch refused: '}
+              {launch.text.replace(/^launch refused:\s*/i, '')}
+            </p>
+          )}
+          {launch?.outcome === 'unknown' && live.launchPhase !== 'unknown' && live.status === 'ready' && (
+            <p className="lg-msg" role="status" data-ok="false">
+              Launch outcome unknown ({launch.text}); the status received since reports mode "{live.data.mode}".
+            </p>
+          )}
+          {shownTerminate?.confirmed && (
+            <p className="lg-msg" role="status" data-ok="true">
+              Terminate confirmed: {shownTerminate.reason}
+            </p>
+          )}
+          {dialog && <ConfirmLaunch budget={dialog} onCancel={() => closeDialog(null)} onConfirm={doLaunch} />}
+          {!isLiveNow && !rehearsal && (
+            <p className="lg-note" data-testid="no-gx-run">
+              No GX run is shown: none is live, and {noGxRunBecause(live, saved)}.
+            </p>
+          )}
+          <Glossary entries={ADVANCE_GLOSSARY} />
+        </Panel>
+      </details>
+
       {data && data.workers.length > 0 && (
         <SectionBoundary what="the worker list" resetKey={data}>
           <Workers status={data} live={isLiveNow} clocks={clocks} />
         </SectionBoundary>
       )}
-
-      {isLiveNow && data ? (
-        <SectionBoundary what="the live chart" resetKey={data.workers}>
-          <LiveChart workers={data.workers} comparison={liveComparison(live)} />
-        </SectionBoundary>
-      ) : (
-        <SectionBoundary what="the replay" resetKey={`${transport.status}|${saved.status}`}>
-          <ReplayPanel live={live} saved={saved} transport={transport} autoPlay={autoPlay} billing={!zeroCost} />
+      {/* The live comparison (T13, D-024), with the archive table's honesty rules (including the inconsistency warning). */}
+      {isLiveNow && comparison && (
+        <SectionBoundary what="the live comparison" resetKey={comparison}>
+          <LiveComparisonPanel comparison={comparison} headingLevel={3} />
         </SectionBoundary>
       )}
     </div>
@@ -449,7 +492,7 @@ class SectionBoundary extends Component<{ what: string; resetKey?: unknown; chil
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.warn(`[labyrinth] Advance plasma: ${this.props.what} failed to render`, error, info.componentStack);
+    console.warn(`[labyrinth] Plasma simulations: ${this.props.what} failed to render`, error, info.componentStack);
   }
 
   componentDidUpdate(prev: { resetKey?: unknown }) {
@@ -462,7 +505,7 @@ class SectionBoundary extends Component<{ what: string; resetKey?: unknown; chil
     return (
       <Callout tone="warn" title={`${what.charAt(0).toUpperCase()}${what.slice(1)} could not be displayed`}>
         <p className="lab-mono lg-broken__message">{this.state.error.message}</p>
-        <p>The status, the alerts and Terminate above are not affected.</p>
+        <p>The status, the alerts and Terminate are not affected.</p>
       </Callout>
     );
   }
@@ -569,7 +612,6 @@ function Workers({ status, live, clocks }: { status: LiveStatus; live: boolean; 
   const pill = workersPill(status, live);
   return (
     <Panel
-      eyebrow="Advance plasma"
       title={live ? 'Workers (live)' : `Workers (${status.mode}, not live)`}
       subtitle="Device IDs as reported by each worker; sim clocks and samples in archive units after conversion."
       status={<StatusPill status={pill.status}>{pill.text}</StatusPill>}
@@ -671,8 +713,7 @@ function LiveChart({ workers, comparison }: { workers: LiveWorker[]; comparison:
   );
   const fig = useMemo(() => playFigure(series, null, theme), [series, theme]);
   return (
-    <>
-    <Panel eyebrow="Advance plasma" title="New GX flux samples (live, archive units)" status={<StatusPill status="live">LIVE</StatusPill>} headingLevel={3}>
+    <Panel title="New GX flux samples (live, archive units)" status={<StatusPill status="live">LIVE</StatusPill>} headingLevel={3}>
       <PlotlyChart data={fig.data} layout={fig.layout} ariaLabel="Live chart: new GX ion heat flux samples for both tubes versus time, archive units" summary={fig.summary} />
       <p className="lg-note">
         Q in <Unit unit={FLUX_UNIT} />, t in <Unit unit={TIME_UNIT} />.
@@ -683,10 +724,6 @@ function LiveChart({ workers, comparison }: { workers: LiveWorker[]; comparison:
         </p>
       )}
     </Panel>
-    {/* D-050: the Validation route that held Check transport is gone, so the live comparison (T13, D-024) is shown here,
-        with the archive table's honesty rules (including the inconsistency warning). */}
-    {comparison && <LiveComparisonPanel comparison={comparison} eyebrow="Advance plasma · live comparison" headingLevel={3} />}
-    </>
   );
 }
 
@@ -707,7 +744,7 @@ function archiveTraces(data: TransportArtifact): { series: PlaySeries[] } | { pr
     if (typeof t.id !== 'string' || !isNumberList(t.t) || !isNumberList(t.Q) || t.t.length !== t.Q.length) {
       return { problem: `traces[${i}] (${t.code} bean) needs an id and number lists t and Q of equal length` };
     }
-    series.push({ id: t.id, name: `${t.code} bean (archive)`, seriesId: t.code, t: t.t, Q: t.Q });
+    series.push({ id: t.id, name: `${t.code} (saved)`, seriesId: t.code, t: t.t, Q: t.Q });
   }
   return { series };
 }
@@ -722,58 +759,52 @@ function noGxRunBecause(live: LiveState, saved: SavedRunState): string {
   return id === null ? 'no qualified GX rehearsal is recorded' : `saved run ${id} is named, but the API does not report the service as qualified`;
 }
 
+/** The saved evidence. `pill`: carry the Replay pill here, when the page head shows none (never two). */
 function ReplayPanel({
-  live,
   saved,
   transport,
   autoPlay,
-  billing,
+  pill,
 }: {
-  live: LiveState;
   saved: SavedRunState;
   transport: ArtifactState<TransportArtifact>;
   autoPlay?: boolean;
-  /**
-   * GPUs may be billing: the mode pills do not show "Replay · $0" (a danger, a launch that may be running, a
-   * listed session). The replay costs nothing, but "$0" is not shown beside that (DESIGN.md §5).
-   */
-  billing: boolean;
+  pill: boolean;
 }) {
   const archive = useMemo(() => (transport.status === 'ready' ? archiveTraces(transport.data) : null), [transport]);
+  const lead = <p>Heat leaking out of the plasma over time. Higher means more heat lost.</p>;
 
   if (saved.status === 'ready' && savedRunQualified(saved.run)) {
     const series = savedRunSeries(saved.run);
     const devices = saved.run.phases.flatMap((p) => p.workers.map((w) => `GPU ${w.gpuIndex} ${w.deviceId}`));
     return (
-      <Panel eyebrow="Advance plasma" title="Replay: saved GX rehearsal" status={<StatusPill status="rehearsal" />} headingLevel={3}>
+      <section className="lab-panel lg-evidence" aria-label="Replay: saved GX rehearsal">
+        <div className="lg-evidence__head">
+          {lead}
+          <StatusPill status="rehearsal" />
+        </div>
         <Playback kind="rehearsal" label={`saved GX rehearsal run ${saved.id}`} series={series} autoPlay={autoPlay}>
           <p className="lg-note">
             Recorded rehearsal, not live. Checks: initialization ✓, checkpoint continuation ✓, distinct devices ✓, overlapping
             execution ✓. Devices recorded: <span className="lab-mono">{[...new Set(devices)].join(', ')}</span>.
           </p>
         </Playback>
-      </Panel>
+      </section>
     );
   }
 
-  const because = noGxRunBecause(live, saved);
-  // V6 (D-063): why the archive plays is said once, in the subtitle (and the banner's fallback label), not again here.
-  const label = 'archived stella/GENE evidence';
   return (
-    <Panel
-      title="Replay: archived stella and GENE bean traces"
-      subtitle={`${billing ? 'Saved evidence played back.' : 'Saved evidence played back at $0.'} No GX run is shown: none is live, and ${because}.`}
-      // V6 (D-063): "Replay · $0" is the mode pill's (above); this panel's pill names the evidence only. The subtitle
-      // still says "at $0" only beside that mode pill (REPLAY_PILL, DESIGN.md §5).
-      status={<StatusPill status="replay">Replay</StatusPill>}
-      headingLevel={3}
-    >
+    <section className="lab-panel lg-evidence" aria-label="Replay: archived stella and GENE bean traces">
+      <div className="lg-evidence__head">
+        {lead}
+        {pill && <StatusPill status="replay">Replay</StatusPill>}
+      </div>
       {saved.status === 'error' && (
         <Callout tone="warn" title={`Saved run ${saved.id} could not be loaded — playing archived evidence instead`}>
           {saved.message}
         </Callout>
       )}
-      {saved.status === 'ready' && !savedRunQualified(saved.run) && (
+      {saved.status === 'ready' && (
         <Callout tone="warn" title={`Saved run ${saved.id} did not pass every check — not played`}>
           A saved run is labelled a GX rehearsal only when initialization, continuation, distinct devices and overlap all
           verified (D-018).
@@ -784,14 +815,14 @@ function ReplayPanel({
           <p className="lab-mono lg-broken__message">{archive.problem}</p>
         </Callout>
       ) : archive ? (
-        <Playback kind="replay" label={label} series={archive.series} autoPlay={autoPlay} />
+        <Playback kind="replay" label="archived stella/GENE evidence" series={archive.series} autoPlay={autoPlay} />
       ) : transport.status === 'error' ? (
         <Callout tone="warn" title={`${transport.file} failed to load`}>
           {transport.message}
         </Callout>
       ) : (
-        <p className="lg-note">Loading archived evidence…</p>
+        <p className="lg-note">Loading saved results…</p>
       )}
-    </Panel>
+    </section>
   );
 }

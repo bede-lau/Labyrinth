@@ -1,6 +1,16 @@
-/* Advance plasma (live GX) view. Tokens only. Prefix: lg-. */
+/* Plasma simulations (live GX) view. Tokens only. Prefix: lg-. */
 .lg-view { display: flex; flex-direction: column; gap: var(--lab-space-4); min-width: 0; }
 .lg-view .lab-callout { margin-top: var(--lab-space-3); }
+.lg-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--lab-space-2) var(--lab-space-4); }
+.lg-head__title { font-size: var(--lab-font-size-2xl); line-height: var(--lab-line-height-2xl); font-weight: var(--lab-font-weight-bold); letter-spacing: -0.025em; }
+.lg-head__sentence { margin-top: var(--lab-space-1); color: var(--lab-color-text-muted); }
+.lg-evidence { display: flex; flex-direction: column; gap: var(--lab-space-3); padding: var(--lab-space-4) var(--lab-space-5) var(--lab-space-5); }
+.lg-evidence__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lab-space-2); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); }
+/* The launch panel. Its summary shows only while the panel may fold; the browser's own summary rule can outrank [hidden]. */
+.lg-launch > summary[hidden] { display: none; }
+.lg-launch > summary { min-height: 44px; padding: var(--lab-space-3) var(--lab-space-4); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); }
+.lg-launch > summary strong { color: var(--lab-color-text); }
+.lg-launch[data-folds='true'] > .lab-panel { margin-top: var(--lab-space-2); }
 /* A section that failed to render, or a file with an unexpected shape: the message may be one long token. */
 .lg-broken__message { overflow-wrap: anywhere; }
 .lg-pills { display: flex; flex-wrap: wrap; gap: var(--lab-space-2); align-items: center; justify-content: flex-end; }
@@ -107,27 +117,12 @@
 
 /* Playback */
 .lg-play { display: flex; flex-direction: column; gap: var(--lab-space-3); }
-.lg-play__head { display: flex; align-items: center; gap: var(--lab-space-3); flex-wrap: wrap; }
-.lg-play__label { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); font-weight: var(--lab-font-weight-semibold); }
 .lg-play__controls { display: flex; align-items: center; gap: var(--lab-space-3); flex-wrap: wrap; }
 .lg-scrub { display: flex; align-items: center; gap: var(--lab-space-2); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); flex: 1 1 14rem; }
 .lg-scrub input { flex: 1; accent-color: var(--lab-color-accent); min-width: 8rem; }
-.lg-play__stats { display: flex; flex-wrap: wrap; gap: var(--lab-space-4) var(--lab-space-8); }
-
-
-/* Control column and replay instrument share a row only when both have useful working width. */
-@media (min-width: 1280px) {
-  .lg-view[data-split='true'] {
-    display: grid; grid-template-columns: minmax(19rem, 0.9fr) minmax(0, 1.65fr); align-items: start;
-  }
-}
-.lg-play__controls { padding-block: var(--lab-space-3); border-block: 1px solid var(--lab-color-border); }
-.lg-play__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--lab-space-3); }
-.lg-play__stats .lab-stat__number { font-size: var(--lab-font-size-2xl); }
-
-.lg-play__stats { border-top: 1px solid var(--lab-color-border); padding-top: var(--lab-space-3); }
 @media (max-width: 760px) {
   .lg-view .lab-panel__meta { margin-left: 0; justify-content: flex-start; }
+  .lg-pills { justify-content: flex-start; }
   .lg-scrub { order: 1; flex-basis: 100%; }
 }
 

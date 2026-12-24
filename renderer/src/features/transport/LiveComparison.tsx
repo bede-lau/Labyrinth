@@ -12,12 +12,10 @@ import { FLUX_UNIT, MIN_N_EFF, TIME_UNIT, comparisonClaim, liveWindowRows, margi
 
 export interface LiveComparisonPanelProps {
   comparison: LiveComparison;
-  /** The panel's eyebrow: the view it sits in. */
-  eyebrow?: string;
   headingLevel?: 2 | 3 | 4;
 }
 
-export function LiveComparisonPanel({ comparison: c, eyebrow = 'Advance plasma', headingLevel = 2 }: LiveComparisonPanelProps) {
+export function LiveComparisonPanel({ comparison: c, headingLevel = 2 }: LiveComparisonPanelProps) {
   const id = useId();
   const claim = comparisonClaim(c);
   const rows = liveWindowRows(c);
@@ -26,7 +24,6 @@ export function LiveComparisonPanel({ comparison: c, eyebrow = 'Advance plasma',
 
   return (
     <Panel
-      eyebrow={eyebrow}
       headingLevel={headingLevel}
       title="Live comparison: new GX bean samples vs the stella and GENE archives"
       subtitle={`Computed by the backend from every bean sample of this session (archive units), with the archive table's window statistics plus a TOST equivalence test against each archive trace, on ${

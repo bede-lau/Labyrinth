@@ -31,7 +31,7 @@ const answer = async (api: Api) => {
 };
 const serve = (api: Api) => vi.stubGlobal('fetch', vi.fn(() => answer(api)));
 
-/** The panel as Advance plasma mounts it: only for the comparison liveComparison() lets through. */
+/** The panel as Plasma simulations mounts it: only for the comparison liveComparison() lets through. */
 function Host({ livePollMs }: { livePollMs: number }) {
   const c = liveComparison(useLiveStatus(livePollMs));
   return c ? <LiveComparisonPanel comparison={c} /> : null;

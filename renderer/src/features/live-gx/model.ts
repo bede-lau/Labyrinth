@@ -1,6 +1,6 @@
-// Advance plasma (live GX) — pure mode/permission logic, clock tracking and playback series.
+// Plasma simulations (live GX) — pure mode/permission logic, clock tracking and playback series.
 // The danger rules and the mode -> pill mapping are shared with the header: lib/liveStatus.ts.
-import type { IconName, SeriesId, StatusKind } from '../../design';
+import { formatNumber, type IconName, type SeriesId, type StatusKind } from '../../design';
 import {
   fallbackCause,
   isLive,
@@ -231,6 +231,35 @@ export function canTerminate(s: LiveState, local: LocalSessionFlags): boolean {
   if (s.status === 'ready') return sessionMayBeBilling(s.data);
   if (s.status === 'unreachable') return s.lastKnown !== undefined && sessionMayBeBilling(s.lastKnown.data);
   return false;
+}
+
+/** What the page itself is showing or doing about a session, beyond the store's status. */
+export interface LaunchPanelActivity {
+  /** Terminate is available: something may still be billing (canTerminate). */
+  terminateEnabled: boolean;
+  /** An alert, an open confirmation, a request in flight or an answer to one that the reader has to see. */
+  busy: boolean;
+}
+
+/**
+ * D-066: the launch panel folds away only while live runs are unavailable (the API says so, or does not answer) and
+ * nothing may be running or billing: no workers, no launch or stop request unresolved, no danger, nothing to report.
+ * A stale status folds only if the last one said "unavailable". In every other state the panel is open.
+ */
+export function launchPanelFolds(s: LiveState, { terminateEnabled, busy }: LaunchPanelActivity): boolean {
+  if (terminateEnabled || busy || s.launchLocked || s.launchPhase !== undefined || liveDanger(s) !== null) return false;
+  if (s.status === 'ready') return s.data.mode === 'unavailable' && !sessionMayBeBilling(s.data);
+  if (s.status !== 'unreachable') return false;
+  return s.cause !== 'stale' || s.lastKnown?.data.mode === 'unavailable';
+}
+
+/** The spending guard's state in one short line, for the folded panel's summary. */
+export function guardLine(s: LiveState): string {
+  if (s.status !== 'ready') return 'Spending guard: not reachable.';
+  const b = s.data.budget;
+  const usd = (v: number) => `$${formatNumber(v, Number.isInteger(v) ? 0 : 2)}`;
+  const spent = b.billedUsd > 0 ? `${usd(b.billedUsd)} billed, ` : '';
+  return `Spending guard: next run ${b.slotFits ? 'approved' : 'blocked'}. ${spent}${usd(b.pendingUsd)} pending of ${usd(b.ceilingUsd)}`;
 }
 
 /* ---- sim clocks ------------------------------------------------------------------------ */
