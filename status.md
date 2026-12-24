@@ -12,7 +12,13 @@
 - The W7-X Model tab is first and default and opens on the former Demo's control panel round the 3D model; `#/demo` opens it. The flat
   schematic is gone, the other controls and sources are under "Model detail". Physics unchanged (tested against the stand-alone run).
 - New: `geometry/guard/` (panel, read-outs, simulation), `geometry/tm5hLoopSim.ts`; the heating switch drains and refills the 3D plasma.
-- Checks: see tasks 01, 09 and 10 VERIFY.md. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- Verification found the heat streams invisible on the light theme and the bottom divertors' heat-change cue lost: both fixed (streams painted
+  dark gold there; rings on all ten thermometers). Not drawn any more: the bottom divertors' streams, a stream's old outline, the "heating on" label.
+- Checks (native Windows): the 1894 faster renderer tests, tsc, build and boundaries at `058f8f1`; the nine slow physics files passed before
+  `074c4e2`, and `flowArrows` again after its later change. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- Reviewed: APPROVE. Verified: tasks 01, 08 and 09 at `058f8f1`, task 10 at `85c6941`, all `Verdict: PASS`.
+- Follow-ups (minor): the heat story says a catcher "glows brighter", on the light theme it looks darker and stronger; `DESIGN.md` does not
+  name the heat-stream colours.
 
 ### 2026-12-22: D-064 — unused code removed
 - Owner: "remove half the code but still make it possible to run; remove as much useless code as you can". 73,555 → about 64,550 lines

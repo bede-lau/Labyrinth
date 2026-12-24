@@ -1442,3 +1442,127 @@ $ style check: every class selector removed from heatfield.css (207 lines), geom
 4. Limits: verify.sh not run; backend rests on the 82 native passes and an empty artifacts/contracts diff; software WebGL only.
 
 Verdict: PASS
+
+## Run 21 — whole task at 074c4e2 (D-065, Demo merged into the W7-X Model; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 074c4e2
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H2 | See TASK.md H2 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H3 | See TASK.md H3 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H4 | See TASK.md H4 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H5 | See TASK.md H5 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H6 | See TASK.md H6 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H7 | Artifact gate with a validator | renderer tests named in TASK.md (ran), including D-065 missing or invalid heat model | the view now names artifacts/heatfield.json in an error above the bare tubes; both cases tested | PASS |
+| H8 | Port reads the artifact and reproduces goldens | heatfield/model.test.ts (ran) | 8 slow-file tests passed; model.ts not edited by D-065 | PASS |
+| H9 | 3D scene | renderer tests named in TASK.md (ran) | Edge: temperature surface, plates, catcher glows, scene toggles drawn (screenshots) | PASS |
+| H10 | Retired panel of the Heat and field view | none | Edge: #/heatfield and #/heat land on #/locate; the panel files stay deleted | PASS (retired: panel removed by D-064) |
+| H11 | Retired panel of the Heat and field view | none | Edge: #/heatfield and #/heat land on #/locate; the panel files stay deleted | PASS (retired: panel removed by D-064) |
+| H12 | Retired panel of the Heat and field view | none | Edge: #/heatfield and #/heat land on #/locate; the panel files stay deleted | PASS (retired: panel removed by D-064) |
+| H13 | Play, pause, reset, speed; no autoplay under reduced motion | playback.test.tsx, GeometryView.test.tsx H13 (ran); the reduced-motion test covers only the W7-X today scenario | Edge with reducedMotion reduce: the view started by itself, clock 0:01 to 0:10 with no click; no Simulation speed selector in the ECRH view. Pause froze every read-out | FAIL: the default view autoplays under reduced motion, which the outcome forbids (Findings 1) |
+| H14 | Retired panel of the Heat and field view | none | Edge: #/heatfield and #/heat land on #/locate; the panel files stay deleted | PASS (retired: panel removed by D-064) |
+| H15 | Control loop cycle, predicted beside achieved | ControlLoop.test.tsx, loopPolicy.test.ts (ran) | Edge: loop switch changes field, coil currents and forecast; ControlLoop.tsx edit only lets the panel own the switch | PASS |
+| H16 | Retired panel of the Heat and field view | none | Edge: #/heatfield and #/heat land on #/locate; the panel files stay deleted | PASS (retired: panel removed by D-064) |
+| H17 | Radiative edge actuator | test_H4 and test_H5 seeding tests, loopPolicy, scenarioRegime, ControlLoop tests (ran) | Edge: seeding At the ceiling mid-run lowered TM5h, Off again after Restart | PASS |
+| H18 | Error field and its correction | backend and renderer tests named in TASK.md (ran) | Edge: the Full correction was seen checked on W7-X today after the switch from ECRH (not read on Full heating); the ECRH lock on Trim only rests on the G14 unit test in GeometryView.test.tsx | PASS |
+| H19 | See TASK.md H19 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H20 | Wetted area and its consequences | test_H20, model.test, scenarioRegime, loopHeadless, GeometryView tests (ran) | components.test.tsx not run (unchanged by D-065) | PASS |
+| H21 | See TASK.md H21 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H22 | See TASK.md H22 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H23 | See TASK.md H23 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H24 | See TASK.md H24 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H25 | See TASK.md H25 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H26 | See TASK.md H26 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H27 | See TASK.md H27 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H28 | See TASK.md H28 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| H29 | See TASK.md H29 | test_heatfield.py test(s) named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short  -> 074c4e2 ; (clean before this record was appended)
+verify.sh NOT run (native Windows, no WSL).
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=1 <files>   (three separate runs)
+ loopPolicy, ControlLoop, scenarioRegime, loopHeadless:   Test Files 4 passed (4)    Tests 35 passed (35)
+ heatfield/model, heatedEdge, flowArrows, particleTracks: Test Files 4 passed (4)    Tests 44 passed (44)
+ all other geometry, geometry/guard, heatfield tests and shell/App: Test Files 34 passed (34)   Tests 350 passed (350)
+$ npx tsc --noEmit -p .   -> exit 0
+$ cd main; python -m pytest -q -p winsig -p no:cacheprovider tests/test_geometry.py tests/test_heatfield.py
+76 passed in 161.92s (0:02:41)
+$ python scripts/check_boundaries.py -> boundary: OK (277 files scanned)
+$ git diff --stat 6d929c0 074c4e2 -- main contracts artifacts -> (no output)
+$ Edge (playwright, SwiftShader) #/locate, reducedMotion: 'reduce'  (condensed from the script log)
+first read  Experiment time 0:01, model 0.050 s ; 3 s later, no click: 0:10, 0.530 s ; layers: Plasma particles=false
+$ Edge, heating off then W7-X today: Start, clock 3.676 s, D1 147 °C ... ; Power off -> 0.000 s
+$ Full heating (17 MW): Start, 4.876 s, D2 660 °C ... ; Power off ; back to W7-X ECRH: cold, running, loop switch works
+page and console errors []
+```
+### Findings
+1. H13 (tasks/10-heat-field/TASK.md) says no autoplay under prefers-reduced-motion. D-065 makes the W7-X ECRH panel, now the opening view, start by itself and only hide the moving ions (PlasmaExplorer.tsx: stillRef, usePlayback(sim, tm5h !== undefined)). TASK.md was not amended, and no test asserts either behaviour for this scenario (GeometryView.test.tsx:334 renders the W7-X today default). Fix: amend H13 (and say that speed applies to the other heating levels and Restart is the panel's reset), add a reduced-motion test for the panel, then re-verify; or stop the autoplay.
+2. The D-064 retired panels remain absent. Backend rows rest on the pytest run above and unchanged files.
+3. Not run: verify.sh; software WebGL only.
+
+Verdict: FAIL — H13 forbids autoplay under reduced motion, but the opening W7-X ECRH view starts by itself (D-065); TASK.md not amended and no test covers it
+
+## Run 22 — whole task at 85c6941 (H13 amended; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 85c6941
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | See TASK.md H1 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H2 | See TASK.md H2 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H3 | See TASK.md H3 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H4 | See TASK.md H4 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H5 | See TASK.md H5 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H6 | See TASK.md H6 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H7 | Artifact gate with a validator | GeometryView.test.tsx D-065 missing or invalid heat model (ran), types tests (previous run) | product code of the gate unchanged since 074c4e2 | PASS |
+| H8 | Port reads the artifact and reproduces goldens | heatfield/model.test.ts (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run | PASS |
+| H9 | 3D scene | heatfield scene tests (previous run), GeometryView.test.tsx (ran) | screenshots at this commit: temperature surface, plates, ion glows | PASS |
+| H10 | Retired panel of the Heat and field view | none | files identical between 074c4e2 and 85c6941; rests on the previous run: the old routes land on #/locate | PASS (retired: panel removed by D-064) |
+| H11 | Retired panel of the Heat and field view | none | files identical between 074c4e2 and 85c6941; rests on the previous run: the old routes land on #/locate | PASS (retired: panel removed by D-064) |
+| H12 | Retired panel of the Heat and field view | none | files identical between 074c4e2 and 85c6941; rests on the previous run: the old routes land on #/locate | PASS (retired: panel removed by D-064) |
+| H13 | Play, pause, reset, speed; reduced motion, with the ECRH panel exception | GeometryView.test.tsx H13 tests, flowArrows.test.ts, playback.test.tsx (previous run), guard tests (ran) | Edge with reduced motion: panel runs with no click, Pause holds the clock, no speed selector, Restart starts again; same paused instant has no ion dots under reduced motion and has them without; the user can turn on Plasma particles (tracked particles drawn, screenshot); other levels wait for Start | PASS |
+| H14 | Retired panel of the Heat and field view | none | files identical between 074c4e2 and 85c6941; rests on the previous run: the old routes land on #/locate | PASS (retired: panel removed by D-064) |
+| H15 | Control loop cycle, predicted beside achieved | ControlLoop.test.tsx, loopPolicy.test.ts (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run | PASS |
+| H16 | Retired panel of the Heat and field view | none | files identical between 074c4e2 and 85c6941; rests on the previous run: the old routes land on #/locate | PASS (retired: panel removed by D-064) |
+| H17 | Radiative edge actuator | test_H4 and test_H5 seeding tests, loopPolicy, scenarioRegime, ControlLoop tests (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run | PASS |
+| H18 | Error field and its correction | backend and renderer tests named in TASK.md (previous run; GeometryView and flowArrows ran) | product code identical between 074c4e2 and 85c6941; rests on the previous run | PASS |
+| H19 | See TASK.md H19 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H20 | Wetted area and its consequences | test_H20, model.test, scenarioRegime, loopHeadless tests (previous run), GeometryView (ran) | files identical between 074c4e2 and 85c6941; rests on the previous run; components.test.tsx not run (unchanged) | PASS |
+| H21 | See TASK.md H21 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H22 | See TASK.md H22 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H23 | See TASK.md H23 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H24 | See TASK.md H24 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H25 | See TASK.md H25 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H26 | See TASK.md H26 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H27 | See TASK.md H27 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H28 | See TASK.md H28 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| H29 | See TASK.md H29 | test_heatfield.py test(s) named in TASK.md (previous run) | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short  -> 85c6941 ; only the two VERIFY.md records carrying the previous runs
+$ git diff --stat 074c4e2 85c6941 (code): GeometryView.test.tsx, flowArrows.test.ts, guard/GuardPanel.tsx, GuardPanel.test.tsx, HowItWorks.tsx, Readouts.tsx, guard.css
+verify.sh NOT run (native Windows, no WSL).
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=1 GeometryView.test.tsx guard UserTesting.test.tsx   (at 5b50e2f)
+ Test Files  1 failed | 5 passed (6)    Tests  1 failed | 109 passed (110)      (see Findings, the intermittent test)
+$ the same G14 test alone, 5 times: 1 passed each; GeometryView.test.tsx whole, 2 times: 24 passed each
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 GeometryView.test.tsx flowArrows.test.ts   (at 85c6941, started 14:39:54)
+ Test Files  2 passed (2)    Tests  33 passed (33)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (277 files scanned)
+$ Edge (playwright, SwiftShader) #/locate, reducedMotion 'reduce', lines from the script log
+first Experiment time 0:00 ; no click, later Experiment time 1:01 ; particles false ; speed selector 0
+pause Experiment time 2:43 -> Experiment time 2:43 ; particles after user turns on true ; restart Experiment time 0:13
+W7-X today 3 s after choosing: clock 0.000 s start button 1 ; Full heating (17 MW) the same ; errors []
+paused at 0:45, screenshot under 'reduce' then under 'no-preference' (same clock): bright ion dots at the plates only in the second
+$ mutations in a copy of renderer/ artifacts/ contracts/ (removed afterwards)
+M1 reduced motion stops the panel        -> H13 reduced-motion test: 1 failed
+M2 view never asks for still (PlasmaExplorer stillRef = false) -> H13 tests: 3 passed (not caught)
+M3 flowArrows ignores still              -> flowArrows.test.ts: 1 failed, 8 passed
+```
+### Findings
+1. The previous run's H13 finding is resolved: the outcome now states the panel's behaviour and the app matches it.
+2. Test gap (PlasmaExplorer.tsx, stillRef): no test fails when the view stops passing the reduced-motion flag to the 3D flow (mutation M2); jsdom has no WebGL. The browser probe above confirms the wiring at this commit. The particles assertion in the reduced-motion test holds with or without reduced motion, since that layer starts off in the panel anyway.
+3. Intermittent test: in one of the full runs, 'G14 W7-X ECRH 3.6 MW: the control panel round the 3D model' (GeometryView.test.tsx, the D5 output line) read an empty temperature output (expected /^TM5h \d+ °C$/, received ''). It did not recur in 5 single and 3 whole-file runs afterwards. The failing run lasted from 14:37:37 to about 14:38:05, before the brief flowArrows.ts mutation reported at about 14:39, so that does not explain it. Likely cause, from reading the code: the output is filled by a passive effect (PlasmaExplorer.tsx, syncClock) that runs on mount and on every simulation change, and the test can reach the synchronous assertion before React has flushed it after findByRole. That is test timing, not a state the running view can stay in (the outputs are rendered unconditionally). Wrap the assertion in waitFor.
+4. Not run: verify.sh, hardware WebGL; software WebGL only.
+
+Verdict: PASS

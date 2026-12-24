@@ -39,7 +39,7 @@ Frontend:
 | G7–G9, G11–G14 | `renderer/src/features/geometry/*.test.ts(x)` (one or more `test()` per outcome) |
 
 ## Status
-DONE — verified at 9ad2222 (D-064)
+DONE — verified at 058f8f1 (D-065)
 
 Independent verification passed at `628d997` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

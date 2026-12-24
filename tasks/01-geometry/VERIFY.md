@@ -1940,3 +1940,150 @@ verify.sh not run (no WSL).
 2. Rows G1-G6 and G10 rest on the earlier run at 6d929c0 because the diff touches none of their files.
 
 Verdict: PASS
+
+## Run 28 — whole task at 074c4e2 (D-065, Demo merged into the W7-X Model; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 074c4e2
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G2 | Straight-field-line tracer | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G3 | Tracer reproduces stella geometry | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G4 | Artifact tubes, 129 samples | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G5 | Surface and outboard midplane | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G6 | acceptance129 reported | the test_geometry.py test named in TASK.md (ran) | pytest test_geometry and test_heatfield: 76 passed; backend, artifact and contract files unchanged since 6d929c0 | PASS |
+| G7 | Three.js scene | GeometryView.test.tsx (ran) | Edge #/locate: 3D scene with the coloured tube, surface and markers drawn (screenshot) | PASS |
+| G8 | Selector switches scene and inset | GeometryView.test.tsx G8 (ran) | test passes through the shell at #/locate with the new panel | PASS |
+| G9 | Cross-section inset with units | GeometryView.test.tsx G9 (ran) | renderer tests passed; no change to the inset in the D-065 diff | PASS |
+| G10 | Validation panel | none (retired by D-064) | Edge: #/validation and #/demo land on #/locate, no validation panel | PASS (retired: validation panel removed by D-064) |
+| G11 | Heating choice beside Start; W7-X today is the default; Full heating statements | GeometryView.test.tsx G11 (ran); it renders GeometryContent without initialScenario, a default the app no longer uses | Edge: the view opens on W7-X ECRH 3.6 MW, running, with no Start button; the choice sits collapsed under Model detail. After switching the heating off, W7-X today and Full heating each Start, run, lock the choice and Power off; back to ECRH starts cold | FAIL: TASK.md still says W7-X today is the default and the choice sits beside Start (Findings 1) |
+| G12 | TM5h weak spot, live values and table | MiddleTargetStatus.test.tsx, middleTarget.test.ts, GeometryView.test.tsx (ran) | Edge: today and Full heating run with their balance labels; no edit to the G12 table code in the diff | PASS |
+| G13 | Manual seeding lever | SeedingControl.test.tsx, GeometryView.test.tsx G13 (ran) | Edge (ECRH): disabled with the loop on; At the ceiling mid-run took D5 from 739 to 438 °C; Restart returned it to Off | PASS |
+| G14 | Control loop protects TM5h with a field change | tm5hLoop.test.ts, tm5hLoopSim.test.ts, Tm5hLoopPanel.test.tsx, guard tests (ran) | own Python from the Gao fits: 5u settles 740.6 °C off and 575.7 °C on, crosses 650 °C at 123.6 s. Edge: countdown 2:04; D1-D5 labels equal the top thermometers in every state read; 741 to 576 °C; coils 0 to 480 A, coil colours on the model match the signs (screenshot); the field-change card rests on FieldChangeCard.test.tsx, not probed in the browser; two mutations fail tm5hLoopSim tests | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short  -> 074c4e2 ; (clean before this record was appended)
+verify.sh NOT run (native Windows, no WSL).
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=1 <files>   (three separate runs)
+ loopPolicy, ControlLoop, scenarioRegime, loopHeadless:   Test Files 4 passed (4)    Tests 35 passed (35)
+ heatfield/model, heatedEdge, flowArrows, particleTracks: Test Files 4 passed (4)    Tests 44 passed (44)
+ all other geometry, geometry/guard, heatfield tests and shell/App: Test Files 34 passed (34)   Tests 350 passed (350)
+$ npx tsc --noEmit -p .   -> exit 0
+$ cd main; python -m pytest -q -p winsig -p no:cacheprovider tests/test_geometry.py tests/test_heatfield.py
+76 passed in 161.92s (0:02:41)
+$ python scripts/check_boundaries.py -> boundary: OK (277 files scanned)
+$ git diff --stat 6d929c0 074c4e2 -- main contracts artifacts -> (no output)
+$ python hand.py   (no app code; L = 3.0 x (3.6 x 0.7 / 10) x share / 0.9976, T = 30 + 620 L, t = 60 ln(L/(L-1)))
+off settled 1l..5l 1u..5u [355, 612, 313, 531, 471, 332, 628, 566, 450, 741]; crossing only 5u, 123.6 s
+on  settled               [436, 465, 441, 428, 504, 472, 570, 557, 550, 576]; no crossing
+$ Edge (playwright, SwiftShader, 1440x900), labels read while paused (condensed from the script log)
+6:31  loop off  labels D1 331 D2 627 D3 565 D4 449 D5 740, top thermometers the same, banner 'Divertor 5 (top) is overheating!'
+6:31  loop on (paused)  'Cooling back down', back under at 7:19, coils 480 A, rings more/less, heat summary shown, gone after 4 s
+13:42 settled  D1 472 D2 570 D3 557 D4 550 D5 576, 'Control loop is protecting the divertors'
+heating off +200 s: all ten thermometers 42-46 °C, loop 'standing by'; heating on again: protected; pause froze every read-out; page and console errors []
+$ mutations in a copy of renderer/ artifacts/ contracts/ (removed afterwards)
+guard.advance(TIME_ACCEL * now - t) -> (now - t):   tm5hLoopSim.test.ts  2 failed, 1 passed
+heating switch no longer drives the plasma:          tm5hLoopSim + heatedEdge  1 failed, 11 passed
+```
+### Findings
+1. G11 text is stale (tasks/01-geometry/TASK.md, G11): D-065 opens the view on W7-X ECRH 3.6 MW (GeometryView.tsx passes initialScenario="ecrh"), and in that state there is no Start button. The G11 test (GeometryView.test.tsx:503) stays green only through the component's test default 'today'. Fix: amend G11 (the view opens on ECRH; W7-X today and Full heating are chosen under Model detail with the heating off, then Start), then re-verify.
+2. Changes of W7-X Model behaviour in the ECRH scenario beyond the drawing, not all named in D-065: the Plasma particles layer now starts off also without reduced motion (PlasmaExplorer.tsx, useState of layers); the Simulation speed selector is absent there (one stated clock).
+3. Demo content: switches, banner words, countdown, clock, Pause/Resume, Restart, thermometers, chart, How it works, footnote and heat summary carried over (diffed against ab6238c); HowItWorks sentences changed only to describe the 3D model. Not carried over from the drawing: per-tile hover titles, bottom-divertor temperatures (still on the thermometers), bottom-divertor heat streams, the fading ghost of a stream's old width and the 'Hot plasma, heating on' label in the ring.
+4. For the owner: the more/less change cue of the five bottom divertors is no longer visible. Only the 3D labels of the top divertors carry rings (Thermometers takes target, not cues); changes such as 2 and 4 bottom getting less and 1 and 3 bottom getting more are now only in the visually hidden guard-heat-summary (SceneFrame.tsx). The old schematic showed them on all ten tiles.
+5. Removed Demo tests: the long-frame and hidden-tab tests moved to playback.test.tsx; the artifact-gate test is replaced by the D-065 tests in GeometryView.test.tsx; the stream, ghost, chevron and tile-label tests went with the schematic.
+6. Not run: verify.sh, hardware WebGL; software WebGL only; at 390 px only the absence of horizontal overflow was checked.
+
+Verdict: FAIL — G11 outcome text contradicts the app (the view opens on W7-X ECRH, not W7-X today, with no Start button); TASK.md needs amending
+
+## Run 29 — whole task at 85c6941 (G11 amended, rings on all ten thermometers; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 85c6941
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G2 | Straight-field-line tracer | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G3 | Tracer reproduces stella geometry | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G4 | Artifact tubes, 129 samples | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G5 | Surface and outboard midplane | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G6 | acceptance129 reported | test_geometry.py test named in TASK.md | files identical between 074c4e2 and 85c6941; rests on the previous run (pytest 76 passed) | PASS |
+| G7 | Three.js scene | GeometryView.test.tsx (ran) | scene screenshots at this commit show the surface, tube and markers | PASS |
+| G8 | Selector switches scene and inset | GeometryView.test.tsx G8 (ran) | inset code unchanged since 074c4e2 | PASS |
+| G9 | Cross-section inset with units | GeometryView.test.tsx G9 (ran) | inset code unchanged since 074c4e2 | PASS |
+| G10 | Validation panel | none (retired by D-064) | files identical between 074c4e2 and 85c6941; rests on the previous run: #/validation lands on #/locate | PASS (retired: validation panel removed by D-064) |
+| G11 | View opens on ECRH running; other levels chosen with the heating off, restart from cold, wait for Start; Full heating statements | GeometryView.test.tsx G11 tests and the two G14 view tests (ran); scenarioRegime.test.ts for the Full heating numbers (previous run, unchanged) | Edge, with and without reduced motion: ECRH runs with no click; W7-X today and Full heating stay at 0.000 s for 3 s with a Start button, run after Start, return to 0.000 s on Power off | PASS |
+| G12 | TM5h weak spot, live values and table | MiddleTargetStatus.test.tsx and middleTarget.test.ts (previous run), GeometryView.test.tsx (ran) | product code identical between 074c4e2 and 85c6941; the table code rests on the previous run | PASS |
+| G13 | Manual seeding lever | GeometryView.test.tsx G13 (ran), SeedingControl.test.tsx (previous run) | product code identical between 074c4e2 and 85c6941; browser result from the previous run: seeding mid-run lowered D5, disabled with the loop on, Off after Restart | PASS |
+| G14 | Control loop protects TM5h with a field change | tm5hLoop, tm5hLoopSim, Tm5hLoopPanel tests (previous run), guard tests and GeometryView G14 (ran) | physics unchanged: previous hand values 740.6 and 575.7 °C and 123.6 s stand; Edge at this commit: after loop on every unit whose heat changed is ringed, bottom divertors included (8 of 10, matching the heat summary), rings gone when checked about 5 s after the switch, all ten dashed after heating off | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short  -> 85c6941 ; only the two VERIFY.md records carrying the previous runs
+$ git diff --stat 074c4e2 85c6941 (code): GeometryView.test.tsx, flowArrows.test.ts, guard/GuardPanel.tsx, GuardPanel.test.tsx, HowItWorks.tsx, Readouts.tsx, guard.css
+verify.sh NOT run (native Windows, no WSL).
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=1 GeometryView.test.tsx guard UserTesting.test.tsx   (at 5b50e2f)
+ Test Files  1 failed | 5 passed (6)    Tests  1 failed | 109 passed (110)      (see Findings, the intermittent test)
+$ the same G14 test alone, 5 times: 1 passed each; GeometryView.test.tsx whole, 2 times: 24 passed each
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 GeometryView.test.tsx flowArrows.test.ts   (at 85c6941, started 14:39:54)
+ Test Files  2 passed (2)    Tests  33 passed (33)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (277 files scanned)
+$ Edge (playwright, SwiftShader) #/locate, lines from the script log
+loop on cues 1l:more/solid | 2l:less/dashed | 3l:more/solid | 4l:less/dashed | 5l:- | 1u:more/solid | 2u:less/dashed | 3u:- | 4u:more/solid | 5u:less/dashed
+summary Heat moved: less now reaches divertor 2 bottom, divertor 4 bottom, divertor 2 top, divertor 5 top; more now reaches divertor 1 bottom, divertor 3 bottom, divertor 1 top, divertor 4 top.
+after 5 s: all ten '-' ; heat off (paused): all ten less/dashed
+W7-X today 3 s after choosing: clock 0.000 s start button 1 ; after Start 2.776 s ; powered off 0.000 s
+Full heating (17 MW): 0.000 s with Start ; after Start 3.076 s ; powered off 0.000 s ; errors []
+$ mutation in a copy (removed afterwards): Thermometers without cues -> GuardPanel.test.tsx 1 failed, 36 passed
+```
+(The cue lines are shortened: each ringed tube also reported a 3px outline, orange solid or blue dashed, and a screenshot shows them.)
+
+### Findings
+1. The previous run's G11 and bottom-divertor cue findings are resolved: TASK.md G11 matches the app, and the thermometers ring every unit whose heat changed, bottom divertors included.
+2. Intermittent test: in one of the full runs, 'G14 W7-X ECRH 3.6 MW: the control panel round the 3D model' (GeometryView.test.tsx, the D5 output line) read an empty temperature output (expected /^TM5h \d+ °C$/, received ''). It did not recur in 5 single and 3 whole-file runs afterwards. The failing run lasted from 14:37:37 to about 14:38:05, before the brief flowArrows.ts mutation reported at about 14:39, so that does not explain it. Likely cause, from reading the code: the output is filled by a passive effect (PlasmaExplorer.tsx, syncClock) that runs on mount and on every simulation change, and the test can reach the synchronous assertion before React has flushed it after findByRole. That is test timing, not a state the running view can stay in (the outputs are rendered unconditionally). Wrap the assertion in waitFor.
+3. D-065 now names the lost streams, stream outline, heating label, particles default and hidden speed choice. Not named there: the per-tile hover titles and the bottom divertors' temperatures on the drawing (both still available on the thermometers).
+4. Not run: verify.sh, hardware WebGL; software WebGL only.
+
+Verdict: PASS
+
+## Run 30 — whole task at 058f8f1 (light-theme heat streams, two test fixes; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 058f8f1
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G2 | Straight-field-line tracer | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G3 | Tracer reproduces stella geometry | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G4 | Artifact tubes, 129 samples | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G5 | Surface and outboard midplane | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G6 | acceptance129 reported | test_geometry.py test named in TASK.md (Run 28) | backend, artifact and contract files unchanged since 074c4e2; rests on the Run 28 pytest (76 passed) | PASS |
+| G7 | Three.js scene | GeometryView.test.tsx (ran) | light and dark screenshots: surface, tube and markers drawn | PASS |
+| G8 | Selector switches scene and inset | GeometryView.test.tsx G8 (ran) | selector code unchanged since 074c4e2 | PASS |
+| G9 | Cross-section inset with units | GeometryView.test.tsx G9 (ran) | inset code unchanged since 074c4e2 | PASS |
+| G10 | Validation panel | none (retired by D-064) | route files unchanged; rests on the Run 28 browser check | PASS (retired: validation panel removed by D-064) |
+| G11 | View opens on ECRH running; other levels chosen with the heating off, restart from cold, wait for Start; Full heating statements | GeometryView.test.tsx G11 and G14 view tests (ran); scenarioRegime.test.ts for the Full heating numbers (Run 28, unchanged) | heating-choice code unchanged since 85c6941; rests on the Run 29 browser check | PASS |
+| G12 | TM5h weak spot, live values and table | GeometryView.test.tsx (ran); MiddleTargetStatus and middleTarget tests (Run 28) | table code unchanged since 074c4e2 | PASS |
+| G13 | Manual seeding lever | GeometryView.test.tsx G13 (ran); SeedingControl.test.tsx (Run 28) | lever code unchanged since 074c4e2; rests on the Run 28 browser check | PASS |
+| G14 | Control loop protects TM5h with a field change; heat streams follow the measured shares | guard tests, flowArrows.test.ts, reducedMotion.test.tsx, GeometryView G14 (ran); tm5hLoop, tm5hLoopSim, Tm5hLoopPanel tests (Run 28) | physics files unchanged: hand values 740.6 and 575.7 °C and 123.6 s of Run 28 stand. Edge at this commit: streams visible on both themes, dark gold on light and glowing on dark, tile colours readable under them, legend ramp follows the theme | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short  -> 058f8f1 ; only VERIFY.md records
+$ git diff --stat 85c6941 058f8f1 -- main contracts artifacts tasks -> (no output)
+verify.sh NOT run (native Windows, no WSL).
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=1 GeometryView reducedMotion flowArrows plasmaLayers guard UserTesting src/design
+ Test Files  20 passed (20)    Tests  1482 passed (1482)
+$ npx tsc --noEmit -p .   -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (278 files scanned)
+$ mutations in a copy of renderer/ artifacts/ contracts/ (removed afterwards)
+stillRef.current = false                  -> reducedMotion.test.tsx: 1 failed, 1 passed
+light streams additive again              -> flowArrows.test.ts: 1 failed, 9 passed
+heatPaint back to orange                  -> tempColor.test.ts: 1 failed, 2 passed
+$ Edge (playwright, SwiftShader) #/locate, paused
+light 1:11  ramp rgb(154, 103, 0) to rgb(107, 68, 0) ; D1 239 D2 445 D3 402 D4 322 D5 523 ; errors []
+dark  1:12  ramp rgb(255, 169, 77) to rgb(255, 216, 138) ; D1 241 D2 449 D3 406 D4 324 D5 528 ; errors []
+```
+### Findings
+1. Both test findings of Run 29 are resolved: the D5 output is awaited, and reducedMotion.test.tsx catches the flag no longer reaching the drawing (mutation above).
+2. In Runs 28 and 29 the heat streams were barely visible on the light theme and those runs did not report it. At this commit they are clear on both themes (screenshots).
+3. D-065 does not name the per-tile hover titles or the bottom divertors' temperatures on the drawing as lost (both still available on the thermometers).
+4. Not run: verify.sh, hardware WebGL; software WebGL only. Task 10's record (85c6941) was not revisited.
+
+Verdict: PASS

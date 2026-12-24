@@ -54,6 +54,6 @@ Frontend (used by the W7-X Model view):
 | H20 | backend `test_H20_version_12_wetted_area_is_measured_and_its_consequences_are_shown` ; renderer: `heatfield/model.test.ts` (v12 goldens at 2e-6), `geometry/scenarioRegime.test.ts` (view peaks and the overload sentence), `geometry/GeometryView.test.tsx` and `design/components/components.test.tsx` (not-computable and state fixtures), `heatfield/loopHeadless.test.ts` (the loop stays idle at nominal power) |
 
 ## Status
-DONE — verified at 6d929c0 (D-064)
+DONE — verified at 85c6941 (D-065)
 
 Verified at commit ca1871b: tasks/10-heat-field/VERIFY.md, `Verdict: PASS` (external verifier, 2026-11-21; independent numpy re-implementation of MODEL.md reproduces every golden checkpoint to 3.75e-7). Reviewed: backend, heat frontend and design areas (2026-11-21 review rounds, status.md session 4). Lives on branch `heat-field` until it is merged with `origin/main` (status.md).

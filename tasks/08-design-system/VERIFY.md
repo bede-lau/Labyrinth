@@ -1099,3 +1099,32 @@ verify.sh was NOT run (native Windows, no WSL).
 2. Design tests that guarded live code were not removed; the ones deleted tested only the removed helpers.
 
 Verdict: PASS
+
+## Run 12 — whole task with the two light-theme heat colours (D-065)
+Verifier run: 2026-12-24, commit 058f8f1
+`git diff 6d929c0 058f8f1 -- renderer/src/design` shows one file, tokens.ts, with six added lines: plasmaMaterials.heatPaint and heatPaintCore with their comment. Nothing else in the folder changed, so where noted a row rests on Run 11 plus the green run here.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, status, charts, components | designDoc.test.ts | DESIGN.md unchanged; Run 11 mutation not repeated | PASS (unchanged file, green run; see Finding 1) |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts | the new colours are scene materials, not text tokens; tokens.css unchanged | PASS (unchanged files, green run) |
+| D3 | Colour-blind-safe series palette | palette.test.ts | palette unchanged | PASS (unchanged files, green run) |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | grep: the two hex values occur only in tokens.ts; mutation M12, the literals put into guard/SceneFrame.tsx in a copy, caught | PASS |
+| D5 | Primitives with tests | component tests under design/ | components unchanged | PASS (unchanged files, green run) |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | ramps unchanged; Edge light theme: heatPaint streams visible, cold tiles under them still read blue | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD -> 058f8f1
+$ git diff 6d929c0 058f8f1 --stat -- renderer/src/design -> renderer/src/design/tokens.ts | 6 ++++++
+$ cd renderer; npx vitest run --testTimeout=60000 --maxWorkers=2 src/design
+ Test Files  11 passed (11)
+      Tests  1358 passed (1358)
+$ npx tsc --noEmit -p . -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (278 files scanned)
+```
+verify.sh was NOT run (native Windows, no WSL).
+
+### Findings
+1. DESIGN.md names the temperature, tracer, vessel and coil colours of plasmaMaterials (line 371) and not the heat-stream colours, neither the older heatGlow pair nor the new heatPaint pair. Not blocking: the gap predates this change and no test requires those names.
+
+Verdict: PASS

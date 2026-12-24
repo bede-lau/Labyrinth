@@ -1420,3 +1420,105 @@ verify.sh was NOT run (native Windows, no WSL).
 2. The live comparison panel in Advance plasma was checked only for loading without errors (Launch disabled, never clicked); its styling repair is covered by the transport tests, which another verifier owns.
 
 Verdict: PASS
+
+## Run 19 — whole task at D-065 (the Demo tab merged into the W7-X Model)
+Verifier run: 2026-12-24, commit 85c6941
+The probes started at 074c4e2. The tree then moved to 85c6941 (more/less-heat rings on the ten thermometers, one How it works sentence, tests, records). The shell, lib, design-doc, guard, tm5hLoopSim and GeometryView tests, tsc, boundaries, the build and the ring probe were run at 85c6941. The other browser probes and mutations M1 to M7 are from 074c4e2 and are kept, because the product diff only adds the thermometer rings and one sentence and does not touch the logic those probes and mutations exercised.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Four views, W7-X Model first and default, keyboard, hash, source under label, retired routes open W7-X Model | shell App, Boundary, advance tests (assert labels, hrefs, Enter on each link, hash) | Edge: 4 links in order with the two source lines; Enter on each changes hash and h1; #/demo (by hash and by fresh load), demo/, transport, validation, budget, heat, nope all land on #/locate; mutation M5 (default route changed) caught by 10 tests | PASS |
+| A2 | Session alert with Terminate from live status; replay without backend | shell App tests, liveStatusStore.test.ts | Edge with mocked status: idle shows no alert on the 4 views; live shows Modal session active with Terminate; a terminate problem shows the billing alert with Terminate; refused API leaves the app running, only the expected network console errors; no non-GET request, Terminate never clicked | PASS |
+| A3 | Loading, error and data states; missing or invalid artifact names the file | lib tests, ArtifactGate.test.tsx | Edge: heatfield, geometry, spatial, forecast each answered with 404, broken JSON and wrong shape: the page names the file | PASS |
+| A4 | User decision stated at the top of DESIGN.md | designDoc.test.ts "A4 the user decision ..." | src/design/DESIGN.md and the test unchanged by D-065; mutation not repeated (Run 18 did it) | PASS (unchanged files plus the green run) |
+| A5 | Static build contains dist/artifacts | build.test.ts | vite build to scratch: exit 0, dist/artifacts holds 7 json files | PASS |
+| A6 | Route declares source, nav prints non-replay source | shell App tests | Edge: W7-X Model illustrative model, Advance plasma GX run gated, the two replay views carry none | PASS |
+| A7 | Control panel on the 3D model with the former Demo's behaviour | guard tests, tm5hLoopSim.test.ts, G14 in GeometryView.test.tsx, shell tests | Edge at 1440x900 and 375x812, see Real output and Finding 2 to 4; mutations M1 to M4, M6, M8 caught | FAIL (the heat streams do not show on the white ground in the light theme, Finding 2; everything else in A7 reproduced) |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short
+85c6941 ;  M tasks/01-geometry/VERIFY.md  M tasks/10-heat-field/VERIFY.md   (another verifier's records; owned code clean)
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/shell src/lib src/design/designDoc.test.ts
+ Test Files  11 passed (11)  Tests  249 passed (249)   exit 0
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/geometry/guard src/features/geometry/tm5hLoopSim.test.ts src/features/geometry/GeometryView.test.tsx    (three times)
+run1 exit 0   Tests  97 passed (97)
+run2 exit 1   × Locate shows the scene and cross-section without the field-strength card or status tags
+              Tests  1 failed | 96 passed (97)
+run3 exit 0   Tests  97 passed (97)
+$ npx tsc --noEmit -p .   -> exit 0
+$ npx vite build --outDir <scratch>/dist2 --emptyOutDir -> exit 0; dist/artifacts: budget forecast geometry heatfield manifest spatial transport
+$ python scripts/check_boundaries.py -> boundary: OK (277 files scanned), exit 0
+Edge (playwright, msedge, own vite --port 5191), times are the on-screen experiment clock, both sizes
+  opens by itself on #/locate, loop off, heating on, warning, countdown 2:03 at 0:01; Restart while paused gives 0:00, countdown 2:04, all ten 30 degrees
+  first "overheating" frame: 2:03 (1440) and 2:04 (375), divertor 5 (top) 651, the other nine under 650
+  paused at 2:44 (1440) and 2:45 (375): loop on -> recovering, coils 480 A; heating off -> coils off; heating on -> 480 A; clock stays frozen
+  resumed: "protected" by 3:13 / 3:14 with every unit under 650 (highest 649 / 650 as rounded, no "!"); 592 at 4:45
+  heating off -> cooling, coils off; highest 566 then 101 two experiment minutes later
+  loop switched on at 0:54: highest 572 by 4:21
+  How it works: clock held 1.5 s; back on the model tab it runs again
+  Restart from heating off + loop on: heating ON, loop OFF
+  375x812: scrollWidth 375 = clientWidth; switches and buttons inside the viewport
+  another view of the shell: clock frozen at 0:09 for 3 s; a 4 s blocked frame advanced 4 experiment seconds
+  reduced motion: clock runs (0:27 -> 0:49); Control loop toggled with Space
+  3D labels D1-D5 after loop on: D1, D4 data-cue more (solid outline), D2, D5 less (dashed); named divertor carries data-target
+Rings on the thermometers (85c6941, both sizes; matches the hidden "Heat moved" summary for all ten units)
+  loop on: more/solid 1u 1l 3l 4u, less/dashed 2u 2l 4l 5u ; heating off: ten dashed ; heating on: ten solid ; loop off: the reverse of loop on
+  gone after 4.6 s, also while paused; none after Restart; How it works says "label or thermometer"; 0 console errors
+Mutations in scratch copies (node_modules junction removed first, copies deleted)
+  M1 clock of the rider x1.01 -> tm5hLoopSim equality test caught it
+  M2 Restart with the loop on -> caught     M3 How it works does not pause -> caught     M4 coil current 400 A -> 4 tests caught
+  M5 default route advance -> 10 tests      M6 panel does not start itself -> G14 caught  M8 thermometer cues removed -> GuardPanel test caught
+  M7 the "Locate shows the scene ..." test made to await the heatfield error heading first -> it fails (see Finding 1)
+```
+verify.sh was NOT run (native Windows, no WSL). A full renderer suite was started while the tree was changing and was stopped unfinished; no result is claimed from it. Python tests were not run by me.
+
+### Findings
+1. Gate defect introduced by D-065, blocks the verdict. renderer/src/features/geometry/GeometryView.test.tsx, test "Locate shows the scene and cross-section without the field-strength card or status tags": its fetch stub answers every URL, heatfield.json included, with the geometry fixture. D-065 added a heat-model error panel inside the scene section (GeometryView.tsx), whose header matches the test's selector ".geo-layout__scene header". The result depends on whether that second fetch resolves before the assertion. Seen red in 1 of 3 combined runs at 85c6941 and in 3 of 4 at 074c4e2; green when run alone (3 of 3 at 074c4e2). M7 shows the assertion cannot hold once the panel is up. The product behaves as intended; the test needs to serve the heat model by URL (or state what it expects when that model is bad). verify.sh can exit 2 on this.
+2. Blocks A7. Heat streams in the light theme are not visible on the white ground: flowArrows.ts draws them with additive blending (unchanged by D-065). Dark theme shows them clearly; in light theme only the glow over the dark divertor plates shows at the default camera. A7 names the streams as something the view shows, and D-065 made them the replacement for the drawing of the former Demo; their amounts follow the measured shares (test "D-065 the 3D scene shows the same state").
+3. The more/less rings on all ten thermometers were missing at 074c4e2 and are present at 85c6941. Still not drawn compared with the former Demo, and stated in D-065: the bottom divertors' streams, the old-width outline and the "heating on" plasma label. Controls, banner words, countdown, clock, thermometers, chart, footnote and How it works numbers are the former Demo's code with renames (diffed against ab6238c).
+4. Demo tests with no direct successor in GuardPanel.test.tsx: clock stops while the view is inactive, the 0.25 s long-frame cap, and the artifact gate for heatfield.json. The first two behaviours now come from heatfield/playback.ts and were probed in the browser; the third has its own D-065 test in GeometryView.test.tsx.
+5. tasks/09-app-shell/TASK.md Status still cites 6d929c0; scripts/check_docs.py reported the task stale before this run.
+
+Verdict: FAIL — A7: heat streams not visible in the light theme (Finding 2); GeometryView.test.tsx has a D-065 race that turns the renderer gate red intermittently (Finding 1)
+
+## Run 20 — whole task at D-065 with the light-theme streams and the test race addressed
+Verifier run: 2026-12-24, commit 058f8f1
+Rerun at this commit: the shell, lib, guard, tm5hLoopSim, GeometryView, flowArrows and reducedMotion tests, tsc, the build, boundaries, the stream screenshots and mutations M9 to M12. Kept from Run 19 (074c4e2 and 85c6941): the other browser probes and mutations M1 to M8. The product diff since 85c6941 changes the colours and blending of the heat streams, the legend and heat-story icon colours and two tokens; it does not touch the logic those probes exercised.
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | Four views, W7-X Model first and default, keyboard, hash, source under label, retired routes open W7-X Model | shell App, Boundary, advance tests | Run 19 Edge probe kept (src/shell unchanged since) | PASS |
+| A2 | Session alert with Terminate from live status; replay without backend | shell App tests, liveStatusStore.test.ts | Run 19 Edge probe kept (src/shell and src/lib unchanged since) | PASS |
+| A3 | Loading, error and data states; missing or invalid artifact names the file | lib tests, ArtifactGate.test.tsx | Run 19 Edge probe kept, plus forecast with a wrong shape: names artifacts/forecast.json | PASS |
+| A4 | User decision stated at the top of DESIGN.md | designDoc.test.ts "A4 the user decision ..." | DESIGN.md and the test unchanged; mutation not repeated (Run 18 did it) | PASS (unchanged files plus the green run) |
+| A5 | Static build contains dist/artifacts | build.test.ts | vite build to scratch: exit 0, 7 json files in dist/artifacts | PASS |
+| A6 | Route declares source, nav prints non-replay source | shell App tests | Run 19 Edge probe kept | PASS |
+| A7 | Control panel on the 3D model with the former Demo's behaviour | guard tests, tm5hLoopSim.test.ts, G14, flowArrows.test.ts, reducedMotion.test.tsx | Run 19 behaviour probes kept; light and dark screenshots of the streams at this commit; M9 to M11 caught | PASS |
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short
+058f8f1 ;  M tasks/01-geometry/VERIFY.md  M tasks/09-app-shell/VERIFY.md  M tasks/10-heat-field/VERIFY.md   (verification records only)
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/geometry/guard src/features/geometry/tm5hLoopSim.test.ts src/features/geometry/GeometryView.test.tsx    (three times)
+run1 exit 0  Tests 98 passed (98) ; run2 exit 0  Tests 98 passed (98) ; run3 exit 0  Tests 98 passed (98)
+$ npx vitest run --testTimeout=60000 --maxWorkers=2 src/features/geometry/flowArrows.test.ts src/features/geometry/reducedMotion.test.tsx src/shell src/lib
+ Test Files  12 passed (12)  Tests  147 passed (147)   exit 0
+$ npx tsc --noEmit -p . -> exit 0 ; vite build -> exit 0 ; python scripts/check_boundaries.py -> boundary: OK (278 files scanned)
+Edge (playwright, msedge, own vite --port 5191, 1440x900), screenshots of the 3D scene
+  light, loop off (about 1:05) and loop on (about 2:52): dark gold ions along the paths, over white as well as over the plates
+  dark, loop off and loop on: glowing streams as before
+  light, just after Restart (0:11 and 0:14, tiles 80 to 182 degrees): the tiles read blue, the ions over them do not recolour them
+  light, heating off: no streams
+  legend ramp: light rgb(154,103,0) to rgb(107,68,0); dark rgb(255,169,77) to rgb(255,216,138); follows a theme toggle both ways; 0 console errors
+Mutations in a scratch copy (node_modules junction removed first, copy deleted)
+  M9 light streams additive again -> flowArrows test caught it      M10 reduced motion not passed to the streams -> caught
+  M11 a status pill added in the scene -> "Locate shows the scene ..." caught it      M12 hex literal outside tokens -> noHardcodedColors caught it
+```
+verify.sh was NOT run (native Windows, no WSL). The full renderer suite and the Python tests were not run by me.
+
+### Findings
+1. Run 19 Finding 1 (race): resolved. The test now serves the heat model by URL and releases it itself; three combined runs green, and M11 shows it still detects a tag in the scene.
+2. Run 19 Finding 2 (light-theme streams): resolved. The ions are visible on the white ground. They are smaller and quieter than the dark-theme glow.
+3. Still not drawn compared with the former Demo, and stated in D-065: the bottom divertors' streams, the old-width outline and the "heating on" plasma label.
+4. tasks/09-app-shell/TASK.md Status still cites 6d929c0 (for the maintainer to update).
+
+Verdict: PASS
