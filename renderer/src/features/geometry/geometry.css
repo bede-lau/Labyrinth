@@ -1,22 +1,11 @@
-/* Locate the tubes. Tokens only. */
-.geo-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: var(--lab-space-4);
-  align-items: start;
-}
-.geo-layout__scene { grid-area: scene; }
-.geo-layout__scene > .lab-panel__body { padding-block-start: var(--lab-space-5); }
-.geo-layout__inset { grid-area: inset; }
-
-
+/* The W7-X Model view. Tokens only. */
 .geo-scene { position: relative; }
 .geo-scene__canvas {
   width: 100%; height: 440px;
   border-radius: var(--lab-radius-sm); overflow: hidden;
   background: var(--lab-scene-background);
   border: 1px solid var(--lab-color-border);
-  cursor: grab; touch-action: none;
+  cursor: grab; touch-action: pan-y;
 }
 .geo-scene__canvas:active { cursor: grabbing; }
 .geo-scene__canvas canvas { display: block; }
@@ -29,30 +18,12 @@
   cursor: pointer;
 }
 .geo-scene__reset:hover { background: var(--lab-color-surface-hover); color: var(--lab-color-text); }
-.geo-model-controls { border-block-start: 1px solid var(--lab-color-border); }
-.geo-model-controls > summary {
-  min-height: 44px;
-  padding-block: var(--lab-space-3);
-  color: var(--lab-color-text-muted);
-  font-size: var(--lab-font-size-sm);
-  font-weight: var(--lab-font-weight-medium);
-  cursor: pointer;
-}
-.geo-model-controls > summary:hover, .geo-model-controls[open] > summary { color: var(--lab-color-text); }
-.geo-model-controls > summary::marker { color: var(--lab-color-accent-text); }
-.geo-scene__keys {
-  display: grid; grid-template-columns: clamp(150px, 22%, 360px) minmax(0, 1fr);
-  gap: var(--lab-space-3) var(--lab-space-5); align-items: center;
-  margin-top: var(--lab-space-3);
-}
-
 .geo-colorbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lab-space-1); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
 .geo-colorbar__title { color: var(--lab-color-text); font-weight: var(--lab-font-weight-medium); }
 .geo-colorbar__bar { height: 10px; border-radius: var(--lab-radius-xs); }
 .geo-colorbar__ticks { display: flex; justify-content: space-between; color: var(--lab-color-text-subtle); }
 
 .geo-markers { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--lab-space-1) var(--lab-space-4); }
-.geo-scene__keys .geo-markers { justify-content: space-between; }
 .geo-key { display: inline-flex; align-items: center; gap: var(--lab-space-1); font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); color: var(--lab-color-text-muted); }
 .geo-glyph { display: inline-block; width: 10px; height: 10px; background: var(--glyph); }
 .geo-glyph--bean { --glyph: var(--lab-series-bean); }
@@ -81,54 +52,9 @@
 
 @media (max-width: 640px) {
   .geo-scene__canvas { height: 320px; }
-  .geo-scene__keys { grid-template-columns: minmax(0, 1fr); }
 }
 
-.geo-assignments__trigger, .geo-assignments__close {
-  min-height: var(--lab-space-8);
-  border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-sm);
-  background: var(--lab-color-surface);
-  color: var(--lab-color-text);
-  cursor: pointer;
-}
-.geo-assignments__trigger {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--lab-space-2);
-  flex: none;
-  padding-inline: var(--lab-space-3);
-  font: inherit;
-  font-size: var(--lab-font-size-sm);
-  font-weight: var(--lab-font-weight-medium);
-  white-space: nowrap;
-}
-.geo-assignments__icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-/* Narrower than a full-width header: the chip icon alone (its name is in aria-label and title), so it never squeezes the
-   tabs and never shows a truncated "GPU". */
-@media (max-width: 1179px) {
-  .geo-assignments__trigger { min-width: 44px; padding-inline: var(--lab-space-2); }
-  .geo-assignments__trigger-detail { display: none; }
-}
-.geo-assignments__trigger:hover, .geo-assignments__close:hover { background: var(--lab-color-surface-hover); }
-.geo-assignments__trigger[aria-expanded='true'] {
-  background: var(--lab-color-accent-subtle);
-  border-color: var(--lab-color-accent);
-  color: var(--lab-color-accent-text);
-}
-.geo-assignments__positioner { z-index: var(--lab-z-popover); }
-.geo-assignments__popup {
-  width: min(22rem, var(--available-width));
-  max-height: var(--available-height);
-  overflow: auto;
-  border-radius: var(--lab-radius-lg);
-  box-shadow: var(--lab-shadow-raised);
-}
-.geo-assignments__popup .lab-panel__header { align-items: center; }
-.geo-assignments__close { display: grid; min-width: var(--lab-space-8); place-items: center; }
-@media (max-width: 520px) {
-  .geo-assignments__trigger, .geo-assignments__close { min-width: 44px; min-height: 44px; }
-}
-
-.geo-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lab-space-2); }
+.geo-plan { max-width: 32rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lab-space-2); }
 .geo-plan button { display: grid; gap: var(--lab-space-1); justify-items: start; padding: var(--lab-space-3); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface); color: var(--lab-color-text); cursor: pointer; }
 .geo-plan button[aria-pressed='true'] { border-color: var(--lab-color-accent); background: var(--lab-color-accent-subtle); }
 .geo-plan button:hover { border-color: var(--lab-color-border-strong); }
@@ -140,88 +66,60 @@
 .geo-plan strong { font-size: var(--lab-font-size-md); }
 
 
-.plasma-explorer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
-.plasma-transport, .plasma-plates, .plasma-scales { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; }
-.plasma-plates button {
-  font: inherit; font-size: .82rem; font-weight: 550; color: var(--lab-color-text-muted);
-  background: var(--lab-color-surface); border: 1px solid var(--lab-color-border-strong); border-radius: 1rem;
-  min-height: 32px; padding: .25rem .75rem; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center;
+.plasma-explorer { container-type: inline-size; min-width: 0; }
+.plasma-explorer .hf-scene__label { font-variant-numeric: tabular-nums; }
+.plasma-explorer .hf-scene__label[data-hot=true] {
+  background: var(--lab-status-failed-bg);
+  border: 2px solid var(--lab-series-triangular);
+  color: var(--lab-color-text);
 }
-.plasma-plates button[aria-pressed=true] {
-  background: var(--lab-color-text); color: var(--lab-color-surface);
-}
-.plasma-layers { display: flex; flex-wrap: wrap; gap: var(--lab-space-2); }
-.plasma-layers button {
-  flex: 1 1 105px;
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: var(--lab-space-1);
-  min-height: var(--lab-space-16);
-  min-width: 0;
-  padding: var(--lab-space-3) var(--lab-space-2) var(--lab-space-2);
-  border: 1px solid var(--lab-color-border-strong);
-  border-radius: var(--lab-radius-md);
-  background: var(--lab-color-surface);
-  color: var(--lab-color-text-muted);
-  font: inherit;
-  font-size: var(--lab-font-size-xs);
-  line-height: var(--lab-line-height-xs);
-  font-weight: var(--lab-font-weight-medium);
-  text-align: center;
-  cursor: pointer;
-}
-.plasma-layers button:hover { background: var(--lab-color-surface-hover); color: var(--lab-color-text); }
-.plasma-layers button[aria-pressed="true"] {
-  background: var(--lab-color-accent-subtle);
-  color: var(--lab-color-accent-text);
-  border-color: var(--lab-color-accent);
-}
-.plasma-layers__icon { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.plasma-layers__check { position: absolute; inset-block-start: var(--lab-space-1); inset-inline-end: var(--lab-space-1); display: flex; }
-.plasma-explorer .hf-scene__canvas { height: clamp(290px, 45vh, 480px); }
-.plasma-transport output, .plasma-slice b { font-variant-numeric: tabular-nums; }
-.plasma-transport .auto-feedback { margin-inline-start: auto; }
-/* Version 14 (D-056): the edge-tile event's state beside the Control loop switch. */
+.hf-scene__leader[data-hot=true] .hf-scene__leader-line { stroke: var(--lab-status-failed-fg); stroke-width: 2.5; }
+.plate-warning { display: none; pointer-events: none; }
+.hf-scene__leader[data-hot=true] .plate-warning { display: inline-block; }
+.plate-warning path:first-child { fill: var(--lab-status-failed-fg); stroke: var(--lab-color-surface); stroke-width: 1.5; stroke-linejoin: round; }
+.plate-warning path + path { fill: none; stroke: var(--lab-color-surface); stroke-width: 2.5; stroke-linecap: round; }
+
+.geo-probe { position: absolute; transform: translateX(-50%); z-index: 3; pointer-events: none;
+  padding: .32rem .5rem; border-radius: .3rem; background: var(--lab-color-text); color: var(--lab-color-surface);
+  white-space: nowrap; font-size: var(--lab-font-size-xs); font-variant-numeric: tabular-nums; }
+
+/* The view buttons under the 3D model (SceneViews.tsx). */
+.geo-views { display: grid; gap: var(--lab-space-2); }
+.geo-views__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lab-space-2); }
+.geo-views__row[hidden] { display: none; }
+.geo-views__row > .hf-btn { min-height: 32px; }
+.geo-views__key { display: inline-flex; align-items: center; gap: var(--lab-space-1); font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); }
+.geo-views__ramp { width: 72px; height: 10px; border: 1px solid var(--lab-scene-boundary); border-radius: var(--lab-radius-pill); }
+.geo-views__note { margin: 0; font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+
+/* The experts' details: closed sections, one inside the other (Fold.tsx). */
+.geo-fold { min-width: 0; border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface); }
+.geo-fold > summary { min-height: 44px; padding: var(--lab-space-3) var(--lab-space-4); font-weight: var(--lab-font-weight-medium); cursor: pointer; }
+.geo-fold > summary:hover { background: var(--lab-color-surface-hover); }
+.geo-fold__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lab-space-3); padding: 0 var(--lab-space-4) var(--lab-space-4); }
+.geo-fold__count { margin-inline-start: var(--lab-space-2); font-size: var(--lab-font-size-sm); font-weight: var(--lab-font-weight-semibold); color: var(--lab-status-mismatch-fg); }
+.geo-details { margin-block-start: var(--lab-space-2); }
+.geo-details > .geo-fold__body { gap: var(--lab-space-2); }
+.geo-details > summary { color: var(--lab-color-text-muted); }
+.geo-fallback { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lab-space-4); }
+.geo-tube-key { display: grid; gap: var(--lab-space-3); max-width: 32rem; }
+
+.geo-notes { max-width: 80ch; font-size: var(--lab-font-size-sm); line-height: 1.55; color: var(--lab-color-text-muted); }
+.geo-notes h3 { margin: var(--lab-space-3) 0 var(--lab-space-1); font-size: var(--lab-font-size-md); color: var(--lab-color-text); }
+.geo-notes h3:first-child { margin-top: 0; }
+.geo-notes ul { margin: 0; padding-left: var(--lab-space-5); display: grid; gap: var(--lab-space-2); }
+.geo-notes b { color: var(--lab-color-text); }
+.geo-notes__line { margin: 0; max-width: 80ch; font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); }
+
+/* The end-tile event's state: whether a tile is over its rating. */
 .geo-event-status { margin: var(--lab-space-2) 0 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: var(--lab-font-size-xs);
   color: var(--lab-status-passed-fg); background: var(--lab-status-passed-bg); border: 1px solid var(--lab-status-passed-border);
   border-radius: var(--lab-radius-sm); max-width: 70ch; }
 .geo-event-status[data-over=true] { color: var(--lab-status-mismatch-fg); background: var(--lab-status-mismatch-bg); border-color: var(--lab-status-mismatch-border); }
-.geo-event-status[data-over=idle] { color: var(--lab-color-text-muted); background: transparent; border-color: var(--lab-color-border); }
 .geo-event-status svg { vertical-align: -2px; }
 .geo-event-status span { color: var(--lab-color-text-muted); }
-.plasma-scenario { margin: .25rem 0 0; font-size: .8rem; color: var(--lab-color-text-muted); max-width: 70ch; }
-.plasma-toolbar {
-  display: flex; align-items: center; flex-wrap: wrap;
-  gap: var(--lab-space-2) var(--lab-space-5);
-}
-.plasma-slice { display: flex; flex: 2 1 auto; align-items: center; gap: var(--lab-space-2); }
-.plasma-slice label { min-width: 8rem; white-space: nowrap; }
-.plasma-slice input { flex: 1 1 6.5rem; inline-size: 6.5rem; min-inline-size: 4rem; margin: 0; accent-color: var(--lab-color-accent); }
-.plasma-transport, .plasma-slice, .plasma-plates, .auto-feedback { font-size: .88rem; }
-.plasma-plates { flex: 1 1 auto; }
-.plasma-plates button { flex: 1 0 auto; justify-content: center; }
-.plasma-scales { flex: 2 1 auto; gap: var(--lab-space-2) var(--lab-space-4); }
-.plasma-scales:empty { display: none; }
-.plasma-scale { display: flex; flex: 1 1 auto; gap: .45rem; align-items: center; font-size: .78rem; white-space: nowrap; }
-.plasma-scale i { display: block; height: .5rem; border-radius: .25rem; }
-.plasma-scale__bar { flex: 1 0 6rem; display: flex; flex-direction: column; }
-@media (max-width: 1100px) {
 
-  .plasma-transport .auto-feedback { margin-inline-start: 0; }
-}
-
-.plasma-lens { position: absolute; left: .7rem; bottom: .7rem; margin: 0; padding: .5rem;
-  background: var(--lab-color-surface); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-sm); pointer-events: none; }
-.plasma-lens figcaption { display: flex; justify-content: space-between; gap: .4rem; color: var(--lab-color-text-muted); font-size: .75rem; }
-.plasma-lens canvas { display: block; width: clamp(3.8rem, 10vw, 8rem); height: auto; }
-@media (max-width: 640px) { .plasma-lens { left: .25rem; bottom: .25rem; padding: .25rem; } }
-
-.geo-inspect-tools { position: absolute; top: .45rem; left: .45rem; display: flex; gap: .2rem; max-width: calc(100% - 6.2rem); flex-wrap: wrap; }
-.geo-inspect-tools .hf-btn { min-height: 28px; padding: .2rem .45rem; font-size: .74rem; }
-.plasma-explorer .hf-scene[data-expanded=true] .hf-scene__canvas { height: min(76vh, 960px); }
-.plasma-explorer[data-feedback=true] .hf-scene__canvas { outline: 2px solid var(--lab-color-accent); outline-offset: -2px; }
+/* The slice's controls and its temperature scale. */
 .geo-section-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; font-size: .8rem; margin-bottom: .75rem; }
 .geo-section-tools label { display: flex; align-items: center; gap: .5rem; flex: 1 1 auto; }
 .geo-section-tools input { width: 5rem; flex: 1; accent-color: var(--lab-color-accent); }
@@ -229,143 +127,13 @@
 .geo-section-tools [aria-pressed=true] { border-color: var(--lab-color-accent); background: var(--lab-color-accent-subtle); color: var(--lab-color-accent-text); }
 .geo-section-tools .plasma-scale { flex-basis: 100%; }
 
-.geo-strike { margin: 0; padding: .65rem .8rem .85rem; border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface-sunken); }
-.geo-strike figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-weight: 600; font-size: .85rem; }
-.geo-strike__targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap: .65rem 1.2rem; margin-top: .65rem; }
-.geo-strike__targets > div { display: grid; grid-template-columns: 1.5rem 1fr 2rem; align-items: center; gap: .35rem; font: .75rem var(--lab-font-mono); }
-.geo-strike__targets b { text-align: right; }
-.geo-strike__targets [data-coil=true] > span { color: var(--lab-color-accent-text); font-weight: 750; }
-.geo-strike__bins { display: flex; gap: 1px; height: .68rem; position: relative; }
-.geo-strike__bins i { flex: 1; border-radius: 1px; }
-.geo-strike__cursor { position: absolute; top: 100%; border: .21rem solid transparent; border-bottom-color: var(--lab-color-text); transform: translate(-50%,-.08rem); }
+.plasma-scale { display: flex; flex: 1 1 auto; gap: .45rem; align-items: center; font-size: .78rem; white-space: nowrap; }
+.plasma-scale i { display: block; height: .5rem; border-radius: .25rem; }
+.plasma-scale__bar { flex: 1 0 6rem; display: flex; flex-direction: column; }
 
-.calc-log { min-width: 0; padding: clamp(.8rem,1.6vw,1.3rem); background: var(--lab-color-surface); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); }
-.calc-log__head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
-.calc-log__head h2 { margin: 0; font-size: 1.05rem; }
-.calc-log small, .calc-log p, .calc-log summary { font-size: .77rem; color: var(--lab-color-text-muted); }
-.calc-log p { margin: .65rem 0 0; }
-.calc-log code, .calc-log time { font: .76rem/1.45 var(--lab-font-mono); font-variant-numeric: tabular-nums; }
-.calc-log code { display: block; grid-column: 1/-1; overflow-wrap: anywhere; }
-.calc-log details { margin-top: .5rem; }
-.calc-log summary { cursor: pointer; }
-.calc-log__workers { border-top: 1px solid var(--lab-color-border); margin-top: .5rem; font-size: .83rem; }
-.calc-log__workers h4 { margin: .5rem 0; }
-
-.geo-primary, .geo-comparison {
-  min-width: 0; display: flex; flex-direction: column; gap: var(--lab-space-4);
-}
-.geo-layout:has(.hf-scene[data-expanded=true]) { grid-template-columns: minmax(0,1fr); }
-.geo-layout:has(.hf-scene[data-expanded=true]) .geo-primary { display: contents; }
-.geo-layout:has(.hf-scene[data-expanded=true]) .geo-layout__scene,
-.geo-layout:has(.hf-scene[data-expanded=true]) .geo-layout__inset { grid-area: auto; }
-.plasma-explorer { container-type: inline-size; }
-.plasma-transport { display: grid; grid-template-columns: auto auto auto minmax(0,1fr); }
-.plasma-speed { display: flex; align-items: center; gap: .45rem; min-width: 0; font-variant-numeric: tabular-nums; }
-.plasma-speed input { width: clamp(4.5rem, 12cqw, 9rem); min-width: 0; height: 30px; margin: 0; accent-color: var(--lab-color-accent); cursor: pointer; }
-.plasma-speed b { min-width: 4.4ch; font-size: .8rem; text-align: end; }
-.temperature-switch { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; font-size: .85rem; }
-.temperature-switch input { accent-color: var(--lab-color-accent); }
-.tracer-pick { padding: .25rem .35rem; border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-sm);
-  font: inherit; color: var(--lab-color-text); background: var(--lab-color-surface); cursor: pointer; }
-.tracer-pick[aria-pressed=true] { background: var(--lab-color-accent-subtle); border-color: var(--lab-color-accent); }
-.plasma-explorer .hf-scene__label[data-followed=true] { outline: 2px solid var(--lab-color-text); outline-offset: 1px; }
-.plasma-transport .auto-feedback {
-  display: grid; grid-template-columns: minmax(0,1fr) auto; margin: 0;
-  align-items: center; text-align: end;
-}
-.plasma-transport .auto-feedback__switch { white-space: nowrap; }
-.plasma-transport .auto-feedback > span { overflow-wrap: anywhere; }
-@container (max-width: 38rem) {
-  .plasma-transport { grid-template-columns: auto 1fr auto; }
-  .plasma-transport .auto-feedback { grid-column: 1 / -1; }
-  .plasma-transport .auto-feedback > span { text-align: start; }
-}
-@media (max-width: 689px) {
-  .geo-layout { grid-template-columns: minmax(0,1fr); }
-  .geo-primary, .geo-comparison { display: contents; }
-  .geo-layout > div > * { grid-area: auto; }
-  .geo-layout__scene { order: 0; }
-  .particle-readout { order: 1; }
-  .calc-log { order: 2; }
-  .geo-layout__inset { order: 5; }
-}
-.particle-readout {
-  padding: clamp(.65rem,1.5vw,1.25rem); background: var(--lab-color-surface);
-  border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md);
-}
-/* A narrow column scrolls the table inside its card, never the page. */
-.particle-readout { min-width: 0; }
-.particle-readout__scroll { overflow-x: auto; max-width: 100%; }
-.particle-readout h2 { font-size: 1.05rem; margin: 0 0 .65rem; }
-.particle-readout table { width: 100%; border-collapse: collapse; font: .72rem/1.5 var(--lab-font-mono); }
-.particle-readout th, .particle-readout td { padding: .3rem .1rem; text-align: right; white-space: nowrap; }
-/* W7: headers wrap at their <br>s and spaces so the table fits a narrow column; the numbers stay on one line. */
-.particle-readout thead th { white-space: normal; vertical-align: bottom; padding-inline: .3rem; }
-.particle-readout td:nth-child(2) { white-space: normal; }
-.tracer-pick[aria-disabled=true] { cursor: not-allowed; color: var(--lab-color-text-subtle); border-style: dashed; }
-.particle-readout th:first-child, .particle-readout :is(th,td):nth-child(2) { text-align: left; }
-.particle-readout thead th { color: var(--lab-color-text-muted); font: inherit; }
-.particle-readout tr + tr, .particle-readout tbody { border-top: 1px solid var(--lab-color-border); }
-.particle-readout i { display: inline-block; width: .55rem; height: .55rem; margin-right: .3rem; border-radius: 50%; }
-
-.geo-probe { position: absolute; transform: translateX(-50%); z-index: 3; pointer-events: none;
-  padding: .32rem .5rem; border-radius: .3rem; background: var(--lab-color-text); color: var(--lab-color-surface);
-  white-space: nowrap; font: .75rem/1.4 var(--lab-font-mono); }
-.plasma-plates button { flex-direction: column; gap: 0; border-radius: var(--lab-radius-md); }
-.plasma-plates output { font: .7rem/1.5 var(--lab-font-mono); }
-.plasma-explorer .hf-scene__label { font-variant-numeric: tabular-nums; }
-.calc-stamp, .calc-timeline time { font: .74rem var(--lab-font-mono); color: var(--lab-color-text-muted); }
-.calc-thermal { margin-block: .75rem; }
-.calc-thermal > strong { display: block; font-size: 1.24rem; }
-.calc-targets { display: flex; align-items: end; gap: .3rem; margin-top: .5rem; }
-.calc-targets > div { flex: 1; min-width: 0; display: grid; text-align: center; gap: .15rem; font: .68rem var(--lab-font-mono); }
-.calc-targets i { background: var(--lab-color-border-strong); border-radius: 2px 2px 0 0; }
-.calc-targets [data-hot=true] i { background: var(--lab-series-triangular); }
-.calc-route { background: var(--lab-color-accent-subtle); padding: .45rem .6rem; border-inline-start: 3px solid var(--lab-color-accent); }
-.calc-route strong { display: block; font-size: .82rem; }
-.calc-radiation { padding: .35rem .6rem; border-inline-start: 3px solid var(--lab-color-border-strong); }
-.calc-radiation strong { display: block; font-size: .82rem; }
-.calc-timeline small { color: var(--lab-color-text-muted); }
-.calc-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr)); gap: .45rem; margin-top: .6rem; }
-.calc-field { min-width: 0; padding: .5rem; border: 1px solid var(--lab-color-border); border-block-start: 3px solid var(--lab-series-bean); }
-.calc-field + .calc-field { border-block-start-color: var(--lab-series-triangular); }
-.calc-field span { font-size: .76rem; }
-.calc-field strong { display: block; font: 600 1.1rem var(--lab-font-mono); }
-.calc-field code { font-size: .67rem; color: var(--lab-color-text-muted); }
-.calc-timeline { list-style: none; padding: 0; margin: .6rem 0 0; max-height: 18rem; overflow: auto; }
-.calc-timeline li { margin: .25rem 0 .6rem .3rem; padding: .2rem .55rem; border-inline-start: 2px solid var(--lab-color-border-strong); font-size: .76rem; }
-.calc-timeline li > div, .calc-timeline dl div { display: flex; justify-content: space-between; gap: .35rem; flex-wrap: wrap; }
-.calc-timeline li > strong { display: block; margin: .35rem 0; color: var(--lab-color-accent-text); }
-.calc-timeline dl, .calc-timeline dd { margin: 0; }
-.calc-timeline dd { font-family: var(--lab-font-mono); }
-
-.plasma-explorer .hf-scene__label[data-hot=true] {
-  background: var(--lab-status-failed-bg);
-  border: 2px solid var(--lab-series-triangular);
-  color: var(--lab-color-text);
-}
-.hf-scene__leader[data-hot=true] .hf-scene__leader-line { stroke: var(--lab-status-failed-fg); stroke-width: 2.5; }
-
-.plate-warning { display: none; pointer-events: none; }
-[data-hot=true] > span > .plate-warning, .hf-scene__leader[data-hot=true] .plate-warning { display: inline-block; }
-.plasma-plates .plate-warning { width: 1rem; height: 1rem; vertical-align: -.13rem; }
-.plate-warning path:first-child { fill: var(--lab-status-failed-fg); stroke: var(--lab-color-surface); stroke-width: 1.5; stroke-linejoin: round; }
-.plate-warning path + path { fill: none; stroke: var(--lab-color-surface); stroke-width: 2.5; stroke-linecap: round; }
-@container (max-width: 21rem) {
-  .plasma-transport { grid-template-columns: auto 1fr; }
-  .plasma-speed { grid-column: 1 / -1; }
-  .plasma-speed input { flex: 1; }
-}
-
-.reactor-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
-.reactor-controls .auto-feedback { margin: 0 0 0 auto; font-size: .82rem; }
-.reactor-controls .auto-feedback > span { display: none; }
-.reactor-power { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 36px; padding: .35rem .75rem; font: inherit; font-size: .86rem; font-weight: 650; border: 1px solid var(--lab-color-accent); border-radius: var(--lab-radius-sm); color: var(--lab-color-surface); background: var(--lab-color-accent-text); cursor: pointer; }
-.reactor-power[data-on=true] { background: var(--lab-color-surface); color: var(--lab-color-text); border-color: var(--lab-color-border-strong); }
-.reactor-power svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.reactor-power:active { transform: scale(.98); }
-
-.field-change { order: 0; }
+/* The field change along the ring (FieldChangeCard.tsx). */
+.field-change { min-width: 0; max-width: 40rem; }
+.field-change__time { display: block; text-align: end; font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); font-variant-numeric: tabular-nums; }
 .field-change svg { display: block; width: 100%; margin-block: .65rem; }
 .field-change svg text { fill: var(--lab-color-text-muted); font: 12px var(--lab-font-mono); }
 .field-change__guide { stroke: var(--lab-color-border); stroke-dasharray: 2 3; }
@@ -377,84 +145,31 @@
 .field-change :is(th,td) { padding: .27rem .1rem; text-align: end; border-top: 1px solid var(--lab-color-border); }
 .field-change :is(th,td):first-child { text-align: start; }
 .field-change th { color: var(--lab-color-text-muted); font-weight: 500; }
-@media (max-width: 689px) { .field-change { order: 3; } }
 .field-change__log { height: 7.5rem; overflow-y: auto; scrollbar-gutter: stable; }
 .field-change__log th { position: sticky; top: 0; background: var(--lab-color-surface); }
 
-/* Power between divertors (PowerFlow.tsx, D-039): a top view of the torus and a ledger. */
-.geo-flow { margin: 0; padding: .65rem .8rem .85rem; border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface-sunken); }
-.geo-flow figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-weight: 600; font-size: .85rem; }
-.geo-flow figcaption span { font-weight: 400; color: var(--lab-color-text-subtle); font-size: .75rem; }
-.geo-flow__body { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.2rem; margin-top: .4rem; }
-.geo-flow__ring { flex: 0 1 13rem; width: 13rem; max-width: 100%; height: auto; }
-.geo-flow__edge { fill: none; stroke: var(--lab-color-border-strong); stroke-width: 1; stroke-dasharray: 3 3; }
-.geo-flow__arrow { fill: none; stroke: var(--lab-color-accent); stroke-linecap: round; }
-.geo-flow__head { fill: var(--lab-color-accent); }
-.geo-flow__node circle { fill: var(--lab-color-surface); stroke: var(--lab-color-border-strong); stroke-width: 1.5; }
-.geo-flow__node[data-change=loss] circle { stroke: var(--lab-color-text); stroke-width: 2.5; stroke-dasharray: 3 2; }
-.geo-flow__node[data-change=gain] circle { stroke: var(--lab-color-accent); stroke-width: 2.5; }
-.geo-flow__node text { font: 600 11px var(--lab-font-sans, sans-serif); fill: var(--lab-color-text); }
-.geo-flow__centre { font: 600 13px var(--lab-font-mono, monospace); fill: var(--lab-color-text); }
-.geo-flow__centre--small { font-size: 10px; font-weight: 400; fill: var(--lab-color-text-subtle); }
-.geo-flow__table { flex: 1 1 10rem; border-collapse: collapse; font-size: .78rem; }
-.geo-flow__table th, .geo-flow__table td { padding: .15rem .5rem; text-align: right; border-bottom: 1px solid var(--lab-color-border); }
-.geo-flow__table th[scope=row], .geo-flow__table thead th:first-child { text-align: left; }
-.geo-flow__note { margin: .5rem 0 0; font-size: .75rem; color: var(--lab-color-text-subtle); }
-.geo-flow__table sub { font-size: .7em; }
-/* Error-field correction (MODEL.md version 10, D-051): the control, its note, and the attached-validity marker. */
-.geo-correction { display: grid; gap: var(--lab-space-1); margin-top: var(--lab-space-2); }
-/* D-057: the error-field correction and the divertor balance sit in the start/loop control area, on their own row. */
-.reactor-controls__correction { flex: 1 1 100%; display: grid; gap: var(--lab-space-1); }
-.reactor-controls__correction .geo-correction { margin-top: 0; }
-/* D-058: the heating choice beside Start (per discharge: disabled while the plasma runs). */
-.geo-heating-choice { display: grid; gap: var(--lab-space-1); }
-.geo-heating-choice__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
-/* D-058: a divertor computed at or above the tile limit (the scene labels' data-hot rule). */
-.geo-balance-status__overheat { font-weight: 650; }
-/* D-057: the divertor balance line: neutral (uneven sharing within rating is not a warning); the mismatch style only
-   when a divertor is computed over its rating. */
-.geo-balance-status { margin: 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: var(--lab-font-size-xs);
-  color: var(--lab-color-text); background: var(--lab-color-surface); border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-sm); max-width: 70ch; }
-.geo-balance-status[data-state=idle], .geo-balance-status[data-state=waiting] { color: var(--lab-color-text-muted); background: transparent; }
-.geo-balance-status[data-state=over] { color: var(--lab-status-mismatch-fg); background: var(--lab-status-mismatch-bg); border-color: var(--lab-status-mismatch-border); }
-.geo-balance-status__note { color: var(--lab-color-text-muted); }
-.geo-correction__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
-.geo-correction__model { color: var(--lab-color-text-subtle); }
-.geo-flow__preview { margin: var(--lab-space-2) 0 0; font-size: .75rem; color: var(--lab-color-text-muted); font-style: italic; }
 .geo-outside { color: var(--lab-status-mismatch-fg); font-family: var(--lab-font-sans); font-size: .72rem; font-weight: 600; white-space: nowrap; }
-.geo-flow__outside { margin: .5rem 0 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: .75rem; color: var(--lab-status-mismatch-fg);
-  background: var(--lab-status-mismatch-bg); border: 1px solid var(--lab-status-mismatch-border); border-radius: var(--lab-radius-sm); }
-.geo-flow__node[data-regime=near] circle { stroke: var(--lab-status-mismatch-fg); }
-/* Version 11 (D-052): a detached divertor (reduced closure): neutral, dashed, and its own note. */
-.geo-flow__node[data-regime=detached] circle { stroke: var(--lab-color-text-subtle); stroke-dasharray: 2 2; fill: var(--lab-color-surface-sunken); }
-.geo-detached { color: var(--lab-color-text-muted); font-family: var(--lab-font-sans); font-size: .72rem; font-weight: 600; }
-.geo-flow__detached { margin: .5rem 0 0; padding: var(--lab-space-1) var(--lab-space-2); font-size: .75rem; color: var(--lab-color-text);
-  background: var(--lab-color-surface); border: 1px dashed var(--lab-color-border-strong); border-radius: var(--lab-radius-sm); }
-.geo-flow__fixtures h3 + .geo-flow__note { margin-top: var(--lab-space-1); }
-.geo-flow__fixture-list + h3 { margin-top: var(--lab-space-3); }
-.geo-flow__fixtures { margin-top: var(--lab-space-3); container-type: inline-size; }
-.geo-flow__fixtures h3 { margin: 0; font-size: .8rem; font-weight: 600; display: flex; justify-content: space-between; gap: .5rem; }
-.geo-flow__fixtures h3 span { font-weight: 400; color: var(--lab-color-text-subtle); font-size: .75rem; }
-.geo-flow__fixture-list { display: grid; gap: var(--lab-space-2); margin-top: var(--lab-space-2); }
-.geo-flow__sources { margin-top: var(--lab-space-2); font-size: .75rem; color: var(--lab-color-text-muted); }
-.geo-flow__sources summary { min-height: 24px; cursor: pointer; }
-.geo-flow__sources ul { margin: var(--lab-space-1) 0 0; padding-left: 1.1rem; display: grid; gap: var(--lab-space-1); }
-.geo-strike__outside { grid-column: 1 / -1; color: var(--lab-status-mismatch-fg); font: 600 .7rem var(--lab-font-sans); }
-.geo-strike__detached { grid-column: 1 / -1; color: var(--lab-color-text-muted); font: 600 .7rem var(--lab-font-sans); }
 
-/* "How the heat moves" (D-039): the story of the 3D heat comets in plain words, each with the mark it explains. */
-.heat-story { list-style: none; margin: .25rem 0 0; padding: .6rem .8rem; display: grid; gap: .35rem; font-size: .82rem; line-height: 1.35;
-  color: var(--lab-color-text); background: var(--lab-color-surface-sunken); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); }
-.heat-story li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; gap: .5rem; }
-.heat-story li > .heat-story__icon { margin-top: .15rem; }
-.heat-story__icon { width: 1.1rem; height: 1.1rem; border-radius: 50%; justify-self: center; }
-.heat-story__icon--comet { width: 1.3rem; height: .45rem; border-radius: .3rem; }
-.heat-story__icon--push { border-radius: 0; width: 1.2rem; height: .8rem; clip-path: polygon(0 35%, 60% 35%, 60% 0, 100% 50%, 60% 100%, 60% 65%, 0 65%); }
-/* W1: the icon and ONE text span (a bare text node or <sub> would each become a grid cell). */
-p.heat-story { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; gap: .5rem; }
-p.heat-story > .heat-story__icon { margin-top: .15rem; }
-.particle-readout__note { margin: .2rem 0 .5rem; font-size: .75rem; color: var(--lab-color-text-subtle); }
+/* Published claims beside the model's values (FixtureChecks.tsx). */
+.geo-checks { min-width: 0; container-type: inline-size; }
+.geo-checks h3 { margin: 0; font-size: var(--lab-font-size-md); font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--lab-space-1) var(--lab-space-2); }
+.geo-checks h3 span { font-weight: 400; color: var(--lab-color-text-subtle); font-size: var(--lab-font-size-xs); }
+.geo-checks__note { margin: var(--lab-space-1) 0 0; max-width: 80ch; font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+.geo-checks__list { display: grid; gap: var(--lab-space-2); margin-top: var(--lab-space-2); }
+.geo-checks__list + h3 { margin-top: var(--lab-space-4); }
+.geo-checks__sources { margin-top: var(--lab-space-3); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
+.geo-checks__sources summary { min-height: 24px; cursor: pointer; }
+.geo-checks__sources ul { margin: var(--lab-space-1) 0 0; padding-left: var(--lab-space-5); display: grid; gap: var(--lab-space-1); }
+/* W4: the event fixtures carry long state claims ("overloaded at 22–32 kA, acceptable at 43 kA"): always the stacked
+   layout (name, then claimed / computed / delta, then the outcome), never the one-row table whose max-content value
+   columns squeeze the name to one word per line. */
+.geo-checks__list .lab-fixture { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--lab-space-3); }
+.geo-checks__list .lab-fixture__label,
+.geo-checks__list .lab-fixture__outcome { grid-column: 1 / -1; }
+.geo-checks__list .lab-fixture__cell { align-items: flex-start; }
+.geo-checks__list .lab-fixture__range { white-space: normal; }
+.geo-checks__list .lab-fixture__v { overflow-wrap: anywhere; }
+
 /* Version 14 (D-056): the edge-tile event (live), the build's event report (read-only), the control coils note. */
 .geo-limits { margin: 0; padding: var(--lab-space-2) var(--lab-space-3) var(--lab-space-3); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface-sunken); }
 .geo-limits figcaption, .geo-limits h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--lab-space-2); margin: 0; font-weight: 600; font-size: var(--lab-font-size-md); }
@@ -469,68 +184,9 @@ p.heat-story > .heat-story__icon { margin-top: .15rem; }
 .geo-limits__sources { margin: var(--lab-space-1) 0 0; padding-left: var(--lab-space-4); font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
 .geo-limits__sources li + li { margin-top: var(--lab-space-1); }
 .geo-limits + .geo-limits, .geo-limits + .hf-details, .hf-details + .geo-limits { margin-top: var(--lab-space-2); }
-/* D-059: TM5h, W7-X's middle target, as a layer on the model: live line, lever table and notes. */
-.geo-tm5h { display: grid; gap: var(--lab-space-1); max-width: 70ch; }
-.geo-tm5h__table td[data-over=true] { color: var(--lab-status-mismatch-fg); background: var(--lab-status-mismatch-bg); font-weight: 650; }
-.geo-tm5h__over { font-weight: 400; font-size: .72rem; }
-.geo-tm5h__note { margin: 0; font-size: .75rem; color: var(--lab-color-text-muted); }
 
-/* W5: one plain line on what the view is, and short glosses behind an expander. */
-.geo-intro { margin: 0; max-width: 75ch; font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text); }
-.geo-terms { font-size: var(--lab-font-size-xs); color: var(--lab-color-text-muted); }
-.geo-terms > summary { min-height: 24px; cursor: pointer; color: var(--lab-color-accent-text); font-weight: var(--lab-font-weight-medium); }
-.geo-terms dl { margin: var(--lab-space-1) 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--lab-space-1) var(--lab-space-4); }
-.geo-terms dt { display: inline; font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text); }
-.geo-terms dt::after { content: ': '; }
-.geo-terms dd { display: inline; margin: 0; }
-.geo-layout abbr[title] { text-decoration: underline dotted; cursor: help; }
-
-
-/* W12: what a new heating choice set back to Off, said once and outlined briefly. */
-.geo-reset-notice { flex: 1 1 100%; display: flex; align-items: center; gap: var(--lab-space-1); margin: 0; padding: var(--lab-space-1) var(--lab-space-2);
-  font-size: var(--lab-font-size-xs); color: var(--lab-callout-info-fg); background: var(--lab-callout-info-bg);
-  border: 1px solid var(--lab-callout-info-border); border-radius: var(--lab-radius-sm); }
-.reactor-controls[data-reset-loop=true] .auto-feedback__switch,
-.reactor-controls__correction[data-reset-seeding=true] .geo-seeding .lab-seg {
-  outline: 2px solid var(--lab-color-accent); outline-offset: 2px; border-radius: var(--lab-radius-sm);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .reactor-controls[data-reset-loop=true] .auto-feedback__switch,
-  .reactor-controls__correction[data-reset-seeding=true] .geo-seeding .lab-seg { animation: geo-reset-flash 2.4s var(--lab-motion-easing) 2 both; }
-}
-@keyframes geo-reset-flash { 0%, 100% { outline-color: transparent; } 20%, 70% { outline-color: var(--lab-color-accent); } }
-
-/* W4: the event fixtures carry long state claims ("overloaded at 22–32 kA, acceptable at 43 kA"): always the stacked
-   layout (name, then claimed / computed / delta, then the outcome), never the one-row table whose max-content value
-   columns squeeze the name to one word per line. */
-.geo-flow__fixture-list .lab-fixture { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--lab-space-3); }
-.geo-flow__fixture-list .lab-fixture__label,
-.geo-flow__fixture-list .lab-fixture__outcome { grid-column: 1 / -1; }
-.geo-flow__fixture-list .lab-fixture__cell { align-items: flex-start; }
-.geo-flow__fixture-list .lab-fixture__range { white-space: normal; }
-.geo-flow__fixture-list .lab-fixture__v { overflow-wrap: anywhere; }
+.plasma-explorer abbr[title] { text-decoration: underline dotted; cursor: help; }
 
 /* S5: the "End tiles: coils off vs the loop" heading's provenance pill (a nowrap pill, heatfield's EventComparison) wraps
    in a narrow view instead of pushing the page sideways; it keeps its words, its border and its status colours. */
 .plasma-explorer .hf-details h3 .lab-pill { white-space: normal; height: auto; min-height: 20px; max-width: 100%; padding-block: 1px; }
-
-/* D-065: the control-panel scenario. The panel takes the full width and the first screen; the slice and the live cards sit
-   below it in two columns. */
-.geo-layout[data-guard] { grid-template-columns: minmax(0, 1fr); }
-.geo-layout[data-guard] .geo-layout__scene { background: none; border: 0; box-shadow: none; }
-.geo-layout[data-guard] .geo-layout__scene > .lab-panel__body { padding: 0; }
-@media (min-width: 900px) {
-  .geo-layout[data-guard] .geo-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-}
-/* The layer buttons as one compact row under the 3D model. */
-.guard-scene .plasma-layers button {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 32px; padding: var(--lab-space-1) var(--lab-space-2);
-}
-.guard-scene .plasma-layers__check { position: static; }
-.guard-detail { border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface); padding-inline: var(--lab-space-4); }
-.guard-detail > summary { min-height: 44px; padding-block: var(--lab-space-3); font-weight: var(--lab-font-weight-medium); cursor: pointer; }
-.guard-detail__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; padding-block-end: var(--lab-space-4); }
-/* The slice lens stays clear of the ring and its labels in the panel's smaller scene; expanded, it has its full size. */
-.guard-scene .hf-scene:not([data-expanded='true']) .plasma-lens { left: .25rem; bottom: .25rem; padding: .25rem; }
-.guard-scene .hf-scene:not([data-expanded='true']) .plasma-lens canvas { width: 4rem; }

@@ -8,8 +8,9 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HeatfieldArtifact } from '../../heatfield/types';
 import type { Simulation } from '../../heatfield/sim';
-import { Tm5hLoopSim, tm5hPlateReadings } from '../tm5hLoopSim';
-import { GuardPanel } from './GuardPanel';
+import { Tm5hLoopSim } from '../tm5hLoopSim';
+import { sceneLabels, shownCues } from './cues';
+import { GuardPanel, bannerWords } from './GuardPanel';
 import { GuardSim, TIME_ACCEL, TM5H_LIMIT_C, TM5H_TAU_S, guardNumbers } from './guardSim';
 import { clock as mss } from './Readouts';
 import { parseCss, rulesFor } from '../../../design/cssRules';
@@ -50,7 +51,7 @@ type Clock = ReturnType<typeof manualClock>;
 /** The 3D scene's D1–D5 labels, as HeatScene writes them. */
 function Labels({ loop }: { loop: Tm5hLoopSim }) {
   useSyncExternalStore((fn) => loop.subscribe(fn), () => loop.version);
-  return <>{tm5hPlateReadings(loop, IDS).map((r, k) => (
+  return <>{sceneLabels(loop, IDS).map((r, k) => (
     <span key={k} data-testid={`label-${k + 1}`} data-hot={r.hot} data-cue={r.cue ?? ''} data-target={r.target ?? ''}>{r.text}</span>))}</>;
 }
 
@@ -61,7 +62,7 @@ function Panel({ clock, mainLimitC }: { clock: Clock; mainLimitC?: number }) {
   return (
     <GuardPanel sim={loop.guard} subscribe={(fn) => loop.subscribe(fn)} version={() => loop.version}
       onHeating={(on) => loop.setHeating(on)} onLoop={(on) => loop.setLoop(on)} onRestart={() => loop.restart()}
-      onCues={() => loop.sim.refresh()} running={running} setRunning={run} mainLimitC={mainLimitC}>
+      onCues={() => loop.sim.refresh()} running={running} setRunning={run} mainLimitC={mainLimitC} details={<p>the experts' details</p>}>
       <Labels loop={loop} />
     </GuardPanel>
   );
@@ -104,13 +105,13 @@ test('A7 loop off: the banner warns, then names the overheating divertor once it
   const clock = manualClock();
   render(<Panel clock={clock} />);
   expect(banner()).toHaveAttribute('data-status', 'warning');
-  expect(banner()).toHaveTextContent('Heating up — forecast: divertor 5 (top) will overheat');
+  expect(banner()).toHaveTextContent('Divertor 5 (top) will overheat Turn on the control loop.');
   clock.tick(100, 60); // 6.0 s wall = 120 s of experiment: not yet
   expect(banner()).toHaveAttribute('data-status', 'warning');
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 2:00');
+  expect(clock.loop.guard.t).toBeCloseTo(120, 6);
   clock.tick(100, 3); // 6.3 s wall = 126 s
   expect(banner()).toHaveAttribute('data-status', 'overheating');
-  expect(banner()).toHaveTextContent('Divertor 5 (top) is overheating!');
+  expect(banner()).toHaveTextContent('Divertor 5 (top) is too hot! Turn on the control loop.');
   expect(label(5)).toHaveAttribute('data-hot', 'true');
   expect(screen.getByTestId('guard-thermo-5u')).toHaveAccessibleName(/Divertor 5 top: \d+ °C, over the 650 °C limit \(hottest\)/);
   // Coils dark with the loop off.
@@ -130,10 +131,10 @@ test('A7 switching the loop on: the coils light, heat moves off the hot divertor
   expect(clock.loop.drawnPowers()[4]!).toBeLessThan(powerBefore);
   // Still over for a moment, cooling: the banner says the loop is acting (not the red alarm).
   expect(banner()).toHaveAttribute('data-status', 'recovering');
-  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
+  expect(banner()).toHaveTextContent('Cooling down Still over 650 °C.');
   clock.tick(250, 12); // 3 s wall = 60 s of experiment: back under 650 °C (≈ 48 s)
   expect(banner()).toHaveAttribute('data-status', 'protected');
-  expect(banner()).toHaveTextContent('Control loop is protecting the divertors');
+  expect(banner()).toHaveTextContent('Safe: the heat is spread out The coils changed the magnetic field.');
   expect(label(5)).toHaveAttribute('data-hot', 'false');
   expect(screen.getAllByTestId('guard-chart-loop-on')).toHaveLength(1);
 });
@@ -144,12 +145,11 @@ test('A7 the field chip reads the live coil current and the change cues show whe
   render(<Panel clock={clock} />);
   clock.tick(100, 5);
   const chip = screen.getByTestId('guard-field-chip');
-  expect(chip).toHaveTextContent('Magnetic field: partly corrected — control coils off');
+  expect(chip).toHaveTextContent(/^Magnetic field: uneven$/);
   expect(label(5)).toHaveAttribute('data-cue', '');
   await user.click(loop());
   clock.tick(100);
-  expect(chip).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
-  expect(screen.getByTestId('guard-coil-signs')).toHaveTextContent('coils now: D1 + · D2 off · D3 − · D4 + · D5 −');
+  expect(chip).toHaveTextContent(/^Magnetic field: evened out by the control coils$/);
   expect(label(5)).toHaveAttribute('data-cue', 'less');
   expect([1, 2, 3, 4].some((k) => label(k).dataset.cue === 'more')).toBe(true);
   // The thermometers ring all ten, the bottom divertors (not drawn on the model) included: exactly the units that changed.
@@ -157,14 +157,17 @@ test('A7 the field chip reads the live coil current and the change cues show whe
   expect(tubes().map((t) => t.dataset.cue ?? null)).toEqual(clock.loop.guard.cues());
   expect(tubes().slice(0, 5).some((t) => t.dataset.cue)).toBe(true);
   expect(tubes()[9]!.style.outline).toContain('dashed');
-  // The label shows the divertor's temperature.
-  expect(label(5)).toHaveTextContent(/^D5 ▲ \d+°C$/);
+  // A cue is an arrow and a word, not only a ring; every divertor's label is its number and temperature.
+  expect(label(5)).toHaveTextContent(/^5 · \d+\s°C ↓ less$/);
+  expect(screen.getByTestId('guard-thermo-5u').querySelector('.guard-thermo__cue')).toHaveTextContent('↓');
   clock.tick(250, 17); // past 4 s of wall time
   expect(label(5)).toHaveAttribute('data-cue', '');
+  expect(label(5)).toHaveTextContent(/^5 · \d+\s°C$/);
+  expect(document.querySelector('.guard-thermo__cue')).toBeNull();
   expect(tubes().every((t) => t.dataset.cue === undefined && !t.style.outline)).toBe(true);
   await user.click(loop());
   clock.tick(100);
-  expect(chip).toHaveTextContent('partly corrected');
+  expect(chip).toHaveTextContent('uneven');
 });
 
 test('A7 heating off: the banner says cooling down and the coils go dark even with the loop on', async () => {
@@ -177,7 +180,7 @@ test('A7 heating off: the banner says cooling down and the coils go dark even wi
   await user.click(heating());
   clock.tick(100);
   expect(banner()).toHaveAttribute('data-status', 'cooling');
-  expect(banner()).toHaveTextContent('Heating off — cooling down');
+  expect(banner()).toHaveTextContent('Heating off, cooling down');
   expect(litCoils(clock)).toBe(0);
   expect(clock.loop.drawnPowers()[4]!).toBe(0);
 });
@@ -187,15 +190,19 @@ test('A7 Pause stops the clock and Restart goes back to cold at the starting swi
   const clock = manualClock();
   render(<Panel clock={clock} />);
   clock.tick(250, 8);
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:40');
+  expect(clock.loop.guard.t).toBeCloseTo(40, 6);
   await user.click(screen.getByRole('button', { name: 'Pause' }));
   clock.tick(250, 8);
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:40');
+  expect(clock.loop.guard.t).toBeCloseTo(40, 6);
   await user.click(loop());
   await user.click(screen.getByRole('button', { name: 'Restart' }));
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:00');
+  expect(clock.loop.guard.t).toBeCloseTo(0, 6);
   expect(loop()).toHaveAttribute('aria-checked', 'false');
   expect(heating()).toHaveAttribute('aria-checked', 'true');
+  // From a pause it also runs again: a replay that stands still looks broken (D-066).
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  clock.tick(250, 8);
+  expect(clock.loop.guard.t).toBeGreaterThan(0);
 });
 
 test('D1 Restart replays the story: from heating off + loop on it goes back to 0:00, heating on, loop off, and the warning plays again', async () => {
@@ -207,11 +214,11 @@ test('D1 Restart replays the story: from heating off + loop on it goes back to 0
   clock.tick(250, 8);
   expect(banner()).toHaveAttribute('data-status', 'cooling');
   await user.click(screen.getByRole('button', { name: 'Restart' }));
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:00');
+  expect(clock.loop.guard.t).toBeCloseTo(0, 6);
   expect(heating()).toHaveAttribute('aria-checked', 'true');
   expect(loop()).toHaveAttribute('aria-checked', 'false');
   expect(banner()).toHaveAttribute('data-status', 'warning');
-  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('partly corrected — control coils off');
+  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('uneven');
   expect(screen.queryAllByTestId('guard-chart-loop-on')).toHaveLength(0);
   clock.tick(250, 40); // the story plays again: overheating with the loop off
   expect(banner()).toHaveAttribute('data-status', 'overheating');
@@ -221,11 +228,11 @@ test('A7 the footnote says model, not a live machine, ×20, and its link opens H
   const user = setup();
   render(<Panel clock={manualClock()} />);
   const foot = screen.getByTestId('guard-footnote');
-  expect(foot).toHaveTextContent('not a live machine');
-  expect(foot).toHaveTextContent('×20');
+  expect(foot).toHaveTextContent('a fusion machine in Germany. Not live.');
+  expect(foot).toHaveTextContent('20× faster than real');
   expect(within(foot).getByText('Model')).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'W7-X model' })).toHaveAttribute('aria-selected', 'true');
-  await user.click(within(foot).getByRole('button', { name: 'How it works →' }));
+  expect(screen.getByRole('tab', { name: 'Model' })).toHaveAttribute('aria-selected', 'true');
+  await user.click(within(foot).getByRole('button', { name: 'How it works' }));
   const how = screen.getByRole('tab', { name: 'How it works' });
   expect(how).toHaveAttribute('aria-selected', 'true');
   expect(how).toHaveFocus();
@@ -237,32 +244,31 @@ test('A7 the footnote says model, not a live machine, ×20, and its link opens H
   expect(panel).toHaveTextContent('Naujoks et al.');
   // Arrow keys move between the two tabs.
   await user.keyboard('{ArrowLeft}');
-  expect(screen.getByRole('tab', { name: 'W7-X model' })).toHaveFocus();
-  expect(screen.getByRole('tab', { name: 'W7-X model' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Model' })).toHaveFocus();
+  expect(screen.getByRole('tab', { name: 'Model' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('A7 while paused the switches still act: loop on shows protection wording, a corrected field, lit coils and cues', async () => {
+test('A7 while paused the switches still act: loop on shows protection wording, an evened-out field, lit coils and cues', async () => {
   const user = setup();
   const clock = manualClock();
   render(<Panel clock={clock} />);
   clock.tick(250, 40); // 200 s of experiment: overheating
   expect(banner()).toHaveAttribute('data-status', 'overheating');
   await user.click(screen.getByRole('button', { name: 'Pause' }));
-  const before = screen.getByTestId('guard-clock').textContent;
+  const before = clock.loop.guard.t;
   await user.click(loop());
-  expect(screen.getByTestId('guard-clock').textContent).toBe(before); // no time has passed
+  expect(clock.loop.guard.t).toBe(before); // no time has passed
   expect(banner()).toHaveAttribute('data-status', 'recovering');
-  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. The coils are on: it is cooling down.');
-  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('Magnetic field: corrected — control coils 480 A');
+  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('evened out by the control coils');
   expect(litCoils(clock)).toBe(4);
   expect(label(5)).toHaveAttribute('data-cue', 'less');
   await user.click(heating());
   expect(litCoils(clock)).toBe(0);
-  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('partly corrected');
+  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('uneven');
   // Still over and cooling, but because the heating is off: the banner must not claim the coils are on.
   expect(banner()).toHaveAttribute('data-status', 'recovering');
-  expect(banner()).not.toHaveTextContent('The coils are on');
-  expect(banner()).toHaveTextContent('The heating is off: it is cooling down.');
+  expect(banner()).not.toHaveTextContent(/coils/);
+  expect(banner()).toHaveTextContent('Cooling down Still over 650 °C.');
 });
 
 test('A7 from cold, switching the loop on reads "protecting" at once (no frame needed)', async () => {
@@ -279,28 +285,29 @@ test('A7 How it works pauses the simulation; going back resumes it (and a pause 
   clock.tick(250, 4); // 0:20
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
   clock.tick(250, 8);
-  await user.click(screen.getByRole('tab', { name: 'W7-X model' }));
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:20');
+  await user.click(screen.getByRole('tab', { name: 'Model' }));
+  expect(clock.loop.guard.t).toBeCloseTo(20, 6);
   clock.tick(250, 4);
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:40');
+  expect(clock.loop.guard.t).toBeCloseTo(40, 6);
   await user.click(screen.getByRole('button', { name: 'Pause' }));
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
-  await user.click(screen.getByRole('tab', { name: 'W7-X model' }));
+  await user.click(screen.getByRole('tab', { name: 'Model' }));
   clock.tick(250, 4);
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 0:40');
+  expect(clock.loop.guard.t).toBeCloseTo(40, 6);
   expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
 });
 
-test('D7/S9 the model panel is no extra tab stop (its first content, the heating switch, takes focus); How it works, text only, is focusable', async () => {
+test('D7/S9 the model panel is no extra tab stop (its first content, the heating switch, takes focus); How it works, which starts with text, is focusable', async () => {
   const user = setup();
   render(<Panel clock={manualClock()} />);
-  const panel = screen.getByRole('tabpanel', { name: 'W7-X model' });
+  const panel = screen.getByRole('tabpanel', { name: 'Model' });
   expect(panel).not.toHaveAttribute('tabindex');
-  screen.getByRole('tab', { name: 'W7-X model' }).focus();
+  screen.getByRole('tab', { name: 'Model' }).focus();
   await user.tab();
   expect(heating()).toHaveFocus();
   expect(document.querySelector('#guard-panel-how')).toHaveAttribute('tabindex', '0');
-  expect(document.querySelector('#guard-panel-how')!.querySelector('button, a, input, [tabindex]')).toBeNull();
+  // Its only control is the closed fold with the sources.
+  expect([...document.querySelectorAll('#guard-panel-how :is(button, a, input, summary, [tabindex])')].map((e) => e.textContent)).toEqual(['Sources and limits']);
   expect(screen.getByTestId('guard-field-chip')).not.toHaveAttribute('role');
 });
 
@@ -328,20 +335,44 @@ test('A7 after a switch the changed divertors are marked more/less for a few sec
   clock.tick(1000, 2); // past 4 s, still paused: the timer removes them
   expect(label(5)).toHaveAttribute('data-cue', '');
   expect(summary).toBeEmptyDOMElement();
-  expect(screen.getByTestId('guard-clock')).toHaveTextContent('Experiment time 3:20'); // no time passed while paused
+  expect(clock.loop.guard.t).toBeCloseTo(200, 6); // no time passed while paused
 });
 
-test('A7 the banner sub-line names the middle tile when overheating; the warning says "forecast"', () => {
+test('A7 the banner has a title and at most one short line in every state, without dashes or the internal words', async () => {
+  const user = setup();
   const clock = manualClock();
   render(<Panel clock={clock} />);
-  expect(banner()).toHaveTextContent('Heating up — forecast: divertor 5 (top) will overheat');
+  const said = () => [banner().querySelector('.guard-banner__title')!.textContent, banner().querySelector('.guard-banner__detail')?.textContent ?? null];
+  const seen: Record<string, (string | null)[]> = {};
+  const note = () => { seen[banner().dataset.status!] = said(); };
+  note();
   clock.tick(250, 40);
-  expect(banner()).toHaveTextContent('Divertor 5 (top) is overheating!');
-  expect(banner()).toHaveTextContent('Its middle tile is over its 650 °C limit. Switch on the control loop.');
-  expect(screen.getByRole('heading', { name: /Divertor weak-spot temperatures \(middle tile\)/ })).toBeInTheDocument();
+  note();
+  await user.click(loop());
+  note();
+  clock.tick(250, 20);
+  note();
+  await user.click(heating());
+  note();
+  expect(seen).toEqual({
+    warning: ['Divertor 5 (top) will overheat', 'Turn on the control loop.'],
+    overheating: ['Divertor 5 (top) is too hot!', 'Turn on the control loop.'],
+    recovering: ['Cooling down', `Still over ${TM5H_LIMIT_C} °C.`],
+    protected: ['Safe: the heat is spread out', 'The coils changed the magnetic field.'],
+    cooling: ['Heating off, cooling down', null],
+  });
 });
 
-test('A7 loop on with no heat to spread reads "standing by — no heat to spread" as the switch description; it goes once the coils are on', async () => {
+test('D-066 the banner with the coils on and the prediction still over the limit says the coils are not enough; safe names no divertor', () => {
+  const words = (over: Partial<GuardSim>) => bannerWords(({
+    hottest: () => ({ unit: 9, tempC: 700 }), bannerUnit: () => 9, heating: true, loop: true, icc: 480, ...over,
+  } as unknown as GuardSim), 'overheating');
+  expect(words({})).toEqual({ title: 'Divertor 5 (top) is too hot!', detail: 'The coils are not enough.' });
+  expect(words({ heating: false } as Partial<GuardSim>).detail).toBeNull();
+  expect(bannerWords(new GuardSim(Tcool, fRad), 'safe')).toEqual({ title: 'All divertors are safe', detail: null });
+});
+
+test('A7 loop on with no heat to spread reads "standing by" as the switch description; it goes once the coils are on', async () => {
   const user = setup();
   const clock = manualClock();
   render(<Panel clock={clock} />);
@@ -350,13 +381,13 @@ test('A7 loop on with no heat to spread reads "standing by — no heat to spread
   await user.click(loop()); // loop on: nothing to protect
   expect(loop()).toHaveAttribute('aria-checked', 'true');
   const note = within(loop()).getByTestId('guard-switch-note');
-  expect(note).toHaveTextContent('standing by — no heat to spread');
-  expect(screen.getByRole('switch', { name: 'Control loop' })).toHaveAccessibleDescription('standing by — no heat to spread');
+  expect(note).toHaveTextContent('standing by');
+  expect(screen.getByRole('switch', { name: 'Control loop' })).toHaveAccessibleDescription('standing by');
   expect(loop()).toHaveAttribute('aria-describedby', note.id);
   await user.click(heating()); // heating on: the forecast is over 650 °C at 0 A, so the coils go on
   expect(screen.queryByTestId('guard-switch-note')).toBeNull();
   expect(loop()).not.toHaveAttribute('aria-describedby');
-  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('corrected — control coils 480 A');
+  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('evened out');
 });
 
 test('A7 tab order: both switches come before Pause and Restart', () => {
@@ -406,7 +437,7 @@ async function pausedAt(seconds: number) {
   return { user, clock };
 }
 
-test('A7 cue 1: after loop on, divertors that lose power get a DASHED (less) ring, those that gain a SOLID (more) ring; the legend matches', async () => {
+test('A7 cue 1: after loop on, divertors that lose power get a DASHED (less) ring, those that gain a SOLID (more) ring; in the scene and on the thermometers', async () => {
   const { user, clock } = await pausedAt(0);
   const before = clock.loop.drawnPowers();
   await user.click(loop());
@@ -423,10 +454,6 @@ test('A7 cue 1: after loop on, divertors that lose power get a DASHED (less) rin
   const ring = (cue: string) => CSS.filter((r) => r.selectors.some((x) => x.includes(`[data-cue='${cue}']`))).map((r) => JSON.stringify(r.decl)).join();
   expect(ring('less')).toMatch(/dashed/);
   expect(ring('more')).toMatch(/solid/);
-  expect(screen.getByTestId('guard-halo-key-less').style.borderStyle).toBe('dashed');
-  expect(screen.getByTestId('guard-halo-key-more').style.borderStyle).toBe('solid');
-  expect(screen.getByTestId('guard-halo-key-less').parentElement).toHaveTextContent('getting less');
-  expect(screen.getByTestId('guard-halo-key-more').parentElement).toHaveTextContent('getting more');
 });
 
 test('A7 cue 2: loop on while 5 top is over 650 °C reads "recovering" (blue, own icon), the 3D label keeps its red style; then protected', async () => {
@@ -439,8 +466,8 @@ test('A7 cue 2: loop on while 5 top is over 650 °C reads "recovering" (blue, ow
   expect(banner()).not.toHaveClass('guard-banner--danger');
   expect(banner()).not.toHaveClass('guard-banner--safe');
   expect(screen.getByTestId('guard-banner').querySelector('[data-icon]')).toHaveAttribute('data-icon', 'cooling-down');
-  expect(banner()).toHaveTextContent('Cooling back down — divertor 5 (top)');
-  expect(banner()).not.toHaveTextContent('is overheating!');
+  expect(banner()).toHaveTextContent('Cooling down');
+  expect(banner()).not.toHaveTextContent('too hot');
   expect(label(5)).toHaveAttribute('data-hot', 'true');
   // The banner's colours are info tokens, distinct from the alarm and the all-clear.
   const color = rulesFor(CSS, '.guard-banner--recover', null)[0]!.decl.color;
@@ -452,19 +479,18 @@ test('A7 cue 2: loop on while 5 top is over 650 °C reads "recovering" (blue, ow
   expect(banner()).toHaveAttribute('data-status', 'protected');
 });
 
-test('A7 cue 3: the countdown shows the computed time to 650 °C while warning, drains as time runs, and counts the recovery; none when settled safe', async () => {
+test('A7 cue 3: the bar drains with the computed time to 650 °C while warning, and again while recovering; it has no digits (they would run ×20); none when settled safe', async () => {
   const clock = manualClock();
   const user = setup();
   render(<Panel clock={clock} />);
   const ref = new GuardSim(Tcool, fRad);
   const tCross = ref.secondsToLimit()!;
   expect(tCross).toBeGreaterThan(100);
-  expect(screen.getByTestId('guard-countdown-time')).toHaveTextContent(mss(Math.ceil(tCross)));
   expect(screen.getByTestId('guard-countdown')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getByTestId('guard-countdown').textContent).toBe('');
   expect(parseFloat(screen.getByTestId('guard-countdown-fill').style.width)).toBe(100);
   clock.tick(250, 8); // 40 s of experiment
   ref.advance(40);
-  expect(screen.getByTestId('guard-countdown-time')).toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
   const w1 = parseFloat(screen.getByTestId('guard-countdown-fill').style.width);
   expect(w1).toBeCloseTo((100 * ref.secondsToLimit()!) / tCross, 1);
   expect(w1).toBeLessThan(100);
@@ -474,9 +500,6 @@ test('A7 cue 3: the countdown shows the computed time to 650 °C while warning, 
   await user.click(loop());
   expect(banner()).toHaveAttribute('data-status', 'recovering');
   expect(parseFloat(screen.getByTestId('guard-countdown-fill').style.width)).toBe(100);
-  ref.advance(160);
-  ref.setLoop(true);
-  expect(screen.getByTestId('guard-countdown-time')).toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
   clock.tick(250, 20); // 100 s: protected
   expect(banner()).toHaveAttribute('data-status', 'protected');
   expect(screen.queryByTestId('guard-countdown')).toBeNull();
@@ -524,26 +547,34 @@ test('A7 cue 6: the 3D label and thermometer the banner names carry a target rin
   expect(document.querySelectorAll('.guard-thermo.is-target')).toHaveLength(0);
 });
 
-test('A7 cue 7: the legend shows the coil colours with a few words, no "coil current direction" sentence; the audited wording stays', () => {
+test('D-066 the picture key names the four parts, the coil lights up in it with the coils on, and no switch cue or current sign needs an entry', async () => {
+  const user = setup();
   render(<Panel clock={manualClock()} />);
-  const legend = screen.getByTestId('guard-legend-coil');
-  // Each swatch sits with its own word; with the coils on, each coil's direction is also given in signs, not colour alone.
-  const keys = [...legend.querySelectorAll('.guard-coil-key')].map((k) => k.parentElement!.textContent);
-  expect(keys).toEqual(['off', 'on +', 'on −']);
+  const key = within(screen.getByRole('list', { name: 'What the picture shows' }));
+  expect(key.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'plasma ring (hot inside)', 'heat streaming out', 'divertor (plate that catches the heat), top five shown', 'control coil (lights up when on)']);
+  const coil = () => screen.getByTestId('guard-key-coil').querySelector<HTMLElement>('.guard-key__coil')!.style.borderColor;
+  const off = coil();
+  await user.click(loop());
+  expect(coil()).not.toBe(off);
   expect(screen.queryByTestId('guard-coil-signs')).toBeNull();
-  expect(document.body).not.toHaveTextContent('coil current direction');
-  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('Magnetic field: partly corrected — control coils off');
-  expect(screen.getByRole('heading', { name: /Divertor weak-spot temperatures \(middle tile\)/ })).toBeInTheDocument();
+  // One title only: the tab says Model, so the card repeats none.
+  expect(screen.getByRole('region', { name: '3D model' }).querySelector('h1, h2, h3')).toBeNull();
+  expect(screen.getByRole('heading', { name: /^Divertor temperatures/ })).toHaveTextContent('Divertor temperatures weakest part of each');
 });
 
-test('A7 cue 8b: heating off gives every divertor a dashed "less" ring and heating on a solid "more" ring', async () => {
-  const { user } = await pausedAt(40);
-  await user.click(heating());
-  const cues = () => [1, 2, 3, 4, 5].map((k) => label(k).dataset.cue);
-  expect(cues()).toEqual(Array(5).fill('less'));
-  await user.click(heating());
-  expect(cues()).toEqual(Array(5).fill('more'));
-  expect(screen.getByTestId('guard-heat-summary').textContent).toMatch(/^Heat moved: more now reaches /);
+test('D-066 heating off and on moves every divertor the same way, so no divertor is marked and nothing is announced', async () => {
+  const { user, clock } = await pausedAt(40);
+  for (const dir of ['less', 'more']) {
+    await user.click(heating());
+    expect(new Set(clock.loop.guard.cues())).toEqual(new Set([dir])); // the simulation does compare them
+    expect([1, 2, 3, 4, 5].map((k) => label(k).dataset.cue)).toEqual(Array(5).fill(''));
+    expect(document.querySelector('.guard-thermo__tube[data-cue]')).toBeNull();
+    expect(screen.getByTestId('guard-heat-summary')).toBeEmptyDOMElement();
+  }
+  expect(shownCues(['more', null, 'less'])).toEqual(['more', null, 'less']);
+  expect(shownCues(['more', null])).toBeUndefined();
+  expect(shownCues(undefined)).toBeUndefined();
 });
 
 test('A7 cue 4: the chart draws the forecast with its key; the crossing dot is warning-coloured in warning, recovering-coloured when recovering, gone once protected', async () => {
@@ -551,7 +582,7 @@ test('A7 cue 4: the chart draws the forecast with its key; the crossing dot is w
   const clock = manualClock();
   render(<Panel clock={clock} />);
   expect(screen.getByTestId('guard-chart-forecast')).toBeInTheDocument();
-  expect(screen.getByTestId('guard-chart-forecast-key')).toHaveTextContent('forecast');
+  expect(screen.getByTestId('guard-chart-forecast-key')).toHaveTextContent('predicted');
   expect(screen.getByTestId('guard-chart-cross')).toHaveClass('guard-chart__cross--warning');
   clock.tick(250, 40);
   await user.click(loop());
@@ -573,9 +604,9 @@ test('A7 How it works explains each new cue in one short line, as the model\'s p
   render(<Panel clock={manualClock()} />);
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
   const signs = screen.getByTestId('guard-how-signs');
-  expect(signs).toHaveTextContent("model's forecast");
   expect(signs).toHaveTextContent("model's prediction");
-  expect(signs).toHaveTextContent('A dashed ring: less');
+  expect(signs).toHaveTextContent('↓ and a dashed ring, less');
+  expect(signs).toHaveTextContent('With the coils on: D1 + · D2 off · D3 − · D4 + · D5 −.');
   expect(signs).toHaveTextContent('The dashed line on the chart');
 });
 
@@ -585,12 +616,12 @@ test('D9 How it works describes the forecast line as on screen: no colour word, 
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
   const signs = screen.getByTestId('guard-how-signs');
   expect(signs).not.toHaveTextContent(/grey|gray/i);
-  expect(signs).toHaveTextContent('a dot appears only where it is forecast to cross 650 °C');
+  expect(signs).toHaveTextContent('a dot appears only where it is predicted to cross 650 °C');
   // The line's colour is the muted text colour (dark in light theme), not a grey token.
   expect(rulesFor(CSS, '.guard-chart__forecast', null)[0]!.decl.stroke).toBe('var(--lab-color-text-muted)');
 });
 
-test('D8 the small print glosses its jargon on first use, and How it works uses two columns on wide screens', async () => {
+test('D8 the small print glosses its jargon on first use', async () => {
   const user = setup();
   render(<Panel clock={manualClock()} />);
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
@@ -605,14 +636,9 @@ test('D8 the small print glosses its jargon on first use, and How it works uses 
   for (const [term, gloss] of [['ECRH', 'ECRH (heating by'], ['trim coils', 'trim coils: extra'], ['MW/m²', 'MW/m² (megawatts'], ['EMC3-Lite', 'EMC3-Lite, a computer'], ['time constant', `time constant ${TM5H_TAU_S} s: how`]] as const) {
     expect(text.indexOf(term), term).toBe(text.indexOf(gloss));
   }
-  const wide = rulesFor(CSS, '.guard-how', /min-width: 1000px/);
-  expect(wide).toHaveLength(1);
-  expect(wide[0]!.decl['grid-template-columns']).toBe('minmax(0, 1fr) minmax(0, 1fr)');
-  expect(panel.querySelector('.guard-how__story')).not.toBeNull();
-  expect(panel.querySelector('.guard-how__small-print')!.parentElement).toBe(panel.querySelector('.guard-how'));
 });
 
-test('A7 the countdown is labelled experiment time (title) and screen readers get one fixed sentence per countdown, not a ticking one', async () => {
+test('A7 screen readers get one fixed sentence per countdown, not a ticking one', async () => {
   const user = setup();
   const clock = manualClock();
   render(<Panel clock={clock} />);
@@ -620,22 +646,22 @@ test('A7 the countdown is labelled experiment time (title) and screen readers ge
   const words = screen.getByTestId('guard-countdown-words');
   expect(words).toHaveClass('lab-visually-hidden');
   expect(banner()).toContainElement(words);
-  const first = `The model forecasts it passes the limit at ${mss(Math.ceil(ref.secondsToLimit()!))} experiment time.`;
+  const first = `The model predicts it passes 650 °C at ${mss(Math.ceil(ref.secondsToLimit()!))} on the chart.`;
   expect(words).toHaveTextContent(first);
-  expect(screen.getByTestId('guard-countdown')).toHaveAttribute('title', expect.stringMatching(/^Experiment time until/));
-  clock.tick(250, 8); // 40 s later: the visible countdown moved, the sentence did not
+  expect(screen.getByTestId('guard-countdown')).toHaveAttribute('title', expect.stringMatching(/^Time left until/));
+  clock.tick(250, 8); // 40 s later: the bar moved, the sentence did not
   expect(screen.getByTestId('guard-countdown-words')).toHaveTextContent(first);
-  expect(screen.getByTestId('guard-countdown-time')).not.toHaveTextContent(mss(Math.ceil(ref.secondsToLimit()!)));
+  expect(document.body).not.toHaveTextContent(/experiment time/i);
   clock.tick(250, 32); // 200 s: overheating, loop off: no countdown, no sentence
   expect(screen.queryByTestId('guard-countdown-words')).toBeNull();
   await user.click(loop());
   ref.advance(200);
   ref.setLoop(true);
   expect(screen.getByTestId('guard-countdown-words')).toHaveTextContent(
-    `The model forecasts it is back under the limit at ${mss(Math.ceil(200 + ref.secondsToLimit()!))} experiment time.`);
+    `The model predicts every divertor is back under 650 °C at ${mss(Math.ceil(200 + ref.secondsToLimit()!))} on the chart.`);
 });
 
-test('D2 the banner keeps one height in every state: a fixed grid, one-line title, two reserved detail lines and a countdown slot that stays when empty', async () => {
+test('D2 the banner keeps one height in every state: a fixed grid, one-line title, a reserved line under it and a countdown slot that stays when empty', async () => {
   const user = setup();
   const clock = manualClock();
   render(<Panel clock={clock} />);
@@ -647,13 +673,13 @@ test('D2 the banner keeps one height in every state: a fixed grid, one-line titl
   expect(slot()).toHaveAttribute('aria-hidden', 'true');
   expect(slot()).toBeEmptyDOMElement();
   // The title carries its full text as a hover title (the ellipsis is only a guard).
-  expect(banner().querySelector('.guard-banner__title')).toHaveAttribute('title', 'Control loop is protecting the divertors');
+  expect(banner().querySelector('.guard-banner__title')).toHaveAttribute('title', 'Safe: the heat is spread out');
   const base = rulesFor(CSS, '.guard-banner', null)[0]!.decl;
   expect(base.display).toBe('grid');
   const title = rulesFor(CSS, '.guard-banner__title', null)[0]!.decl;
   expect(title['white-space']).toBe('nowrap');
   expect(title['text-overflow']).toBe('ellipsis');
-  expect(rulesFor(CSS, '.guard-banner__detail', null)[0]!.decl['min-height']).toBe('calc(2 * var(--lab-line-height-md))');
+  expect(base['grid-template-rows']).toBe('auto minmax(var(--lab-line-height-md), auto)');
   expect(rulesFor(CSS, '.guard-countdown', null)[0]!.decl['min-width']).toMatch(/^\d+px$/);
   // The switches' height has room for the "standing by" note, so it never grows when the note appears.
   expect(rulesFor(CSS, '.guard-switch', null)[0]!.decl['min-height']).toMatch(/line-height-xl\) \+ var\(--lab-line-height-sm\)/);
@@ -662,25 +688,27 @@ test('D2 the banner keeps one height in every state: a fixed grid, one-line titl
   expect(rulesFor(CSS, '.guard-field-chip.is-on', null)[0]!.decl.border).toBeUndefined();
 });
 
-test('D5 on narrow screens the compact banner sits above the switches (order only: the tab order is unchanged) and reserves two title lines', () => {
+test('D5 on narrow screens the compact banner sits above the switches (order only: the tab order is unchanged), with a row kept for the bar', () => {
   const narrow = /max-width: 599px/;
   expect(rulesFor(CSS, '.guard-banner', narrow)[0]!.decl.order).toBe('-1');
-  const t = rulesFor(CSS, '.guard-banner__title', narrow)[0]!.decl;
-  expect(t['min-height']).toBe('calc(2 * var(--lab-line-height-lg))');
-  expect(t['-webkit-line-clamp']).toBe('2');
+  expect(rulesFor(CSS, '.guard-banner', narrow)[0]!.decl['grid-template-areas']).toBe("'icon title' 'icon detail' 'count count'");
+  expect(rulesFor(CSS, '.guard-countdown', narrow)[0]!.decl['min-height']).toBe('16px');
   // The banner is not focusable, so moving it does not change the keyboard order (switches first).
   render(<Panel clock={manualClock()} />);
   expect(banner()).not.toHaveAttribute('tabindex');
   expect(banner().querySelector('button, a, [tabindex]')).toBeNull();
 });
 
-test('D4 narrow thermometer readings stay at least 11 px, with ▲ / ▼ above the number', () => {
-  const value = rulesFor(CSS, '.guard-thermo__value', null)[0]!.decl['font-size'];
-  expect(value).toMatch(/^clamp\(var\(--lab-font-size-2xs\)/);
-  const narrow = rulesFor(CSS, '.guard-thermo__where', /max-width: 480px/);
-  expect(narrow).toHaveLength(1);
-  expect(narrow[0]!.decl.display).toBe('block');
-  expect(narrow[0]!.decl['font-size']).toBe('1em');
+test('D4 the thermometers: readings of at least 11 px, one limit label for a line drawn across all ten, columns 1 to 5, and top or bottom said by a word or, when narrow, by its drawing', () => {
+  render(<Panel clock={manualClock()} />);
+  expect(rulesFor(CSS, '.guard-thermo__value', null)[0]!.decl['font-size']).toMatch(/^clamp\(var\(--lab-font-size-2xs\)/);
+  const card = screen.getByRole('region', { name: /Divertor temperatures/ });
+  expect(card.textContent!.split('650 °C limit')).toHaveLength(2);
+  expect(card.querySelectorAll('.guard-thermo__limit')).toHaveLength(10);
+  expect([...card.querySelectorAll('.guard-thermos__label')].map((e) => e.textContent)).toEqual(['1', '2', '3', '4', '5']);
+  expect([...card.querySelectorAll('.guard-thermo__where')].map((e) => e.textContent)).toEqual(Array(5).fill(['top', 'bottom']).flat());
+  expect(card.querySelectorAll('.guard-thermo__where svg')).toHaveLength(10);
+  expect(rulesFor(CSS, '.guard-thermo__where > span::first-letter', /max-width: 580px/)[0]!.decl['text-transform']).toBe('uppercase');
 });
 
 test('D6 no thermometer is singled out when no unit stands out (all equal at 0:00, heating off and loop on)', async () => {
@@ -710,26 +738,31 @@ test('D7 hovering a thermometer shows its name and temperature', () => {
   expect(thermo).not.toHaveAttribute('title');
 });
 
-test('D2 (600–1179 px) the note cannot widen or grow a switch: equal switch columns, a wrapping note and two reserved note lines on the loop switch', async () => {
+test('D-066 How it works: under 90 words and one caveat in the open, everything else in one closed fold; nothing of the model or its details shows there', async () => {
   const user = setup();
   render(<Panel clock={manualClock()} />);
-  expect(loop()).toHaveClass('guard-switch--note-slot');
-  expect(heating()).not.toHaveClass('guard-switch--note-slot');
-  await user.click(heating());
-  await user.click(loop());
-  expect(within(loop()).getByTestId('guard-switch-note')).toBeInTheDocument();
-  expect(loop()).toHaveClass('guard-switch--note-slot'); // the same class with or without the note: no layout change
-  const band = /min-width: 600px\) and \(max-width: 1179px/;
-  expect(rulesFor(CSS, '.guard-switch', band)[0]!.decl.flex).toBe('1 1 0');
-  expect(rulesFor(CSS, '.guard-switch__note', band)[0]!.decl['white-space']).toBe('normal');
-  expect(rulesFor(CSS, '.guard-switch--note-slot', band)[0]!.decl['min-height']).toMatch(/2 \* var\(--lab-line-height-sm\)/);
+  expect(screen.getByText("the experts' details")).toBeVisible();
+  await user.click(screen.getByRole('tab', { name: 'How it works' }));
+  const story = screen.getByTestId('guard-how-story').textContent!;
+  expect(story.trim().split(/\s+/).length).toBeLessThan(90);
+  for (const word of ['Plasma', 'magnets', 'ten plates', 'uneven', '650 °C', 'control loop', 'cools']) expect(story).toContain(word);
+  expect(screen.getByTestId('guard-how-caveat')).toHaveTextContent('This is a model. Real W7-X operation has not shown this yet (Naujoks et al. 2026).');
+  expect(screen.getAllByRole('listitem').filter((li) => li.closest('.guard-how__steps'))).toHaveLength(3);
+  const folds = document.querySelectorAll('#guard-panel-how details');
+  expect(folds).toHaveLength(1);
+  expect(folds[0]).not.toHaveAttribute('open');
+  expect(screen.getByText("the experts' details")).not.toBeVisible();
+  expect(banner()).not.toBeVisible();
 });
 
-test('D2/D5 (narrow) the countdown has its own reserved row, so the title and detail get the full width; three detail lines on the smallest phones', () => {
-  const narrow = /max-width: 599px/;
-  expect(rulesFor(CSS, '.guard-banner', narrow)[0]!.decl['grid-template-areas']).toBe("'icon title title' 'detail detail detail' 'count count count'");
-  expect(rulesFor(CSS, '.guard-countdown', narrow)[0]!.decl['min-height']).toBe('var(--lab-line-height-lg)');
-  const smallest = rulesFor(CSS, '.guard-banner__detail', /max-width: 380px/)[0]!.decl;
-  expect(smallest['min-height']).toBe('calc(3 * var(--lab-line-height-xs))');
-  expect(smallest['-webkit-line-clamp']).toBe('3');
+test('D-066 nothing has a fixed height, so nothing is cut off or drawn over what follows; expanded, the 3D model takes the full width in the page', () => {
+  const heights = CSS.filter((r) => 'height' in r.decl && r.selectors.some((x) => /^(\.guard|\.guard-(panel|main|side|scene)|#guard-panel-how)$/.test(x)));
+  expect(heights).toEqual([]);
+  expect(CSS.some((r) => r.selectors.some((x) => x.includes('#guard-panel-how')))).toBe(false);
+  expect(rulesFor(CSS, ".guard-main:has(.hf-scene[data-expanded='true'])", null)[0]!.decl['grid-template-columns']).toBe('minmax(0, 1fr)');
+  const expanded = rulesFor(CSS, ".guard-scene .hf-scene[data-expanded='true'] .hf-scene__canvas", null)[0]!.decl;
+  expect(expanded.height).toMatch(/vh/);
+  expect(expanded.position).toBeUndefined();
+  // The hidden tab panel is really gone: its own display rule would otherwise beat the browser's [hidden].
+  expect(rulesFor(CSS, '.guard-panel[hidden]', null)[0]!.decl.display).toBe('none');
 });

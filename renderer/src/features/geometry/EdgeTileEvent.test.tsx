@@ -1,12 +1,11 @@
 // Version 14 (D-056): the live end-tile event in the W7-X Model view, the control-coils note, the build's event notes
-// (statements, band corners with their failures, fixtures claimed vs computed, limitations), and the coils' lit state.
+// (statements, band corners with their failures, limitations), and the coils' lit state.
 // D-057: the end tile is rated 5 MW/m² (ratingEdge, read from the artifact), so at W7-X power no zone is over its rating
 // and nothing warns. The loop's response (pre-ramp, ramp, over-rating time) is exercised on STRESS, a test-only copy
 // at the D-056 rating of 2 MW/m² (the gap-side tile's), never shown in the view.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { ControlLoop } from '../heatfield/ControlLoop';
+import { act, render, screen } from '@testing-library/react';
 import { createModel } from '../heatfield/model';
 import { eventInputs } from '../heatfield/event';
 import { EventSim, Simulation } from '../heatfield/sim';
@@ -46,6 +45,9 @@ test('D-057 live panel: time in the pulse from t_0 with I_tor; coils off every e
   const pre = screen.getByTestId('event-preramp');
   const entry = EV.midpoint.entryWithoutPreramp;
   expect(pre).toHaveTextContent('limited phase the model does not cover');
+  // The event has its own heating and divertors: it is not the 3D view's discharge.
+  expect(pre).toHaveTextContent("The event's Pheat = 7 MW and four divertors");
+  expect(pre).toHaveTextContent('not the heating of the 3D view');
   expect(pre).toHaveTextContent(`build result · not this run: switched on only at t₀, ${formatNumber(entry.timeOverRating, 1)} s over a rating`);
   expect(pre).not.toHaveTextContent(/edge tile can be over/);
   // 22 kA, coils off: each zone's load against the artifact's rating; D-057: none over it.
@@ -125,24 +127,9 @@ test('D-056 the drawn edge tile: warm up to the loop margin, the warning colour 
   expect(edgeTileShade(Number.NaN, 0.9)).toEqual({ warm: 0, hot: 0 });
 });
 
-test('D-056 status beside the switch: nothing claimed before the plasma is started', () => {
+test('D-057 status line: no end tile over its rating at W7-X power (highest × of the artifact rating), why the old warning went, no warning icon', () => {
   const sim = simWithEvent();
-  render(<EdgeTileStatus sim={sim} />);
-  const status = screen.getByTestId('edge-tile-status');
-  expect(status).toHaveAttribute('data-over', 'idle');
-  expect(status).toHaveTextContent('End tiles (model, ' + PREDICTED_WORDS + '): shown once the plasma is started');
-  expect(status).not.toHaveTextContent(/over|rating:|overheat/i);
-  // Started: within rating (D-057), no warning; Power off (reset) returns to idle.
-  act(() => { sim.event!.start(); });
-  expect(status).toHaveAttribute('data-over', 'false');
-  act(() => sim.reset());
-  expect(sim.event!.started).toBe(false);
-  expect(status).toHaveAttribute('data-over', 'idle');
-});
-
-test('D-057 status beside the switch: the end tiles within their rating at W7-X power (highest × of the artifact rating), why the old warning went, no warning icon', () => {
-  const sim = simWithEvent();
-  const view = render(<EdgeTileStatus sim={sim} />);
+  const view = render(<EdgeTileStatus sim={sim} runHeatingMW={3.6} />);
   const status = screen.getByTestId('edge-tile-status');
   act(() => { expect(sim.event!.start()).toBe(false); }); // loop off: no pre-ramp
   const x = sim.event!.sample;
@@ -150,19 +137,21 @@ test('D-057 status beside the switch: the end tiles within their rating at W7-X 
   expect(highest).toBeLessThan(1);
   expect(status).toHaveAttribute('data-over', 'false');
   expect(status).toHaveTextContent(
-    `End tiles within their heat-flux rating at W7-X power (highest ${formatNumber(highest, 2)}× of ${formatNumber(P.ratingEdge.value, 0)} MW/m²).`);
+    `No end tile is over its heat-flux rating (highest ${formatNumber(highest, 2)}× of ${formatNumber(P.ratingEdge.value, 0)} MW/m²).`);
   expect(screen.getByTestId('edge-tile-rating-history')).toHaveTextContent(
     `An earlier version compared this load with the ${GAP_SIDE_RATING_MW} MW/m² of the side tile facing the pumping gap, which takes radiation, not the strike line (Boscary et al.).`);
   expect(status).toHaveTextContent('(model · heat flux, not temperature');
   expect(status).toHaveTextContent(PREDICTED_WORDS);
-  expect(status).toHaveTextContent('control coils off (0 kA) · loop off');
+  expect(status).toHaveTextContent("End-tile event's correction current 0 kA (idle in the event), loop off");
+  // Never mistaken for this run: the event's own heating is named beside it.
+  expect(status).toHaveTextContent("Computed at the artifact's 7 MW on four divertors, not at this run's 3.6 MW.");
   expect(status).not.toHaveTextContent(/over their|overheat|edge tile|edge flux/i);
   expect(view.container.querySelector('svg')).toBeNull(); // no alert (nor check) icon within rating
 });
 
 test('D-056 status (STRESS copy at 2 MW/m²): coils off the end tiles of D1 and D4 are over their heat-flux rating; the loop on brings them within it', () => {
   const sim = simWithEvent(STRESS);
-  const view = render(<EdgeTileStatus sim={sim} />);
+  const view = render(<EdgeTileStatus sim={sim} runHeatingMW={3.6} />);
   const status = screen.getByTestId('edge-tile-status');
   act(() => { expect(sim.event!.start()).toBe(false); }); // loop off: no pre-ramp
   expect(status).toHaveAttribute('data-over', 'true');
@@ -172,21 +161,21 @@ test('D-056 status (STRESS copy at 2 MW/m²): coils off the end tiles of D1 and 
   expect(screen.queryByTestId('edge-tile-rating-history')).toBeNull();
   expect(status).toHaveTextContent('heat flux, not temperature');
   expect(status).not.toHaveTextContent(/overheat/i);
-  expect(status).not.toHaveTextContent('also over rating');
-  expect(status).toHaveTextContent('control coils off (0 kA) · loop off');
+  expect(status).not.toHaveTextContent('Also over rating');
+  expect(status).toHaveTextContent('current 0 kA (idle in the event), loop off');
   act(() => sim.reset());
   act(() => sim.event!.setLoop(true));
   act(() => { expect(sim.event!.start()).toBe(true); }); // loop on: pre-ramped
   expect(status).toHaveAttribute('data-over', 'false');
-  expect(status).toHaveTextContent('End tiles within their heat-flux rating');
-  expect(status).toHaveTextContent(/control coils −0\.53 kA \(D[14]\) · loop on/);
+  expect(status).toHaveTextContent('No end tile is over its heat-flux rating');
+  expect(status).toHaveTextContent(/current −0\.53 kA \(D[14]\), loop on/);
   // At the 2 MW/m² rating itself, the "earlier version compared … with 2 MW/m²" sentence would be wrong: not shown.
   expect(screen.queryByTestId('edge-tile-rating-history')).toBeNull();
   // Switched off again, the coils ramp back to 0 and the overload returns.
   act(() => sim.event!.setLoop(false));
   act(() => sim.event!.advanceTo(2));
   expect(status).toHaveAttribute('data-over', 'true');
-  expect(status).toHaveTextContent('control coils off (0 kA) · loop off');
+  expect(status).toHaveTextContent('current 0 kA (idle in the event), loop off');
 });
 
 test('D-056 status: one zone rule with the 3D view (the edge tile); another zone over rating is named apart', () => {
@@ -197,10 +186,10 @@ test('D-056 status: one zone rule with the 3D view (the edge tile); another zone
   // A state where D2's main area is over its rating and no edge tile is (a mutated copy of the sample).
   const fake = { ...real, ratio: real.ratio.map((_, k) => [0.5, 0.5, k === 1 ? 1.2 : 0.5] as [number, number, number]) };
   Object.defineProperty(ev, 'sample', { get: () => fake });
-  render(<EdgeTileStatus sim={sim} />);
+  render(<EdgeTileStatus sim={sim} runHeatingMW={3.6} />);
   const status = screen.getByTestId('edge-tile-status');
-  expect(status).toHaveTextContent('End tiles within their heat-flux rating');
-  expect(status).toHaveTextContent('also over rating: D2 main area');
+  expect(status).toHaveTextContent('No end tile is over its heat-flux rating');
+  expect(status).toHaveTextContent('Also over rating: D2 main area');
   expect(status).toHaveAttribute('data-over', 'true');
 });
 
@@ -280,7 +269,6 @@ test('D-056 control coils note: ten W7-X coils, four modelled, ±2.5 kA DC, 7 cm
   // D-057: the end tile and its rating from the artifact; no claim of a low-rated tile.
   expect(note).toHaveTextContent(`the event's end tile`);
   expect(note).toHaveTextContent(`against its ${formatNumber(P.ratingEdge.value, 0)} MW/m² rating`);
-  expect(note).toHaveTextContent("the divertor's share of the edge power (MW)");
   expect(note).not.toHaveTextContent(/low-rated|edge tile|edge flux/i);
   expect(note).toHaveTextContent('W7-X has ten control coils, one behind each of its ten divertor units');
   expect(note).toHaveTextContent('four divertors');
@@ -290,7 +278,7 @@ test('D-056 control coils note: ten W7-X coils, four modelled, ±2.5 kA DC, 7 cm
   expect(note).not.toHaveTextContent(/reactor|EU-DEMO/i);
 });
 
-test('D-056 event notes: predicted, Naujoks 2026, baffles, the failing corners with their reason, fixtures and limitations', () => {
+test('D-056 event notes: predicted, Naujoks 2026, baffles, the failing corners with their reason, and the limitations', () => {
   render(<EventNotes art={ART} />);
   const notes = screen.getByTestId('event-notes');
   expect(notes).toHaveTextContent('build result · not this run');
@@ -310,20 +298,10 @@ test('D-056 event notes: predicted, Naujoks 2026, baffles, the failing corners w
     : `at ${failingCorners.length} of ${EV.corners.length} corners it fails`);
   expect(screen.getByTestId('statement-corners')).not.toHaveTextContent(/at 0 of/);
   expect(screen.getAllByTestId(/^corner-\d$/).filter((r) => r.dataset.loopWithin === 'false')).toHaveLength(EV.corners.filter((c) => !c.loopWithinRating).length);
-  // Fixtures: claimed vs computed, the mismatch shown (D-057: the Hölbe/Lore overload claim is a mismatch at 5 MW/m²).
-  const fx = screen.getByTestId('event-fixtures');
-  const holbe = EV.fixtures.find((f) => f.id === 'holbe-lore-edge-overload')!;
-  expect(holbe.matches).toBe(false);
-  expect(within(fx).getAllByText(/Mismatch/i).length).toBeGreaterThanOrEqual(1);
-  expect(fx).toHaveTextContent('End tile, coils off: overloaded at 22–32 kA, acceptable at 43 kA');
-  expect(fx).toHaveTextContent('Claimed (Hölbe et al. 2016; Lore et al. 2019)');
-  // The rebuilt descriptions and failure reasons are shown, read from the artifact.
-  expect(fx).toHaveTextContent(EV.fixtures[0]!.description.slice(0, 80));
+  // The failure reasons are shown, read from the artifact.
   const reasons = screen.queryAllByTestId('failure-reason');
   expect(reasons).toHaveLength(EV.corners.filter((c) => !c.pass).length);
   reasons.forEach((r) => expect(r).toHaveTextContent('with a 15 s horizon the loop passes'));
-  expect(fx).toHaveTextContent('Claimed (Śleczka et al. 2018)');
-  expect(fx).not.toHaveTextContent('Hölbe et al. 2019');
   // Every limitation of the build, by id, with its text.
   for (const l of EV.limitations) expect(screen.getByTestId('limitation-' + l.id)).toHaveTextContent(l.text.slice(0, 40));
   expect(notes).not.toHaveTextContent(/reactor|EU-DEMO|tungsten/i);
@@ -340,38 +318,10 @@ test('D-057 the corner table marks a corner where the loop fails, and its count 
   expect(screen.getByTestId('failure-reason')).toHaveTextContent('Why: a test reason.');
 });
 
-test('D-057 the pre-ramp note is latched on the I_cc set at t_0: at the artifact rating none, so it says no coil current; on STRESS, pre-set', () => {
-  {
-    const sim = simWithEvent();
-    render(<EdgeTileEvent sim={sim} art={ART} />);
-    act(() => sim.event!.setLoop(true));
-    act(() => { sim.event!.start(); });
-    expect(sim.event!.presetAtStart.every((v) => v === 0)).toBe(true);
-    expect(screen.getByTestId('event-preramp-idle')).toHaveTextContent('set no coil current');
-    expect(screen.queryByTestId('event-preramped')).toBeNull();
-    // A current set later (mutated sample) does not turn it into "pre-set".
-    const ev = sim.event!;
-    const real = ev.sample;
-    const fake = { ...real, icc: [-0.4, 0, 0, 0] };
-    Object.defineProperty(ev, 'sample', { get: () => fake, configurable: true });
-    act(() => ev.advanceTo(1));
-    expect(screen.queryByTestId('event-preramped')).toBeNull();
-  }
-  const sim = simWithEvent(STRESS);
-  render(<EdgeTileEvent sim={sim} art={STRESS} />);
-  act(() => sim.event!.setLoop(true));
-  act(() => { sim.event!.start(); });
-  expect(sim.event!.presetAtStart[0]!.toFixed(2)).toBe('-0.53');
-  expect(screen.getByTestId('event-preramped')).toHaveTextContent('The loop has pre-set the coils');
-  act(() => sim.reset());
-  expect(sim.event!.presetAtStart).toEqual([]);
-});
-
-test('D-056 loop on at the start (STRESS copy): I_cc pre-set by the policy before t_0 (≈ −0.53 kA at D1), every zone ≤ the margin throughout, stated', () => {
+test('D-056 loop on at the start (STRESS copy): I_cc pre-set by the policy before t_0 (≈ −0.53 kA at D1), every zone ≤ the margin throughout', () => {
   const sim = simWithEvent(STRESS);
   const ev = sim.event!;
   render(<EdgeTileEvent sim={sim} art={STRESS} />);
-  expect(screen.queryByTestId('event-preramped')).toBeNull();
   act(() => ev.setLoop(true));
   act(() => { expect(ev.preRamp()).toBe(true); });
   // Computed in the browser by the build's policy (EventStepper from the pulse start), not copied from the artifact.
@@ -379,8 +329,6 @@ test('D-056 loop on at the start (STRESS copy): I_cc pre-set by the policy befor
   expect(ev.sample.icc[0]!.toFixed(2)).toBe('-0.53');
   expect(ev.sample.icc[3]!.toFixed(2)).toBe('-0.53');
   expect(ev.sample.icc[1]).toBe(0);
-  expect(screen.getByTestId('event-preramped')).toHaveTextContent(
-    'The loop has pre-set the coils during the limited phase before 22 kA, which the model does not cover (D-056).');
   expect(screen.getByTestId('edge-tile-event')).toHaveAttribute('data-over', 'false');
   const margin = ART.model.parameters.loopMargin.value;
   let worst = 0;
@@ -394,7 +342,7 @@ test('D-056 loop on at the start (STRESS copy): I_cc pre-set by the policy befor
   expect(ev.preRamp()).toBe(false);
 });
 
-test('D-056 loop switched on later (STRESS copy): no pre-ramp, it ramps from I_cc = 0 at the ramp rate and the over-rating time is shown', () => {
+test('D-056 loop switched on later (STRESS copy): no pre-ramp, it ramps from I_cc = 0 at the ramp rate and the row over its rating is marked', () => {
   const sim = simWithEvent(STRESS);
   const ev = sim.event!;
   render(<EdgeTileEvent sim={sim} art={STRESS} />);
@@ -407,19 +355,6 @@ test('D-056 loop switched on later (STRESS copy): no pre-ramp, it ramps from I_c
   act(() => ev.advanceTo(10.3));
   expect(ev.sample.icc[0]).toBeCloseTo(-0.3, 9);
   expect(screen.getByTestId('event-row-0')).toHaveAttribute('data-over', 'true');
-  expect(screen.queryByTestId('event-preramped')).toBeNull();
-});
-
-test('D-056 the Control loop status (STRESS copy) says what the v14 loop watches and the I_cc it commands per divertor', () => {
-  const sim = simWithEvent(STRESS);
-  const view = render(<ControlLoop sim={sim} horizonS={0.25} playing play={() => {}} onToggle={(on) => sim.event!.setLoop(on)} />);
-  expect(view.getByTestId('loop-status')).toHaveTextContent(/^Off$/);
-  act(() => { fireEvent.click(view.getByRole('switch')); });
-  expect(view.getByTestId('loop-status')).toHaveTextContent(
-    'Watching the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force D1 0.00 · D2 0.00 · D3 0.00 · D4 0.00 kA');
-  act(() => sim.event!.advanceTo(5));
-  expect(view.getByTestId('loop-status')).toHaveTextContent(/I_cc in force D1 −0\.\d\d · D2 0\.00 · D3 0\.00 · D4 −0\.\d\d kA$/);
-  expect(view.getByTestId('loop-status')).not.toHaveTextContent(/Monitoring heat|Adjusting/);
 });
 
 test('D-056 D-057 build summary: every conclusion is derived from the artifact, so a mutated artifact changes the sentences', () => {

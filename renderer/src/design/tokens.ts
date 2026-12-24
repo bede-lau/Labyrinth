@@ -585,7 +585,6 @@ export const plasmaMaterials = {
   targetWarm: '#f4c75c',
   tracer: '#fff4ca',
   particleColours: ['#fe4e93', '#31c8ff', '#ffbc32', '#a987ff', '#70e65a'],
-  solenoid: { steel: '#a9b6c6', jacket: '#b790c2', copper: '#dc9362', collar: '#56658b', fastener: '#d7d9e1' },
   targetCold: '#263447',
   targetHot: '#ff6433',
   windings: ['#92a9bf', '#c59c78'],

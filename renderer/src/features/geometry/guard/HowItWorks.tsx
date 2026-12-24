@@ -1,10 +1,36 @@
-// The control panel's "How it works" tab: a plain-language explainer, then the honest small print. Every number here is computed
-// from the same functions the simulation runs (guardNumbers, tm5hLoop.ts), never typed in.
+// The control panel's "How it works" tab: a story anyone can follow with three small drawings, the one caveat that matters, and
+// the honest small print in one fold. Every number here is computed from the same functions the simulation runs (guardNumbers,
+// tm5hLoop.ts), never typed in.
 import { useMemo } from 'react';
-import { formatNumber } from '../../../design';
+import { formatNumber, plasmaMaterials } from '../../../design';
+import { CC_PATTERN } from '../tm5hLoop';
 import { CC_ON_A, ECRH_HEATING_MW, GAO_ECRH_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_TAU_S, guardNumbers } from './guardSim';
+import { tempColor } from './tempColor';
 
 const whole = (v: number) => formatNumber(v, 0);
+
+/** The direction of the current in each module's drawn coil when the coils are on: "D1 + · D2 off · …". */
+export const coilSigns = CC_PATTERN.map((c, k) => `D${k + 1} ${Math.abs(c) < 1e-6 ? 'off' : c > 0 ? '+' : '−'}`).join(' · ');
+
+/** The heat reaching the four drawn plates (stroke widths) and their temperatures (°C): a sketch of the idea, not data. */
+const UNEVEN = { heat: [4, 4, 4, 14], tempC: [330, 330, 330, TM5H_LIMIT_C] };
+const EVEN = { heat: [6, 6, 6, 6], tempC: [480, 480, 480, 480] };
+const PLATE_X = [22, 62, 102, 142] as const;
+
+function StepPicture({ field, coils, plates }: { field: 'uneven' | 'even'; coils: boolean; plates: typeof UNEVEN }) {
+  const T = plasmaMaterials.temperature;
+  return (
+    <svg viewBox="0 -2 164 106" aria-hidden="true" focusable="false">
+      <ellipse cx={82} cy={20} rx={76} ry={13} fill={T[T.length - 3]} />
+      {plates.heat.map((w, k) => <line key={k} x1={PLATE_X[k]} x2={PLATE_X[k]} y1={28} y2={76} stroke={plasmaMaterials.heatGlow} strokeWidth={w} />)}
+      <path className="guard-how__field" d={field === 'even' ? 'M4 44H160M4 52H160' : 'M4 44C44 36 84 46 120 44S146 62 160 58M4 52C44 46 84 54 120 52S146 72 160 68'} />
+      {[42, 82, 122].map((x) => <circle key={x} className="guard-how__coil" cx={x} cy={48} r={8} stroke={coils ? plasmaMaterials.fieldChange.at(-1) : plasmaMaterials.vessel} />)}
+      <text className="guard-how__name" x={82} y={5}>plasma</text>
+      {plates.tempC.map((c, k) => <rect key={k} className="guard-how__plate" x={PLATE_X[k]! - 16} y={78} width={32} height={12} rx={2} fill={tempColor(c)} />)}
+      <text className="guard-how__name" x={82} y={101}>divertor plates</text>
+    </svg>
+  );
+}
 
 /** mainLimitC: the main targets' surface limit (°C), the artifact's tileLimit; null when not given. */
 export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; fRad: number; mainLimitC?: number | null }) {
@@ -13,49 +39,50 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
   const inWindow = n.onsetMW.trim <= ECRH_HEATING_MW && ECRH_HEATING_MW < n.onsetMW.cc;
   return (
     <div className="guard-how">
-      <div className="guard-how__story">
-      <section>
-        <h2>What you're looking at</h2>
+      <section data-testid="guard-how-story">
+        <h2>How it works</h2>
         <p>
-          The ring in the middle is the <b>plasma</b>: gas heated to millions of degrees and held in place by magnetic fields, so it
-          touches the machine only where we let it: mainly on the divertors. Some heat always escapes the plasma. That heat is led onto special
-          tiles called <b>divertors</b>, the machine's &ldquo;exhaust&rdquo;. There are ten of them: a top and a bottom one in each of the
-          five sections of the machine; the 3D model draws the top one of each pair, the thermometers show all ten. The loops behind them are <b>control coils</b>: extra magnets that can reshape the magnetic field a little.
+          Plasma is super-hot gas, held in place by magnets. Some heat always leaks out and lands on ten plates called <b>divertors</b>.
+          The magnetic field is slightly uneven, so one plate gets too much heat and passes {TM5H_LIMIT_C} °C.
         </p>
-        <p data-testid="guard-how-weak-spot">
-          Each divertor has a weak spot: a middle tile with less cooling, allowed up to {TM5H_LIMIT_C} °C. The thermometers show that tile.
-        </p>
-      </section>
-      <section>
-        <h2>Why a divertor overheats</h2>
         <p>
-          No machine is built perfectly. The magnetic field is very slightly uneven, so the escaping heat does not land evenly: one divertor
-          gets more than its share. With the heating on, its middle tile keeps warming until it passes its limit of {TM5H_LIMIT_C} °C.
+          The <b>control loop</b> predicts this early and switches on extra magnets, the control coils. They even out the field, so the heat spreads and
+          the hot plate cools.
         </p>
       </section>
-      <section>
-        <h2>What the control loop does</h2>
-        <p data-testid="guard-how-loop">
-          The control loop uses a model to predict the temperature every tile will settle at, well before it gets there. If any of them
-          would pass {TM5H_LIMIT_C} °C, it switches on the control coils. They reshape the magnetic field so the heat is spread more evenly,
-          and the hot tile cools down below its limit. When there is nothing to protect (for example when the heating is switched off) it
-          switches the coils off again. In practice this correction could simply be left on all the time; switching it here shows cause
-          and effect.
-        </p>
-      </section>
-      <section data-testid="guard-how-signs">
-        <h2>Signs on the screen</h2>
+      <ol className="guard-how__steps" aria-label="The story in three steps">
+        <li><StepPicture field="uneven" coils={false} plates={UNEVEN} />Uneven field (lines): one plate gets too much heat</li>
+        <li><StepPicture field="even" coils plates={UNEVEN} />The control coils (rings) switch on</li>
+        <li><StepPicture field="even" coils plates={EVEN} />The heat spreads and the plate cools</li>
+      </ol>
+      <p data-testid="guard-how-caveat"><b>This is a model.</b> Real W7-X operation has not shown this yet (Naujoks et al. 2026).</p>
+      <details className="guard-how__sources" data-testid="guard-how-sources">
+        <summary>Sources and limits</summary>
+        <h3>What the model shows</h3>
         <ul>
-          <li>The dashed line on the chart is the model's forecast of the hottest divertor; a dot appears only where it is forecast to cross {TM5H_LIMIT_C} °C.</li>
-          <li>The draining bar and clock in the banner are the model's prediction of the experiment time left until that crossing (amber), or until every tile is back under (blue).</li>
-          <li>A solid ring round a divertor's label or thermometer: it now gets more heat. A dashed ring: less.</li>
-          <li>A pulsing ring marks the divertor the banner names, on the model and the thermometers; a glowing switch is the one that fixes it.</li>
-          <li>A coil lights up while it carries current; its two colours show the current's direction.</li>
+          <li>
+            There are ten divertors: a top and a bottom one in each of the five sections of the machine; the 3D model draws the top one of
+            each pair, the thermometers show all ten.
+          </li>
+          <li data-testid="guard-how-weak-spot">
+            Each divertor has a weak spot: a middle tile with less cooling, allowed up to {TM5H_LIMIT_C} °C. The thermometers show that tile.
+          </li>
+          <li data-testid="guard-how-loop">
+            The control loop uses a model to predict the temperature every tile will settle at, well before it gets there. If any of them
+            would pass {TM5H_LIMIT_C} °C, it switches on the control coils. When there is nothing to protect (for example when the heating is
+            switched off) it switches the coils off again. In practice this correction could simply be left on all the time; switching it
+            here shows cause and effect.
+          </li>
         </ul>
-      </section>
-      </div>
-      <section className="guard-how__small-print">
-        <h2>The honest small print</h2>
+        <h3>Signs on the screen</h3>
+        <ul data-testid="guard-how-signs">
+          <li>The dashed line on the chart is the model's prediction of the hottest divertor; a dot appears only where it is predicted to cross {TM5H_LIMIT_C} °C.</li>
+          <li>The draining bar in the banner is the time the model predicts until that crossing (amber), or until every tile is back under (blue).</li>
+          <li>After the coils switch, ↑ and a solid ring mark a divertor that now gets more heat; ↓ and a dashed ring, less.</li>
+          <li>A pulsing ring marks the divertor the banner names, on the model and the thermometers; a glowing switch is the one that fixes it.</li>
+          <li>A coil lights up while it carries current; its two colours show the current's direction. With the coils on: {coilSigns}.</li>
+        </ul>
+        <h3>The honest small print</h3>
         <ul>
           <li>
             This is a <b>model</b> built from measurements made on the Wendelstein 7-X stellarator, running in your browser. It is not a
@@ -103,7 +130,7 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
           </li>
           <li>The plus and minus signs of the five coil currents follow an assumed convention (the paper gives the field's phase, not this drawing).</li>
           <li>
-            &ldquo;Partly corrected&rdquo; on the magnetic-field label: W7-X's trim coils stay on throughout and already correct the field in part; the
+            &ldquo;Uneven&rdquo; on the magnetic-field label: W7-X's trim coils stay on throughout and already correct the field in part; the
             control coils add the rest.
           </li>
           <li>
@@ -114,11 +141,11 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
           </li>
           <li>
             The glowing streams on the 3D model show each divertor's measured share of the heat. The 3D model's own estimate of the uneven
-            field would send the most heat to a different divertor; that mismatch is stated in the model detail below the controls.
+            field would send the most heat to a different divertor; that mismatch is stated under &ldquo;Details for experts&rdquo; on the Model tab.
           </li>
-          <li>The model detail below the controls, and the other tabs, hold the full detail, sources and checks.</li>
+          <li>&ldquo;Details for experts&rdquo; on the Model tab, and the other pages, hold the full detail, sources and checks.</li>
         </ul>
-      </section>
+      </details>
     </div>
   );
 }

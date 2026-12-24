@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { fieldColor, heatColor, sceneTheme, themes, typeScale } from '../../design';
 import { contrastRatio, deltaE2000, hexToLab } from '../../design/color';
 import { parseCss, rulesFor } from '../../design/cssRules';
-import { COMPACT_LABEL_SPAN, DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, hiddenBehindSurface, compactLabelBox, compactReading, plateOcclusion, reservedBoxes, surfaceOccludes, targetLabelBox, targetReading, type FrameInput } from './HeatScene';
+import { COMPACT_LABEL_SPAN, DEFAULT_METRES_PER_PX, HeatScene, applyFrame, buildContent, hiddenBehindSurface, compactLabelBox, compactReading, plateOcclusion, reservedBoxes, surfaceOccludes, targetLabelBox, targetReading, type FrameInput, type PlateReading } from './HeatScene';
 import { modelFor, spunUpState } from './model';
 import {
   ARROWS,
@@ -961,7 +961,7 @@ test('H9 when WebGL cannot start, the scene says so and points at the text equiv
   render(<HeatScene geom={geom} model={model} sim={sim} colorBy="temperature" ranges={ranges} showLines showArrows={false} sliceJ={0} theme="light" label="3D view" />);
   const note = await screen.findByRole('note', { name: /3D view unavailable \(WebGL could not start\)/ });
   expect(note).toHaveTextContent('WebGL context could not be created');
-  expect(note).toHaveTextContent('The text summary, the cross-section, the diverter table and the |B| chart carry the same information.');
+  expect(note).toHaveTextContent('The temperatures and the chart still show the model running.');
   expect(gl.frames).toHaveLength(0);
 });
 
@@ -1122,11 +1122,11 @@ test('W7 the inspection view: compact labels with the full reading in the title 
       const sized = (v: number) => function (this: HTMLElement) { return this.classList.contains('hf-scene__canvas') ? v : 0; };
       Object.defineProperty(proto, 'clientWidth', { configurable: true, get: sized(w) });
       Object.defineProperty(proto, 'clientHeight', { configurable: true, get: sized(h) });
-      // Reset view: a box across the whole top band of the scene, so any label that would sit there must move.
+      // The Expand / Reset view buttons: a box across the whole top band of the scene, so any label that would sit there must move.
       const resetBox = { left: 0, top: 0, right: w, bottom: 60, width: w, height: 60, x: 0, y: 0 };
       rectProto.getBoundingClientRect = function (this: Element) {
         if (this.classList.contains('hf-scene__canvas')) return { left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON() {} };
-        if (this.classList.contains('hf-scene__reset')) return { ...resetBox, toJSON() {} };
+        if (this.classList.contains('hf-scene__tools')) return { ...resetBox, toJSON() {} };
         return realRect.call(this);
       };
       gl.frames.length = 0;
@@ -1239,15 +1239,15 @@ test('W7 plateOcclusion: overhead every plate keeps its label; side-on or from b
 });
 
 
-test('W7(a) reservedBoxes: Reset view, the toolbar and the core-slice lens (pointer-transparent, still kept clear) in scene px; hover read-outs placed at the pointer and empty boxes skipped', () => {
+test('W7(a) reservedBoxes: the buttons and a fixed overlay (pointer-transparent, still kept clear) in scene px; hover read-outs placed at the pointer and empty boxes skipped', () => {
   const root = document.createElement('div');
-  root.innerHTML = `<div class="hf-scene__canvas"></div><div class="hf-scene__overlay"><figure class="plasma-lens" style="pointer-events:none"></figure>`
+  root.innerHTML = `<div class="hf-scene__canvas"></div><div class="hf-scene__overlay"><figure class="fixed-card" style="pointer-events:none"></figure>`
     + `<output class="geo-probe" style="left: 40px; top: 50px"></output><div class="hf-readout" style="left: 10px; top: 10px"></div><div class="empty"></div></div>`
-    + `<div class="geo-inspect-tools" data-scene-reserved=""></div><button class="hf-scene__reset" data-scene-reserved=""></button>`;
+    + `<div class="other-tools" data-scene-reserved=""></div><div class="hf-scene__tools" data-scene-reserved=""></div>`;
   document.body.append(root);
   const rects: Record<string, [number, number, number, number]> = {
-    'hf-scene__canvas': [100, 200, 875, 605], 'plasma-lens': [110, 461, 238, 595], 'geo-probe': [140, 250, 300, 300],
-    'hf-readout': [110, 210, 300, 300], 'geo-inspect-tools': [106, 206, 276, 234], 'hf-scene__reset': [785, 208, 867, 232], empty: [0, 0, 0, 0],
+    'hf-scene__canvas': [100, 200, 875, 605], 'fixed-card': [110, 461, 238, 595], 'geo-probe': [140, 250, 300, 300],
+    'hf-readout': [110, 210, 300, 300], 'other-tools': [106, 206, 276, 234], 'hf-scene__tools': [785, 208, 867, 232], empty: [0, 0, 0, 0],
   };
   for (const el of root.querySelectorAll<HTMLElement>('*')) {
     const r = rects[el.classList[0]!];
@@ -1259,4 +1259,80 @@ test('W7(a) reservedBoxes: Reset view, the toolbar and the core-slice lens (poin
     { x0: 685, y0: 8, x1: 767, y1: 32 },
   ]);
   root.remove();
+});
+
+/** The inspection view as the W7-X Model page shows it, with its own readings. */
+function inspectionView(readings?: () => PlateReading[]) {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  gl.frames.length = 0;
+  const sim = new Simulation(model, start);
+  render(<HeatScene inspection geom={geom} model={model} sim={sim} colorBy="temperature" ranges={ranges} showLines={false} showArrows={false} sliceJ={0} theme="light" label="3D view" plateReadings={readings} />);
+  return { sim, scene: document.querySelector<HTMLElement>('.hf-scene')!, canvas: document.querySelector<HTMLElement>('.hf-scene__canvas')! };
+}
+const wheel = (el: Element, deltaY: number) => {
+  const e = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+  act(() => { el.dispatchEvent(e); });
+  return e;
+};
+
+test('D-066 the wheel is the page’s until the view is expanded; expanded it zooms and does not scroll the page; collapsed it is the page’s again', async () => {
+  const { canvas } = inspectionView();
+  await waitFor(() => expect(gl.frames.length).toBeGreaterThan(0));
+  let frames = gl.frames.length;
+  expect(wheel(canvas, -100).defaultPrevented).toBe(false);
+  expect(gl.frames.length).toBe(frames);
+  fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+  frames = gl.frames.length;
+  expect(wheel(canvas, -100).defaultPrevented).toBe(true);
+  expect(gl.frames.length).toBeGreaterThan(frames);
+  // Light trackpad deltas add up to one step.
+  frames = gl.frames.length;
+  wheel(canvas, -20);
+  expect(gl.frames.length).toBe(frames);
+  wheel(canvas, -40);
+  expect(gl.frames.length).toBeGreaterThan(frames);
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+  expect(wheel(canvas, -100).defaultPrevented).toBe(false);
+  vi.unstubAllGlobals();
+});
+
+test('D-066 Escape collapses the expanded view, but not while a dialog is shown or when something else took the key', () => {
+  const { scene } = inspectionView();
+  const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' });
+  escape();
+  expect(scene).toHaveAttribute('data-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+  expect(scene).toHaveAttribute('data-expanded', 'true');
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  document.body.append(dialog);
+  escape();
+  expect(scene).toHaveAttribute('data-expanded', 'true');
+  dialog.hidden = true;
+  const taken = (e: Event) => e.preventDefault(); // something else used this Escape
+  window.addEventListener('keydown', taken, true);
+  escape();
+  window.removeEventListener('keydown', taken, true);
+  expect(scene).toHaveAttribute('data-expanded', 'true');
+  escape();
+  expect(scene).toHaveAttribute('data-expanded', 'false');
+  dialog.remove();
+  vi.unstubAllGlobals();
+});
+
+test('D-066 the inspection view has two buttons only (Expand, Reset view) and names no slice; its own readings keep to a box they fit, short in a narrow scene', async () => {
+  const long = '5 · 1234 °C ↑ more', short = '5 · 1234 °C ↑';
+  inspectionView(() => geom.plates.map(() => ({ text: long, short, hot: false })));
+  await waitFor(() => expect(gl.frames.length).toBeGreaterThan(0));
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Expand', 'Reset view']);
+  expect(document.querySelector('.hf-scene__label--slice')).toBeNull();
+  expect(document.querySelector('[data-slice]')).toBeNull();
+  // About 7 px a character of 12 px bold. An event attached to the simulation does not widen a box that never shows it.
+  const wide = targetLabelBox(true, true, 800, true).width;
+  expect(wide).toBeGreaterThanOrEqual(long.length * 6.9);
+  expect(wide).toBeLessThan(targetLabelBox(true, true, 800).width);
+  expect(targetLabelBox(true, true, 340, true).width).toBeGreaterThanOrEqual(short.length * 7);
+  // jsdom has no layout: the scene falls back to 600 px, wide enough for the long text.
+  expect(document.querySelector('.hf-scene__label')).toHaveTextContent(long);
+  vi.unstubAllGlobals();
 });

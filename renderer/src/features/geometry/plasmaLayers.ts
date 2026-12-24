@@ -29,12 +29,9 @@ export interface Layers {
   lines: boolean;
 }
 
-/** Toggle one scene layer. The heat map and the field change both colour the surface, so turning one on turns the other off. */
-export function toggleLayer(current: Layers, id: keyof Layers): Layers {
-  const next = { ...current, [id]: !current[id] };
-  if (id === 'field' && next.field) next.heat = false;
-  if (id === 'heat' && next.heat) next.field = false;
-  return next;
+/** Colour the plasma by its heat or by the field change: both use its surface, so exactly one is always on. */
+export function showSurface(current: Layers, surface: 'heat' | 'field'): Layers {
+  return { ...current, heat: surface === 'heat', field: surface === 'field' };
 }
 
 function heatPalette(three: Three) {
@@ -46,6 +43,9 @@ function heatPalette(three: Three) {
   }
   return out;
 }
+
+/** How much of the ring's surface is drawn: a small bite shows the hot core, and the ring still reads as a ring (D-066). */
+export const RING_DRAWN = 0.92;
 
 export function mountPlasmaLayers(three: Three, content: SceneContent, art: HeatfieldArtifact, tubes: SceneModel,
   response: TubeField, theme: ThemeName, tracks: ParticleTracks, getLayers: () => Layers, scenario?: HeatingScenarioId, still: () => boolean = () => false) {
@@ -185,7 +185,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   let hardware: Group | undefined;
   return (frame: HeatSceneProps) => {
     const layers = getLayers();
-    targets.update(frame.sim, frame.visiblePlates);
+    targets.update(frame.sim);
     const drive = frame.model.drive(frame.sim.coils,frame.sim.absoluteTime).join(',');
     if (drive !== lastDrive) {
       const {field} = response.read();
@@ -206,6 +206,8 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
     content.surface.visible = veil.visible = layers.heat || layers.field;
     cap.visible = layers.heat && time > 0;
     core.visible = layers.heat && time > 0 && fill < 1;
+    // The two sampled field lines belong to the field-line layer: without it nothing on the screen explains them.
+    sample.visible = layers.lines;
     sample.children[0]!.visible = !layers.heat;
     sample.children[1]!.visible = !layers.heat;
     if (layers.hardware && !hardware) {
@@ -223,7 +225,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
         }
       }
       position.needsUpdate = true;
-      shell.setDrawRange(j * nTheta * 6, Math.round(nPhi * 0.72) * nTheta * 6);
+      shell.setDrawRange(j * nTheta * 6, Math.round(nPhi * RING_DRAWN) * nTheta * 6);
       lastPlane = j;
     }
     heatMode.value = layers.heat && !layers.field; // exclusive in the UI; field wins if both are ever set
@@ -253,6 +255,6 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
     }
     flow.update(frame.sim, layers.heat && time > 0, still());
     particles.group.visible = layers.particles && time > 0;
-    if (layers.particles) particles.update(frame.followed);
+    if (layers.particles) particles.update();
   };
 }

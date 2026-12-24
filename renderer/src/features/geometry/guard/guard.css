@@ -57,7 +57,7 @@
 }
 .guard-panel[hidden] { display: none; }
 
-/* Controls: two big switches, then the clock, Pause and Restart. */
+/* Controls: two big switches, then Pause and Restart. */
 .guard-controls {
   display: flex;
   flex-wrap: wrap;
@@ -125,10 +125,6 @@
   font-size: var(--lab-font-size-xl);
   font-weight: var(--lab-font-weight-bold);
 }
-.guard-clock {
-  font-size: var(--lab-font-size-md);
-  color: var(--lab-color-text-muted);
-}
 .guard-button {
   font: inherit;
   font-size: var(--lab-font-size-sm);
@@ -144,8 +140,7 @@
 
 /*
  * The status banner: colour, icon and words, on a fixed grid so its height never depends on the status (D2): the title on one
- * line (an ellipsis guard; the font steps down with the width so it fits), then the detail (two lines reserved) beside a
- * countdown slot of fixed width that stays (empty) when there is no countdown.
+ * line, one line under it (reserved, even when there is none), and a slot of fixed width for the draining bar.
  */
 .guard-banner {
   /* Its own row under the switches until there is room for it beside them (see the wide query below). */
@@ -153,7 +148,8 @@
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'icon title title' 'icon detail count';
+  grid-template-areas: 'icon title count' 'icon detail count';
+  grid-template-rows: auto minmax(var(--lab-line-height-md), auto);
   align-items: center;
   column-gap: var(--lab-space-3);
   padding: var(--lab-space-2) var(--lab-space-4);
@@ -173,17 +169,10 @@
 }
 .guard-banner__detail {
   grid-area: detail;
-  align-self: start;
   min-width: 0;
-  min-height: calc(2 * var(--lab-line-height-md));
   font-size: var(--lab-font-size-md);
   line-height: var(--lab-line-height-md);
   color: var(--lab-color-text);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
 }
 @container (min-width: 760px) {
   .guard-banner__title { font-size: var(--lab-font-size-2xl); line-height: var(--lab-line-height-2xl); }
@@ -204,21 +193,20 @@
 /* Over the limit but the fix is working: blue, neither the red alarm nor the green all-clear. */
 .guard-banner--recover { color: var(--lab-callout-info-fg); background: var(--lab-callout-info-bg); border-color: var(--lab-callout-info-fg); }
 .guard-banner--recover .guard-banner__detail { color: var(--lab-callout-info-fg); }
-/* Countdown to the limit (amber: until it passes; blue: until it is back under): a draining bar and m:ss, in the banner's colour.
-   Its slot keeps the same width with or without it, so the words never re-flow when it appears. */
+/* The time left until the limit is crossed (amber: passed; blue: all back under): a draining bar in the banner's colour. Its
+   slot keeps the same width with or without it, so the words never re-flow when it appears. */
 .guard-countdown {
   grid-area: count;
-  align-self: center;
-  min-width: 176px;
+  min-width: 132px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--lab-space-2);
 }
-.guard-countdown__icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.guard-countdown__icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .guard-countdown__track {
   position: relative;
-  width: 88px;
+  flex: 1;
   height: 12px;
   border: 2px solid currentColor;
   border-radius: var(--lab-radius-pill);
@@ -231,64 +219,41 @@
   left: 0;
   background: currentColor;
 }
-.guard-countdown__time { font-size: var(--lab-font-size-xl); line-height: var(--lab-line-height-xl); font-weight: var(--lab-font-weight-bold); min-width: 4ch; }
 /*
  * Narrow (phones): a compact banner ABOVE the switches (it is not focusable, so the tab order is unchanged), then the switches,
- * so the model sits right under them and a flip's effect shows without scrolling. The title may take two lines (both
- * reserved), the detail two smaller lines beside a smaller countdown slot.
+ * so the model sits right under them and a flip's effect shows without scrolling. The bar gets a row of its own, kept (empty)
+ * when there is none.
  */
 @container (max-width: 599px) {
   .guard-controls { gap: var(--lab-space-2); }
   .guard-banner {
     order: -1;
-    /* The countdown gets a row of its own (kept, empty, when there is none): title and detail use the full width. */
-    grid-template-areas: 'icon title title' 'detail detail detail' 'count count count';
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'icon title' 'icon detail' 'count count';
+    grid-template-rows: auto minmax(var(--lab-line-height-sm), auto) auto;
     column-gap: var(--lab-space-2);
     row-gap: var(--lab-space-1);
     padding: var(--lab-space-2) var(--lab-space-3);
     border-left-width: 6px;
   }
   .guard-banner__icon { width: 20px; height: 20px; }
-  .guard-banner__title {
-    font-size: var(--lab-font-size-lg);
-    line-height: var(--lab-line-height-lg);
-    min-height: calc(2 * var(--lab-line-height-lg));
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-  .guard-banner__detail { font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); min-height: calc(2 * var(--lab-line-height-xs)); }
-  .guard-countdown { min-width: 0; min-height: var(--lab-line-height-lg); justify-content: flex-start; gap: var(--lab-space-1); }
+  .guard-banner__title { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); white-space: normal; }
+  .guard-banner__detail { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); }
+  .guard-countdown { min-width: 0; min-height: 16px; gap: var(--lab-space-1); }
   .guard-countdown__icon { width: 16px; height: 16px; }
-  .guard-countdown__track { width: 32px; height: 10px; }
-  .guard-countdown__time { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); }
+  .guard-countdown__track { height: 10px; }
   .guard-switch {
     flex: 1 1 100%;
     min-height: calc(var(--lab-line-height-lg) + var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px);
   }
   .guard-switch__label, .guard-switch__state { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); }
 }
-/* The smallest phones: three detail lines reserved, so the longest detail is never cut. */
-@container (max-width: 380px) {
-  .guard-banner__detail { min-height: calc(3 * var(--lab-line-height-xs)); -webkit-line-clamp: 3; line-clamp: 3; }
-}
 /*
- * Mid widths (600–1179 px), where the switches share a row and the banner sits under them: two equal columns, the note may
- * wrap and the Control-loop switch reserves its two lines, so the note appearing never widens or grows a switch.
+ * Mid widths (600–1179 px): the switches share a row in two equal columns and the banner sits under them.
  */
 @container (min-width: 600px) and (max-width: 1179px) {
   .guard-switch { flex: 1 1 0; min-width: 0; }
   .guard-switch__text { min-width: 0; }
-  .guard-switch__note { white-space: normal; }
-  .guard-switch--note-slot { min-height: calc(var(--lab-line-height-xl) + 2 * var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px); }
-}
-/* The narrowest phones: the note ("standing by — no heat to spread") wraps instead of widening the page; its two lines are
-   reserved on the switch that can carry it, so it appearing never moves what is below. */
-@container (max-width: 320px) {
-  .guard-switch__note { white-space: normal; }
-  .guard-switch--note-slot { min-height: calc(var(--lab-line-height-lg) + 2 * var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px); }
 }
 .guard-banner--danger .guard-banner__detail { color: var(--lab-status-failed-fg); }
 
@@ -301,6 +266,8 @@
 @container (min-width: 860px) {
   .guard-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+/* Expanded: the 3D model takes the whole width and grows in the page, pushing the read-outs under it. */
+.guard-main:has(.hf-scene[data-expanded='true']) { grid-template-columns: minmax(0, 1fr); }
 .guard-side {
   display: flex;
   flex-direction: column;
@@ -313,6 +280,7 @@
   font-weight: var(--lab-font-weight-semibold);
   color: var(--lab-color-text);
 }
+.guard-card-title small { font-size: var(--lab-font-size-sm); font-weight: var(--lab-font-weight-regular); color: var(--lab-color-text-muted); }
 
 .guard-scene {
   display: flex;
@@ -324,12 +292,15 @@
   border: 1px solid var(--lab-color-border);
   border-radius: var(--lab-radius-md);
 }
-.guard-scene__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lab-space-2); }
-.guard-scene__head .guard-card-title { margin: 0; }
+/* The 3D view's height: as tall as the window allows beside the switches, the key and the footnote; never a fixed frame round
+   the page, so nothing is cut off or drawn over what follows. */
+.guard-scene .hf-scene__canvas { height: clamp(290px, 45vh, 480px); }
 .guard-field-chip {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: var(--lab-space-2);
+  margin: 0;
   padding: var(--lab-space-1) var(--lab-space-3);
   font-size: var(--lab-font-size-md);
   color: var(--lab-status-replay-fg);
@@ -346,26 +317,24 @@
 }
 .guard-field-chip__icon { flex: none; }
 .guard-field-chip__icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-.guard-scene__legend {
+/* The picture key: a small drawing of each part and its name. */
+.guard-key {
+  list-style: none;
   display: flex;
   flex-wrap: wrap;
   gap: var(--lab-space-1) var(--lab-space-4);
   margin: 0;
-  font-size: var(--lab-font-size-xs);
+  padding: 0;
+  font-size: var(--lab-font-size-sm);
+  line-height: var(--lab-line-height-sm);
   color: var(--lab-color-text-muted);
 }
-.guard-legend-heat, .guard-legend-coil { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
-.guard-legend-ramp { width: 56px; height: 10px; border: 1px solid var(--lab-scene-boundary); border-radius: var(--lab-radius-pill); }
-.guard-halo-key {
-  display: inline-block;
-  width: 16px;
-  height: 11px;
-  margin: 0 var(--lab-space-1) 0 var(--lab-space-2);
-  vertical-align: middle;
-  border-width: 2.5px;
-  border-radius: var(--lab-radius-sm);
-}
-.guard-coil-key { width: 13px; height: 13px; border: 3px solid; border-radius: 4px; }
+.guard-key li { display: inline-flex; align-items: center; gap: var(--lab-space-2); }
+.guard-key li > span { flex: none; }
+.guard-key__plasma { width: 28px; height: 12px; border-radius: var(--lab-radius-pill); }
+.guard-key__heat { width: 26px; height: 6px; border-radius: var(--lab-radius-pill); }
+.guard-key__plate { width: 24px; height: 8px; border: 1px solid var(--lab-scene-boundary); border-radius: var(--lab-radius-xs); }
+.guard-key__coil { width: 14px; height: 14px; border: 3px solid; border-radius: var(--lab-radius-sm); }
 
 /* After a switch, for a few seconds: a ring round the label of a divertor now getting more heat (solid, warm) or less (dashed, cool). */
 .guard-scene .hf-scene__label[data-cue='more'] { outline: 3px solid var(--cue-more); outline-offset: 2px; }
@@ -396,12 +365,14 @@
   border: 1px solid var(--lab-color-border);
   border-radius: var(--lab-radius-md);
 }
-.guard-limit-key { font-weight: var(--lab-font-weight-regular); color: var(--lab-status-failed-fg); font-size: var(--lab-font-size-sm); white-space: nowrap; }
+.guard-thermos__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--lab-space-3); margin-bottom: var(--lab-space-1); }
+.guard-thermos__head .guard-card-title { margin: 0; }
+.guard-limit-key { color: var(--lab-status-failed-fg); font-size: var(--lab-font-size-sm); white-space: nowrap; }
 .guard-limit-key__line {
   display: inline-block;
   width: 18px;
   height: 0;
-  border-top: 3px solid var(--lab-status-failed-fg);
+  border-top: 2px solid var(--lab-status-failed-fg);
   vertical-align: middle;
 }
 .guard-thermos__modules, .guard-thermos__pair {
@@ -426,15 +397,16 @@
   flex: 1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--lab-space-0-5);
+  /* A bracket under each pair joins its two tubes to their number. */
+  border-bottom: 1px solid var(--lab-color-border-strong);
 }
 .guard-thermos__label {
-  font-size: var(--lab-font-size-xs);
-  color: var(--lab-color-text-muted);
+  font-size: var(--lab-font-size-md);
+  line-height: var(--lab-line-height-md);
+  font-weight: var(--lab-font-weight-semibold);
+  color: var(--lab-color-text);
   text-align: center;
-  overflow-wrap: anywhere;
 }
-.guard-thermos__key { font-weight: var(--lab-font-weight-regular); font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); white-space: nowrap; }
 .guard-thermo {
   display: flex;
   flex-direction: column;
@@ -459,10 +431,11 @@
 .guard-thermo.guard-thermo--warning { outline-color: var(--lab-callout-warn-fg); }
 .guard-thermo.guard-thermo--overheating { outline-color: var(--lab-status-failed-fg); }
 .guard-thermo.guard-thermo--recovering { outline-color: var(--lab-callout-info-fg); }
+/* The tube and the limit line across its column. */
+.guard-thermo__scale { position: relative; align-self: stretch; display: flex; justify-content: center; height: 130px; }
 .guard-thermo__tube {
   position: relative;
-  width: min(22px, 70%);
-  height: 130px;
+  width: min(22px, 60%);
   background: var(--lab-color-surface-sunken);
   border: 1.5px solid var(--lab-scene-boundary);
   border-radius: var(--lab-radius-pill);
@@ -472,12 +445,17 @@
 .guard-thermo__fill { position: absolute; left: 0; right: 0; bottom: 0; }
 .guard-thermo__limit {
   position: absolute;
-  left: 0;
-  right: 0;
+  /* Past the column's border and the gap, so the ten pieces read as one line. */
+  left: -4px;
+  right: -4px;
   height: 0;
-  border-top: 3px solid var(--lab-status-failed-fg);
+  border-top: 2px solid var(--lab-status-failed-fg);
 }
-.guard-thermo__where { font-size: 0.75em; color: var(--lab-color-text-muted); margin-right: 1px; }
+/* More (↑) or less (↓) heat after the coils switched, beside the tube. */
+.guard-thermo__cue { position: absolute; right: 0; top: 0; font-size: var(--lab-font-size-md); line-height: 1; font-weight: var(--lab-font-weight-bold); color: var(--lab-color-text); }
+.guard-thermo__where { display: inline-flex; align-items: center; gap: var(--lab-space-1); font-size: var(--lab-font-size-xs); line-height: var(--lab-line-height-xs); color: var(--lab-color-text-muted); }
+.guard-thermo__where svg { flex: none; width: 12px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.guard-thermo__where path { stroke: var(--lab-color-text); stroke-width: 2.4; }
 
 /* The chart. */
 .guard-chart {
@@ -533,49 +511,53 @@
 .guard-link:hover { color: var(--lab-color-accent-hover); }
 
 /*
- * Wide and tall enough: the view fills the window under the shell (header ≈ 68 px, main padding 20 + 32 px) without
- * scrolling. The 3D model takes the full remaining height of its half; the thermometers stretch, the chart keeps its size.
- * A viewport query on purpose: the height budget is the window's, not a card's.
+ * Wide and tall enough: the 3D view takes what the window leaves under the header, tabs, switches and key, so the dashboard
+ * fits one screen; the read-outs beside it stretch to the same height. The height budget is the window's, so a viewport query.
  */
 @media (min-width: 900px) and (min-height: 560px) {
-  .guard { height: calc(100dvh - 132px); }
-  .guard-panel:not([hidden]) { flex: 1; min-height: 0; }
-  #guard-panel-how { overflow: auto; }
-  .guard-main { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-  .guard-scene { min-height: 0; }
-  .guard-scene .hf-scene:not([data-expanded='true']) { flex: 1; min-height: 220px; }
-  .guard-scene .hf-scene:not([data-expanded='true']) .hf-scene__canvas { height: 100%; }
-  .guard-side { min-height: 0; }
-  .guard-thermos { flex: 1 1 0; min-height: 0; }
-  .guard-thermos__pair { min-height: 0; }
-  .guard-thermo { min-height: 0; }
-  .guard-thermo__tube { flex: 1; height: auto; min-height: 40px; }
-  .guard-chart { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-  .guard-chart__plot { flex: 1; min-height: 160px; height: auto; }
+  .guard-scene .hf-scene__canvas { height: clamp(290px, calc(100dvh - 450px), 900px); }
+  .guard-thermos { flex: 1 1 0; }
+  .guard-thermo__scale { flex: 1; height: auto; min-height: 90px; }
+  .guard-chart { flex: 1 1 0; display: flex; flex-direction: column; }
+  .guard-chart__plot { flex: 1; min-height: 150px; height: auto; }
 }
+.guard-scene .hf-scene[data-expanded='true'] .hf-scene__canvas { height: min(76vh, 960px); }
 
 /* How it works. */
-/* Two readable columns on wide screens (the story left, the small print right), one column otherwise. */
 .guard-how {
-  display: grid;
-  grid-template-columns: minmax(0, 75ch);
-  align-items: start;
-  gap: var(--lab-space-2) var(--lab-space-8);
-  font-size: var(--lab-font-size-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--lab-space-5);
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-block: var(--lab-space-3);
+  font-size: var(--lab-font-size-lg);
   line-height: 1.6;
   color: var(--lab-color-text);
 }
-.guard-how__story { display: flex; flex-direction: column; gap: var(--lab-space-2); min-width: 0; }
-@container (min-width: 1000px) {
-  .guard-how { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 160ch; }
+.guard-how h2 { margin: 0 0 var(--lab-space-1); font-size: var(--lab-font-size-xl); }
+.guard-how p { margin: 0; max-width: 75ch; }
+.guard-how p + p { margin-top: var(--lab-space-2); }
+/* The story in three small drawings. */
+.guard-how__steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lab-space-3); margin: 0; padding: 0; }
+.guard-how__steps li { display: flex; flex-direction: column; gap: var(--lab-space-2); padding: var(--lab-space-3); background: var(--lab-color-surface); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); font-size: var(--lab-font-size-md); line-height: var(--lab-line-height-md); text-align: center; }
+.guard-how__steps svg { display: block; width: 100%; height: auto; }
+.guard-how__field { fill: none; stroke: var(--lab-color-text-muted); stroke-width: 1.5; }
+.guard-how__plate { stroke: var(--lab-scene-boundary); stroke-width: 1; }
+.guard-how__coil { fill: none; stroke-width: 4; }
+.guard-how__name { fill: var(--lab-color-text); font-size: 8px; text-anchor: middle; }
+@container (max-width: 560px) {
+  .guard-how__steps { grid-template-columns: minmax(0, 1fr); }
+  .guard-how__steps svg { max-width: 240px; margin-inline: auto; }
 }
-.guard-how h2 { margin: var(--lab-space-2) 0 var(--lab-space-1); font-size: var(--lab-font-size-lg); }
-.guard-how p { margin: 0; }
-.guard-how__small-print { font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); }
-.guard-how__small-print ul { margin: 0; padding-left: var(--lab-space-5); display: flex; flex-direction: column; gap: var(--lab-space-1); }
+.guard-how__sources { font-size: var(--lab-font-size-sm); color: var(--lab-color-text-muted); }
+.guard-how__sources summary { min-height: 32px; font-size: var(--lab-font-size-md); font-weight: var(--lab-font-weight-semibold); color: var(--lab-color-text); cursor: pointer; }
+.guard-how__sources h3 { margin: var(--lab-space-3) 0 var(--lab-space-1); font-size: var(--lab-font-size-md); color: var(--lab-color-text); }
+.guard-how__sources ul { margin: 0; padding-left: var(--lab-space-5); display: flex; flex-direction: column; gap: var(--lab-space-1); }
 
-/* Narrow thermometers (≤ 480 px box): the readings stay ≥ 11 px; the ▲ / ▼ moves above the number so it fits its column. */
-@container (max-width: 480px) {
-  .guard-thermo__where { display: block; font-size: 1em; line-height: 1; margin: 0; text-align: center; }
-  .guard-thermo__value { text-align: center; }
+/* Narrow thermometers: the drawing alone says top or bottom (the words do not fit their column). */
+@container (max-width: 580px) {
+  .guard-thermo__where > span { font-size: 0; }
+  .guard-thermo__where > span::first-letter { font-size: var(--lab-font-size-xs); text-transform: uppercase; }
+  .guard-thermo__cue { right: -2px; }
 }

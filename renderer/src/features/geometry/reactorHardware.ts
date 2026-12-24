@@ -1,7 +1,6 @@
 import { plasmaMaterials } from '../../design/tokens';
 /// <reference types="vite/client" />
 import hardware from './hardware/w7x-hardware.json';
-import solenoid from './hardware/solenoid.json';
 import sourceNotice from './hardware/SOURCES.md?raw';
 
 type Three = typeof import('three');
@@ -71,21 +70,5 @@ export function buildReactorHardware(THREE: Three): import('three').Group {
       winding.setMatrixAt(2 * sector + 1, mirrored);
     }
   }
-  const comparison = new THREE.Group();
-  comparison.name = 'Tokamak central solenoid · comparison model';
-  const finishes: Record<string, string> = plasmaMaterials.solenoid;
-  for (const part of solenoid) {
-    const mesh = new THREE.InstancedMesh(
-      hardwareMesh(THREE, part.coords, shorts(part.triangles, false)),
-      new THREE.MeshMatcapMaterial({ color: finishes[part.material], side: THREE.DoubleSide }),
-      part.instances.length,
-    );
-    mesh.name = part.name;
-    part.instances.forEach(([x,y,z,angle], index) => {
-      mesh.setMatrixAt(index, new THREE.Matrix4().makeRotationZ(angle!).setPosition(x!,y!,z!));
-    });
-    comparison.add(mesh);
-  }
-  assembly.add(comparison);
   return assembly;
 }

@@ -49,8 +49,8 @@ export function FieldChangeCard({sim}: {sim: Simulation}) {
   const y = (change: number) => midline - halfHeight * change / bound;
   const points = [...frame.profile, {...frame.profile[0]!, angle: 360}];
   const trace = points.map(p => x(p.angle).toFixed(2) + ',' + y(p.change).toFixed(2)).join(' ');
-  return <section className="calc-log field-change" aria-label="Magnetic field change">
-    <div className="calc-log__head"><h2>Magnetic field change</h2><time>{frame.time.toFixed(2)} s</time></div>
+  return <section className="field-change" aria-label="Magnetic field change">
+    <time className="field-change__time">{frame.time.toFixed(2)} s</time>
     <svg viewBox="0 0 352 166" role="img" aria-label="Signed fractional change in edge field by toroidal angle">
       <text x="4" y="15">ΔB/B₀</text>
       {sim.model.phiK.map((phi, k) => <g key={k}>

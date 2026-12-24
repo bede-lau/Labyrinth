@@ -189,7 +189,7 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     coils: targets.map(({ coil }) => coil),
     /** The event's end tile drawn on each target (null for a target outside the event), in the targets' order. */
     edgeTiles: targets.map(({ edgeTile }) => edgeTile?.mesh ?? null),
-    update(sim: Simulation, visible?: readonly boolean[]) {
+    update(sim: Simulation) {
       const loads = sim.stripLoads();
       const {tileLimit, Tcool} = sim.model.params;
       // D-061: in the W7-X ECRH scenario the TM5h loop's n = 2 pattern instead (dcCoilCurrentsKA); brightness from |I|.
@@ -200,8 +200,7 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
       const ratio = sim.event?.started ? sim.event.sample.ratio : undefined;
       const margin = sim.event?.p.loopMargin ?? 0.9;
       const cap = tm5h ? CC_ON_A / 1000 : sim.event?.p.coilCurrentMax ?? TM5H_COIL_CAP_KA;
-      targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat, edgeTile }, k) => {
-        bank.visible = visible?.[k] !== false;
+      targets.forEach(({ frameMat, tiles, loadsAtTiles, coil, coilMat, edgeTile }, k) => {
         const glow = coilGlow(icc?.[k], cap);
         coil.userData.glow = glow;
         coilMat.color.copy(steel).lerp(tm5h ? (icc![k]! > 0 ? coilPlus : coilMinus) : coilOn, glow);

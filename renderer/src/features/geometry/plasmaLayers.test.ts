@@ -10,13 +10,13 @@ import { buildSceneGeometry, colourRanges } from '../heatfield/scene';
 import { Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { buildSceneModel } from './model';
-import { mountPlasmaLayers } from './plasmaLayers';
+import { RING_DRAWN, mountPlasmaLayers } from './plasmaLayers';
 import { createTubeField } from './tubeResponse';
 import type { GeometryArtifact } from './types';
 
 const load = (name: string) => JSON.parse(readFileSync(resolve(__dirname,'../../../../artifacts/'+name+'.json'),'utf8'));
 
-test('five numbered tracers follow the live readout and the sectional solenoid follows hardware visibility', () => {
+test('five tracers follow the live readout, and the hardware (W7-X parts only) follows its switch', () => {
   const art: HeatfieldArtifact = fiveTargetScenario(load('heatfield'));
   const geometry: GeometryArtifact = load('geometry');
   const model = createModel(art);
@@ -31,9 +31,9 @@ test('five numbered tracers follow the live readout and the sectional solenoid f
   const frame:HeatSceneProps = {model,sim,geom,ranges:colourRanges(art,model,sim.state.T),theme:'light',
     colorBy:'temperature',showArrows:false,showLines:false,sliceJ:0,label:'test'};
   update(frame);
-  const solenoid = content.group.getObjectByName('Tokamak central solenoid · comparison model')!;
-  expect(solenoid.getObjectByName('Exposed helical winding')).toMatchObject({count:6});
-  expect(solenoid.getObjectByName('Hex head')).toMatchObject({count:16});
+  const hardware = content.group.getObjectByName('W7-X vessel and superconducting coils')!;
+  expect(hardware.visible).toBe(true);
+  expect(content.group.getObjectByName('Tokamak central solenoid · comparison model')).toBeUndefined(); // W7-X has none (D-066)
   const particles = content.group.getObjectByName('Plasma tracers')!;
   expect(particles.children.filter(mark => mark.name.startsWith('P'))).toHaveLength(5);
   sim.advance(30);
@@ -46,12 +46,6 @@ test('five numbered tracers follow the live readout and the sectional solenoid f
   }
   // No heat-transfer routes are drawn: nothing pipes heat between targets (D-031); the coils change the shares (D-035).
   expect(content.group.getObjectByName('Heat transfer routes')).toBeUndefined();
-  update({...frame,followed: 3});
-  for (const row of tracks.read()) {
-    expect(particles.getObjectByName('P'+row.id)!.visible).toBe(row.id === 3);
-  }
-  update(frame);
-  expect(particles.getObjectByName('P1')!.visible).toBe(true);
   // A target behind the plasma is faded: targets mark the stencil, the veil covers marked pixels behind the plasma.
   const veil = content.group.getObjectByName('Veil over targets behind the plasma') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
   expect(veil.geometry).toBe(content.surface.geometry);
@@ -59,8 +53,18 @@ test('five numbered tracers follow the live readout and the sectional solenoid f
   const tile = content.group.getObjectByName('D1 end tile (schematic position)') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
   expect(tile.material).toMatchObject({stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp});
   expect(veil.visible).toBe(true);
+  // D-066: the ring is nearly closed (a small bite shows the core), and the two sampled lines come only with Field lines.
+  const shell = content.surface.geometry;
+  expect(RING_DRAWN).toBeGreaterThan(0.9);
+  expect(shell.drawRange.count / (shell.index!.count / 2)).toBeCloseTo(RING_DRAWN, 1);
+  const sampled = content.group.getObjectByName('tube-bean')!.parent!;
+  const shown = (o: THREE.Object3D | null): boolean => o === null || (o.visible && shown(o.parent));
+  expect(shown(sampled)).toBe(false);
+  layers.lines=true;update(frame);
+  expect(shown(content.group.getObjectByName('tube-bean')!)).toBe(true);
+  layers.lines=false;update(frame);
   layers.particles=false;layers.hardware=false;layers.heat=false;update(frame);
   expect(veil.visible).toBe(false);
   expect(particles.visible).toBe(false);
-  expect(solenoid.parent!.visible).toBe(false);
+  expect(hardware.visible).toBe(false);
 });

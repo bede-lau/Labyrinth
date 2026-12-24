@@ -86,14 +86,11 @@ test('D-056 the event\'s DC control-coil current (STRESS copy) changes the field
   expect(sampleFieldChange(sim).peaks.length).toBeGreaterThanOrEqual(2);
 });
 
-test('the heat map and the field change are never both on: switching one on switches the other off', async () => {
-  const { toggleLayer } = await import('./plasmaLayers');
+test('D-066 the plasma shows its heat or the field change, always exactly one: field change on and off again brings the heat back', async () => {
+  const { showSurface } = await import('./plasmaLayers');
   const start = { heat: true, field: false, particles: true, lines: false, hardware: false };
-  const field = toggleLayer(start, 'field');
+  const field = showSurface(start, 'field');
   expect(field).toEqual({ ...start, heat: false, field: true });
-  const heat = toggleLayer(field, 'heat');
-  expect(heat).toEqual({ ...start, heat: true, field: false });
-  // Switching one off leaves the other as it was, and other layers are untouched.
-  expect(toggleLayer(field, 'field')).toEqual({ ...start, heat: false, field: false });
-  expect(toggleLayer(start, 'lines')).toEqual({ ...start, lines: true });
+  expect(showSurface(field, 'field')).toEqual(field);
+  expect(showSurface(field, 'heat')).toEqual(start);
 });

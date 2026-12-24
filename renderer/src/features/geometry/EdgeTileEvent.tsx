@@ -3,23 +3,13 @@
 // §3: the top surface of the last tile), not the 2 MW/m² of the side facing the pumping gap, so at W7-X power no zone is
 // over its rating; the warning is shown only when a zone is computed over it. The live panel reads the browser's event (Simulation.event: the TS port of event.py, on the
 // event's own clock, time in the pulse from the window start); the notes show the build's event report as a build result
-// (not this run), its fixtures claimed vs computed, its band corners (including the two where the loop fails) and its
-// limitations. Pass/fail is heat flux against rating per zone, not a temperature.
+// (not this run), its band corners (including the two where the loop fails) and its
+// limitations (its fixtures are in FixtureChecks). Pass/fail is heat flux against rating per zone, not a temperature.
 import { useEffect, useId, useState } from 'react';
-import { FixtureCheck, Icon, StatusPill, formatNumber } from '../../design';
+import { Icon, StatusPill, formatNumber } from '../../design';
 import { ZONES, type EventSample } from '../heatfield/event';
 import type { EventSim, Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
-import { detachmentClaimLabel, detachmentFixtureRows } from './PowerFlow';
-import { COIL_OFF_KA } from './divertorTargets';
-
-/** Short names and claim labels of the event fixtures (the artifact's descriptions are long and stay in the note). */
-const EVENT_FIXTURE_WORDS: Record<string, { label: string; claimed: string }> = {
-  'holbe-lore-edge-overload': { label: 'End tile, coils off: overloaded at 22–32 kA, acceptable at 43 kA', claimed: 'Claimed (Hölbe et al. 2016; Lore et al. 2019)' },
-  'lore-shift-5kA': { label: 'Strike-line shift for 5 kA of toroidal current (cm; a consistency check)', claimed: 'Claimed (Lore et al. 2019)' },
-  'lore-shift-transform': { label: 'Strike-line shift for 13.5 kA (cm; a consistency check)', claimed: 'Claimed (Lore et al. 2019)' },
-  'sleczka-peak-to-peak': { label: 'Strike-line movement for ±600 A, peak to peak (cm; a consistency check)', claimed: 'Claimed (Śleczka et al. 2018)' },
-};
 
 /** Words every surface of the event carries. */
 export const PREDICTED_WORDS = 'a predicted W7-X scenario, never measured as an event';
@@ -29,14 +19,14 @@ const printedKey = (x: EventSample, loop: boolean) =>
   [loop, x.t.toFixed(1), x.itor.toFixed(1), ...x.icc.map((v) => v.toFixed(3)), ...x.loads.flat().map((v) => v.toFixed(2)), ...x.gap.map((v) => v.toFixed(2))].join('|');
 
 function useEventSample(ev: EventSim) {
-  const [now, setNow] = useState(() => ({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped, started: ev.started }));
+  const [now, setNow] = useState(() => ({ x: ev.sample, loop: ev.loop, ended: ev.ended }));
   useEffect(() => {
     let key = '';
     const update = () => {
-      const k = printedKey(ev.sample, ev.loop) + ev.ended + ev.preRamped + ev.started;
+      const k = printedKey(ev.sample, ev.loop) + ev.ended;
       if (k !== key) {
         key = k;
-        setNow({ x: ev.sample, loop: ev.loop, ended: ev.ended, preRamped: ev.preRamped, started: ev.started });
+        setNow({ x: ev.sample, loop: ev.loop, ended: ev.ended });
       }
     };
     update();
@@ -53,45 +43,24 @@ function useEventSample(ev: EventSim) {
  */
 export const GAP_SIDE_RATING_MW = 2;
 
-/**
- * One line beside the Control loop switch: whether the event's end tiles are over their rating now, the highest
- * load/rating and the control-coil current in force, so switching the loop shows its effect where the switch is.
- * Computed in this browser from the model (the same sample as the table below), not live data. The warning (icon,
- * data-over) appears only when a zone is computed over its rating (load/rating > 1).
- */
-/**
- * `runHeatingMW`: set when the view's heating differs from the event's (D-058, Full heating): the line then says plainly
- * that the event is computed at the artifact's P_heat on its four divertors, not at the run's heating.
- */
-export function EdgeTileStatus({ sim, runHeatingMW, otherCoils = false }: { sim: Simulation; runHeatingMW?: number; otherCoils?: boolean }) {
-  if (!sim.event) return null;
-  return <EdgeTileStatusLine ev={sim.event} runHeatingMW={runHeatingMW} otherCoils={otherCoils} />;
-}
-
-function EventHeatingNote({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW?: number }) {
-  if (runHeatingMW === undefined) return null;
-  return <><b data-testid="edge-tile-heating-note">Computed at the artifact's {formatNumber(ev.p.Pheat, 0)} MW on four divertors, not at
-    this run's {formatNumber(runHeatingMW, 1).endsWith('.0') ? formatNumber(runHeatingMW, 0) : formatNumber(runHeatingMW, 1)} MW:</b>{' '}</>;
-}
-
 /** Divertor names (D1…) whose zone `z` is over its rating (load/rating > 1). */
 const overIn = (ratio: [number, number, number][], z: number) =>
   ratio.map((r, k) => (r[z]! > 1 ? 'D' + (k + 1) : null)).filter((v): v is string => v !== null);
 
 /**
- * `otherCoils` (D-061, W7-X ECRH scenario): another loop drives the control coils, so the event's current is named as the
- * end-tile event's DC current, never read as "control coils off".
+ * One line on whether the event's end tiles are over their rating now, the highest load/rating and the event's own coil
+ * current (the control panel's loop drives other coils' currents, for another part). Computed in this browser from the model
+ * (the same sample as the table below), not live data; the warning (icon, data-over) appears only when a zone is computed
+ * over its rating (load/rating > 1). `runHeatingMW`: the view's heating, which is not the event's.
  */
-function EdgeTileStatusLine({ ev, runHeatingMW, otherCoils = false }: { ev: EventSim; runHeatingMW?: number; otherCoils?: boolean }) {
-  const { x, loop, started } = useEventSample(ev);
-  if (!started) {
-    return (
-      <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over="idle" role="status" aria-live="polite">
-        <EventHeatingNote ev={ev} runHeatingMW={runHeatingMW} />End tiles (model, {PREDICTED_WORDS}): shown once the plasma is started · loop {loop ? 'on' : 'off'}
-      </p>
-    );
-  }
-  // One rule with the 3D labels and the drawn end tile: the end tile (zone 0). Other zones over rating are named apart.
+export function EdgeTileStatus({ sim, runHeatingMW }: { sim: Simulation; runHeatingMW: number }) {
+  if (!sim.event) return null;
+  return <EdgeTileStatusLine ev={sim.event} runHeatingMW={runHeatingMW} />;
+}
+
+function EdgeTileStatusLine({ ev, runHeatingMW }: { ev: EventSim; runHeatingMW: number }) {
+  const { x, loop } = useEventSample(ev);
+  // One rule with the drawn end tile: the end tile (zone 0). Other zones over rating are named apart.
   const end = x.ratio.map((r) => r[0]!);
   const over = overIn(x.ratio, 0);
   const others = ZONES.slice(1).flatMap((z, i) => overIn(x.ratio, i + 1).map((d) => d + ' ' + z.label));
@@ -100,17 +69,17 @@ function EdgeTileStatusLine({ ev, runHeatingMW, otherCoils = false }: { ev: Even
   const rating = ev.p[ZONES[0].rating];
   const highest = <>highest {formatNumber(Math.max(...end), 2)}× of {formatNumber(rating, 0)} MW/m²</>;
   return (
-    <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over={over.length + others.length > 0} role="status" aria-live="polite">
+    <p className="geo-event-status lab-num" data-testid="edge-tile-status" data-over={over.length + others.length > 0}>
       {over.length + others.length > 0 && <><Icon name="alert" size={14} />{' '}</>}
-      <EventHeatingNote ev={ev} runHeatingMW={runHeatingMW} />
       {over.length > 0
-        ? <><b>End tiles over their heat-flux rating: {over.join(', ')}</b> · {highest}</>
-        : <><b>End tiles within their heat-flux rating at W7-X power</b> ({highest}).{' '}
+        ? <><b>End tiles over their heat-flux rating: {over.join(', ')}</b> ({highest}).</>
+        : <><b>No end tile is over its heat-flux rating</b> ({highest}).{' '}
           {rating !== GAP_SIDE_RATING_MW && <span data-testid="edge-tile-rating-history">An earlier version compared this load with the {formatNumber(GAP_SIDE_RATING_MW, 0)} MW/m² of
           the side tile facing the pumping gap, which takes radiation, not the strike line (Boscary et al.).</span>}</>}
-      {others.length > 0 && <> · also over rating: {others.join(', ')}</>} · {otherCoils ? "end-tile event's correction current" : 'control coils'}{' '}
-      {Math.abs(icc) < 1e-3 ? (otherCoils ? '0 kA (idle in the event)' : 'off (0 kA)') : <>{formatNumber(icc, 2)} kA (D{strongest + 1})</>} · {otherCoils ? 'end-tile loop' : 'loop'} {loop ? 'on' : 'off'}
-      {' '}<span>(model · heat flux, not temperature · t = {formatNumber(x.t, 1)} s, I<sub>tor</sub> = {formatNumber(x.itor, 1)} kA · {PREDICTED_WORDS})</span>
+      {others.length > 0 && <> Also over rating: {others.join(', ')}.</>}{' '}
+      <b data-testid="edge-tile-heating-note">Computed at the artifact's {formatNumber(ev.p.Pheat, 0)} MW on four divertors, not at this run's {formatNumber(runHeatingMW, 1)} MW.</b>{' '}
+      End-tile event's correction current {Math.abs(icc) < 1e-3 ? '0 kA (idle in the event)' : <>{formatNumber(icc, 2)} kA (D{strongest + 1})</>}, loop {loop ? 'on' : 'off'}{' '}
+      <span>(model · heat flux, not temperature · t = {formatNumber(x.t, 1)} s, I<sub>tor</sub> = {formatNumber(x.itor, 1)} kA · {PREDICTED_WORDS})</span>
     </p>
   );
 }
@@ -122,7 +91,7 @@ export function EdgeTileEvent({ sim, art }: { sim: Simulation; art: HeatfieldArt
 }
 
 function EdgeTileEventPanel({ ev, art }: { ev: EventSim; art: HeatfieldArtifact }) {
-  const { x, loop, ended, preRamped } = useEventSample(ev);
+  const { x, loop, ended } = useEventSample(ev);
   const p = ev.p;
   const ratings = ZONES.map((z) => p[z.rating]);
   const over = x.ratio.some((r) => r.some((v) => v > 1));
@@ -144,26 +113,13 @@ function EdgeTileEventPanel({ ev, art }: { ev: EventSim; art: HeatfieldArtifact 
       <p className="geo-limits__note" data-testid="event-preramp">
         The view starts at the window start, t₀ = {formatNumber(ev.window.t0, 1)} s, where I<sub>tor</sub> reaches{' '}
         {formatNumber(p.currentWindowStart, 0)} kA: below it the configuration is limited, not diverted, and is not modelled. The build's
-        loop runs from the pulse start and pre-sets I<sub>cc</sub> before t₀, in that limited phase the model does not cover. Here, with the
-        Control loop switched on before you start the plasma, the same policy is run in your browser from the pulse start; switched on
-        later, the loop acts from then, from I<sub>cc</sub> = 0, ramp-limited, so the end-tile load follows the coil's ramp (build result ·
-        not this run: switched on only at t₀, {formatNumber(entry.timeOverRating, 1)} s over a rating, peak {formatNumber(entry.maxLoadRatio, 3)} of
-        it).
+        loop runs from the pulse start and pre-sets I<sub>cc</sub> before t₀, in that limited phase the model does not cover. Here the
+        Control loop is switched on later: it acts from then, from I<sub>cc</sub> = 0, ramp-limited, so the end-tile load follows the
+        coil's ramp (build result · not this run: switched on only at t₀, {formatNumber(entry.timeOverRating, 1)} s over a rating, peak{' '}
+        {formatNumber(entry.maxLoadRatio, 3)} of it).
         The event's P<sub>heat</sub> = {formatNumber(p.Pheat, 0)} MW and four
         divertors are the scenario's (Geiger et al. 2010), not the heating of the 3D view.
       </p>
-      {/* Latched on the I_cc the pre-ramp set at t_0, not on the current I_cc (the loop may act later). */}
-      {preRamped && (ev.presetAtStart.some((v) => Math.abs(v) >= COIL_OFF_KA) ? (
-        <p className="geo-limits__note" data-testid="event-preramped">
-          The loop has pre-set the coils during the limited phase before 22 kA, which the model does not cover
-          (D-056).
-        </p>
-      ) : (
-        <p className="geo-limits__note" data-testid="event-preramp-idle">
-          The loop ran from the pulse start through the limited phase before 22 kA (not modelled) and set no coil current:
-          no zone's forecast neared its rating.
-        </p>
-      ))}
       <p className="geo-limits__note" id={captionId}>
         Peak heat flux of each zone against its rating (Boscary et al.): end tile {formatNumber(ratings[0]!, 0)} MW/m² (the top
         surface of the last tile, where the strike line lands; the element ends were qualified to {formatNumber(p.qualificationEdge, 0)} MW/m²,
@@ -227,9 +183,8 @@ export function ControlCoilsNote({ art }: { art: HeatfieldArtifact }) {
       lit at half brightness with any current and brighter with |I<sub>cc</sub>| up to full at the {formatNumber(p.coilCurrentMax.value, 1)} kA
       cap, display only). Once the plasma is started, the extra tile drawn at one end of D1–D4 is the event's end tile (schematic:
       which end faces the pumping gap is not modelled), coloured by its heat flux against its {formatNumber(p.ratingEdge.value, 0)} MW/m²
-      rating, not by temperature (dim to warm within it; the warning colour only near or over it); the D1–D4 labels give the same
-      end-tile flux against rating ("end …×") after the whole-target temperature (°C, the other model's) and the divertor's share of the
-      edge power (MW). The event runs on the artifact's four divertors; its I<sub>cc</sub> is drawn at the view's D1–D4.
+      rating, not by temperature (dim to warm within it; the warning colour only near or over it); the
+      table above gives the same flux against rating. The event runs on the artifact's four divertors; its I<sub>cc</sub> is drawn at the view's D1–D4.
       W7-X has ten control coils, one behind each of
       its ten divertor units; the event models four divertors, one coil each (a fifth drawn target has none). Each carries a DC current up to
       ±{formatNumber(p.coilCurrentMax.value, 1)} kA (Śleczka et al., EPS 2018). At 600 A they moved the strike line on the vertical target by{' '}
@@ -286,7 +241,6 @@ export function buildSummary(art: HeatfieldArtifact): string {
 export function EventNotes({ art }: { art: HeatfieldArtifact }) {
   const ev = art.model.event;
   const failing = ev.corners.filter((c) => !c.loopWithinRating);
-  const rows = detachmentFixtureRows(ev.fixtures);
   return (
     <section className="geo-limits geo-limits--build" aria-labelledby="geo-event-notes-title" data-testid="event-notes">
       <h3 id="geo-event-notes-title">
@@ -342,17 +296,6 @@ export function EventNotes({ art }: { art: HeatfieldArtifact }) {
             ))}
           </tbody>
         </table>
-      </div>
-      <h3>Event fixtures <span>build result · claimed vs model</span></h3>
-      <div className="geo-flow__fixture-list" role="group" aria-label="Event fixtures (build result)" data-testid="event-fixtures">
-        {ev.fixtures.map((f, i) => {
-          const row = rows[i];
-          const words = EVENT_FIXTURE_WORDS[f.id];
-          return row ? (
-            <FixtureCheck key={f.id} fixture={{ ...row, label: words?.label ?? row.label }} unit={f.comparison === 'state' ? undefined : 'cm'}
-              claimedLabel={words?.claimed ?? detachmentClaimLabel(f)} />
-          ) : null;
-        })}
       </div>
       <h3>Limitations <span>from the build</span></h3>
       <ul className="geo-limits__sources" data-testid="event-limitations">

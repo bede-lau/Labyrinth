@@ -1,7 +1,7 @@
 // The control loop's decision, as one pure function of a snapshot of the running model. The React component, the
 // forecast worker and the headless run all call it, so they cannot disagree.
 //
-// What it does, every decision (see ControlLoop.tsx for the cadence):
+// What it does, every decision (the cadence is the caller's; since D-066 only the tests run it):
 //  1. Forecast the tiles ahead with the controls the model has NOW (each coil in its present state, the cross-fade
 //     in progress, the seeding target in force and the radiated fraction f where it is now, following its lag) --
 //     not with every coil off. A diverter that is cool only because its coil is on (or the edge radiates) therefore

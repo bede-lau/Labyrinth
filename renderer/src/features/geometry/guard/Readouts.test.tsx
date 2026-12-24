@@ -23,7 +23,7 @@ test('D3 the limit is named where the curve cannot strike through it: a red "650
   const xs = document.querySelector('.guard-chart__line')!.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
   expect(Math.min(...xs)).toBeGreaterThanOrEqual(num(limitLine, 'x1') - 0.05);
   // The words are in the header key, outside the drawing; the drawing holds no "650 °C limit" text.
-  expect(screen.getByTestId('guard-chart-limit-key')).toHaveTextContent('650 °C limit');
+  expect(screen.getByTestId('guard-chart-limit-key')).toHaveTextContent(/^limit$/);
   expect(screen.getByTestId('guard-chart-limit-key').closest('svg')).toBeNull();
   expect(document.querySelector('.guard-chart__svg')!.textContent).not.toMatch(/limit/);
   // No "600" tick beside the red "650", so the two never crowd each other.
@@ -97,7 +97,7 @@ test('A7 forecast: a dashed path from now forward with an amber-classed dot wher
   expect(pts[0]![1]).toBeCloseTo(curve[1]!, 1);
   expect(pts.at(-1)![0]).toBeGreaterThan(pts[0]![0]);
   expect(pts.at(-1)![1]).toBeLessThan(pts[0]![1]);
-  expect(screen.getByTestId('guard-chart-forecast-key')).toHaveTextContent('forecast');
+  expect(screen.getByTestId('guard-chart-forecast-key')).toHaveTextContent('predicted');
   const dot = screen.getByTestId('guard-chart-cross');
   expect(dot).toHaveClass('guard-chart__cross--warning');
   expect(dot).not.toHaveClass('guard-chart__cross--recovering');
@@ -106,7 +106,7 @@ test('A7 forecast: a dashed path from now forward with an amber-classed dot wher
   // At the computed crossing time: the axis is 0–5 min over 64..548.
   const tCross = sim.t + sim.secondsToLimit()!;
   expect(xOf(dot)).toBeCloseTo(64 + (tCross / 300) * (560 - 64 - 12), 6);
-  expect(screen.getByRole('img', { name: /dashed line is the model's forecast, crossing the limit at 2:0\d/ })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /dashed line is what the model predicts, crossing the limit at 2:0\d/ })).toBeInTheDocument();
 });
 
 test('A7 forecast: recovering, the dot marks where the forecast is back under 650 °C and takes the recovering (blue) class', () => {

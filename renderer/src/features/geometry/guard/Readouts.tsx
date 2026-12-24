@@ -1,8 +1,9 @@
-// The control panel's read-outs: ten thermometers with the 650 °C limit, and a small chart of the hottest divertor over time with
-// the model's forecast of it (dashed) and where that forecast crosses the limit.
+// The control panel's read-outs: ten thermometers with the limit, and a small chart of the hottest divertor over time with
+// the model's prediction of it (dashed) and where that crosses the limit.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { formatNumber } from '../../../design';
 import { MODULE_CENTRES_DEG } from '../tm5hLoop';
+import { CUE_ARROW } from './cues';
 import { HALO_BORDER, HALO_COLOR } from './SceneFrame';
 import { TM5H_LIMIT_C, UNIT_IDS, type HeatChangeCue, type LoopEvent, type TracePoint } from './guardSim';
 import { tempColor } from './tempColor';
@@ -10,6 +11,8 @@ import { tempColor } from './tempColor';
 const whole = (v: number) => formatNumber(v, 0);
 /** The thermometers' and chart's scale (°C). */
 const SCALE_MAX_C = 800;
+/** The limit, as its one label writes it. */
+const LIMIT = `${TM5H_LIMIT_C} °C limit`;
 const pct = (T: number) => `${(Math.max(0, Math.min(SCALE_MAX_C, T)) / SCALE_MAX_C) * 100}%`;
 
 /**
@@ -25,7 +28,7 @@ export function hottestUnit(temps: readonly number[]): number | null {
 /**
  * target: the unit the banner names, ringed in the banner's colour like its label on the 3D model (none when null).
  * cues: for a few seconds after a switch, the tube of each unit that now gets more (solid) or less (dashed) heat is ringed:
- * all ten, since the 3D model draws the five top divertors only.
+ * all ten, since the 3D model draws the five top divertors only; with an arrow beside it, so it needs no legend.
  */
 export function Thermometers({ temps, cues, target = null }: { temps: readonly number[]; cues?: readonly HeatChangeCue[]; target?: { unit: number; tone: string } | null }) {
   const hottest = hottestUnit(temps);
@@ -39,25 +42,36 @@ export function Thermometers({ temps, cues, target = null }: { temps: readonly n
     const hover = `${name}: ${whole(T)} °C`;
     return (
       <li key={u} className={`guard-thermo${u === hottest ? ' is-hottest' : ''}${over ? ' is-over' : ''}${target?.unit === u ? ` is-target guard-thermo--${target.tone}` : ''}`} data-testid={`guard-thermo-${UNIT_IDS[u]}`}
-        aria-label={`${name}: ${whole(T)} °C${over ? ', over the 650 °C limit' : ''}${u === hottest ? ' (hottest)' : ''}`}>
+        aria-label={`${name}: ${whole(T)} °C${over ? `, over the ${LIMIT}` : ''}${u === hottest ? ' (hottest)' : ''}`}>
         {/* The titles sit on the hidden visuals, so the hover text is not read a second time as a description. */}
-        <span className="guard-thermo__value lab-num" aria-hidden="true" title={hover}><span className="guard-thermo__where">{u >= 5 ? '▲' : '▼'}</span>{whole(T)}°{over ? '!' : ''}</span>
-        <span className="guard-thermo__tube" aria-hidden="true" title={hover} data-cue={cue ?? undefined}
-          style={cue ? { outline: `3px ${HALO_BORDER[cue]} ${HALO_COLOR[cue]}` } : undefined}>
-          <span className="guard-thermo__fill" style={{ height: pct(T), background: tempColor(T) }} />
+        <span className="guard-thermo__value lab-num" aria-hidden="true" title={hover}>{whole(T)}°{over ? '!' : ''}</span>
+        <span className="guard-thermo__scale" aria-hidden="true" title={hover}>
+          <span className="guard-thermo__tube" data-cue={cue ?? undefined}
+            style={cue ? { outline: `3px ${HALO_BORDER[cue]} ${HALO_COLOR[cue]}` } : undefined}>
+            <span className="guard-thermo__fill" style={{ height: pct(T), background: tempColor(T) }} />
+          </span>
+          {/* Drawn across the whole column, so the ten join into one line. */}
           <span className="guard-thermo__limit" style={{ bottom: pct(TM5H_LIMIT_C) }} />
+          {cue && <span className="guard-thermo__cue">{CUE_ARROW[cue]}</span>}
+        </span>
+        {/* The plasma (circle) with the plate over or under it; the word joins it where there is room. */}
+        <span className="guard-thermo__where" aria-hidden="true">
+          <svg viewBox="0 0 12 14"><circle cx="6" cy={where === 'top' ? 9 : 5} r="3.6" /><path d={where === 'top' ? 'M1.5 2h9' : 'M1.5 12h9'} /></svg><span>{where}</span>
         </span>
       </li>
     );
   };
   return (
     <section className="guard-thermos" aria-labelledby="guard-thermos-title">
-      <h2 id="guard-thermos-title" className="guard-card-title">Divertor weak-spot temperatures (middle tile) <span className="guard-limit-key"><span className="guard-limit-key__line" aria-hidden="true" /> 650 °C limit</span> <span className="guard-thermos__key">▲ top ▼ bottom</span></h2>
+      <div className="guard-thermos__head">
+        <h2 id="guard-thermos-title" className="guard-card-title">Divertor temperatures <small>weakest part of each</small></h2>
+        <span className="guard-limit-key"><span className="guard-limit-key__line" aria-hidden="true" /> {LIMIT}</span>
+      </div>
       <ol className="guard-thermos__modules">
         {MODULE_CENTRES_DEG.map((_, k) => (
           <li key={k} className="guard-thermos__module">
             <ol className="guard-thermos__pair">{bar(5 + k)}{bar(k)}</ol>
-            <span className="guard-thermos__label">Divertor {k + 1}</span>
+            <span className="guard-thermos__label" aria-hidden="true">{k + 1}</span>
           </li>
         ))}
       </ol>
@@ -153,17 +167,17 @@ export function HottestChart({ trace, events, nowS, forecast }: { trace: readonl
   const everyMin = (W - L - R) / spanMin < MIN_XTICK_GAP ? 2 : 1;
   const xTicks = Array.from({ length: Math.floor(startS / 60 + spanMin + 1e-9) - firstMin + 1 }, (_, i) => firstMin + i)
     .filter((m) => m % everyMin === 0);
-  const label = `Chart: hottest divertor temperature over experiment time, now ${last ? whole(last.hottestC) : '—'} °C; a line marks the 650 °C limit${marks.length ? `; control loop switched ${marks.map((e) => `${e.on ? 'on' : 'off'} at ${clock(e.t)}`).join(', ')}` : ''}${forecast ? `; a dashed line is the model's forecast${forecast.crossS !== null ? `, crossing the limit at ${clock(nowS + forecast.crossS)}` : ''}` : ''}${startS > 0 ? `; showing ${forecast ? `${(CHART_WINDOW_S - FORECAST_AHEAD_S) / 60} minutes back and ${FORECAST_AHEAD_S / 60} ahead` : `the last ${CHART_WINDOW_S / 60} minutes`}` : ''}.`;
+  const label = `Chart: hottest divertor temperature over time, now ${last ? `${whole(last.hottestC)} °C` : 'unknown'}; a line marks the ${LIMIT}${marks.length ? `; control loop switched ${marks.map((e) => `${e.on ? 'on' : 'off'} at ${clock(e.t)}`).join(', ')}` : ''}${forecast ? `; a dashed line is what the model predicts${forecast.crossS !== null ? `, crossing the limit at ${clock(nowS + forecast.crossS)}` : ''}` : ''}${startS > 0 ? `; showing ${forecast ? `${(CHART_WINDOW_S - FORECAST_AHEAD_S) / 60} minutes back and ${FORECAST_AHEAD_S / 60} ahead` : `the last ${CHART_WINDOW_S / 60} minutes`}` : ''}.`;
   return (
     <figure className="guard-chart" aria-labelledby="guard-chart-title">
       <figcaption className="guard-chart__head">
-        <span id="guard-chart-title" className="guard-card-title">Hottest divertor over time (°C)</span>
+        <span id="guard-chart-title" className="guard-card-title">Hottest divertor <small>°C</small></span>
         {/* The keys sit in the header, where the curve can never strike through them. */}
         <span className="guard-chart__keys">
           <span className="guard-chart__key guard-chart__key--limit" data-testid="guard-chart-limit-key">
-            <svg viewBox="0 0 24 8" className="guard-chart__key-line" aria-hidden="true"><line className="guard-chart__limit" x1={1} x2={23} y1={4} y2={4} /></svg>{TM5H_LIMIT_C} °C limit</span>
+            <svg viewBox="0 0 24 8" className="guard-chart__key-line" aria-hidden="true"><line className="guard-chart__limit" x1={1} x2={23} y1={4} y2={4} /></svg>limit</span>
           {forecast && <span className="guard-chart__key" data-testid="guard-chart-forecast-key">
-            <svg viewBox="0 0 24 8" className="guard-chart__key-line" aria-hidden="true"><line className="guard-chart__forecast" x1={1} x2={23} y1={4} y2={4} /></svg>forecast</span>}
+            <svg viewBox="0 0 24 8" className="guard-chart__key-line" aria-hidden="true"><line className="guard-chart__forecast" x1={1} x2={23} y1={4} y2={4} /></svg>predicted</span>}
         </span>
       </figcaption>
       <div ref={plotRef} className="guard-chart__plot">
@@ -175,7 +189,7 @@ export function HottestChart({ trace, events, nowS, forecast }: { trace: readonl
         {/* The limit's own tick, in red, in the axis gutter left of the plot: the curve cannot reach it there. */}
         <text className="guard-chart__limit-label" data-testid="guard-chart-limit-label" x={L - 6} y={y(TM5H_LIMIT_C) + 4} textAnchor="end">{TM5H_LIMIT_C}</text>
         {xTicks.map((i) => <text key={i} className="guard-chart__tick guard-chart__xtick" x={x(i * 60)} y={H - B + 17} textAnchor="middle">{i}</text>)}
-        <text className="guard-chart__axis" x={(L + W - R) / 2} y={H - 4} textAnchor="middle">experiment time (min)</text>
+        <text className="guard-chart__axis" x={(L + W - R) / 2} y={H - 4} textAnchor="middle">minutes</text>
         {onSpans.map(([a, b], i) => <rect key={i} className="guard-chart__on-span" data-testid="guard-chart-on-span" x={x(a)} y={T} width={Math.max(0, x(b) - x(a))} height={H - T - B} />)}
         <line className="guard-chart__limit" x1={L} x2={W - R} y1={y(TM5H_LIMIT_C)} y2={y(TM5H_LIMIT_C)} />
         {marks.map((e, i) => <line key={i} data-testid={e.on ? 'guard-chart-loop-on' : 'guard-chart-loop-off'}

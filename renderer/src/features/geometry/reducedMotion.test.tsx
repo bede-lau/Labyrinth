@@ -6,14 +6,14 @@ import type { HeatSceneProps } from '../heatfield/HeatScene';
 import { geometryFixture } from './fixture';
 import { GeometryView } from './GeometryView';
 
-const mounted = vi.hoisted(() => ({ still: undefined as (() => boolean) | undefined }));
+const mounted = vi.hoisted(() => ({ still: undefined as (() => boolean) | undefined, labels: undefined as HeatSceneProps['plateReadings'] }));
 vi.mock('./plasmaLayers', async (original) => ({
   ...(await original<object>()),
   mountPlasmaLayers: (...args: unknown[]) => { mounted.still = args[9] as () => boolean; return () => {}; },
 }));
 vi.mock('../heatfield/HeatScene', async (original) => ({
   ...(await original<object>()),
-  HeatScene: ({ extend }: HeatSceneProps) => { extend?.({} as never, {} as never); return null; },
+  HeatScene: ({ extend, plateReadings }: HeatSceneProps) => { mounted.labels = plateReadings; extend?.({} as never, {} as never); return null; },
 }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,4 +24,8 @@ test.each([true, false])('H13 prefers-reduced-motion %s reaches the drawing of t
   render(<GeometryView />);
   await screen.findByRole('switch', { name: 'Control loop' }, { timeout: 10_000 });
   expect(mounted.still!()).toBe(reduce);
+  // D-066: the scene's labels are the divertor's number and its temperature, not the old "D5 ▲" style.
+  const labels = mounted.labels!({} as never)!.map((r) => r!.text);
+  expect(labels).toHaveLength(5);
+  labels.forEach((words, k) => expect(words).toMatch(new RegExp(`^${k + 1} · \\d+\\s°C$`)));
 });

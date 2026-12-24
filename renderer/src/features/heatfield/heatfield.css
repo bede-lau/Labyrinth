@@ -19,8 +19,10 @@
   border-radius: var(--lab-radius-sm); overflow: hidden;
   background: var(--lab-scene-background);
   border: 1px solid var(--lab-color-border);
-  cursor: grab; touch-action: none;
+  /* A finger moving up or down scrolls the page; sideways it turns the view. Expanded, every drag turns it. */
+  cursor: grab; touch-action: pan-y;
 }
+.hf-scene[data-expanded='true'] .hf-scene__canvas { touch-action: none; }
 .hf-scene__canvas:active { cursor: grabbing; }
 .hf-scene__canvas canvas { display: block; }
 .hf-scene__labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -39,7 +41,8 @@
 .hf-scene__leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hf-scene__leader-halo { stroke: var(--lab-scene-background); stroke-width: 4; stroke-linecap: round; }
 .hf-scene__leader-line { stroke: var(--lab-color-text); stroke-width: 1.5; stroke-linecap: round; }
-.hf-scene__reset { position: absolute; top: var(--lab-space-2); right: var(--lab-space-2); min-height: 24px; font-size: var(--lab-font-size-xs); }
+.hf-scene__tools { position: absolute; top: var(--lab-space-2); right: var(--lab-space-2); display: flex; gap: var(--lab-space-1); }
+.hf-scene__tools .hf-btn { min-height: 28px; padding-inline: var(--lab-space-2); font-size: var(--lab-font-size-xs); }
 
 /* ---- tables -------------------------------------------------------------------------------- */
 .hf-table-wrap { max-width: 100%; overflow-x: auto; margin-top: var(--lab-space-2); }
@@ -64,17 +67,11 @@
   .hf-scene__canvas { height: 340px; }
 }
 
-.auto-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; font-size: .88rem; }
-.auto-feedback > span { color: var(--lab-color-text-muted); }
-.auto-feedback__radiation { flex-basis: 100%; margin: 0; color: var(--lab-color-text-muted); font-size: .82rem; }
-.auto-feedback__radiation[data-seeded=true] { color: var(--lab-color-accent-text); }
-.auto-feedback__switch { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 600; }
-.auto-feedback input { appearance: none; margin: 0; width: 2rem; height: 1.15rem; border-radius: 1rem;
-  border: 1px solid var(--lab-color-border-strong); background: var(--lab-color-surface); cursor: pointer; }
-.auto-feedback input::before { content: ''; display: block; margin: .12rem; height: .79rem; width: .79rem; border-radius: 50%; background: var(--lab-color-text-muted); }
-.auto-feedback input:checked { background: var(--lab-color-text); }
-.auto-feedback input:checked::before { transform: translateX(.8rem); background: var(--lab-color-surface); }
-
-/* W7(a): the overlay (core-slice lens, hover read-outs) adds no box of its own; HeatScene reads its children's boxes so
+/* W7(a): the overlay (hover read-outs) adds no box of its own; HeatScene reads its children's boxes so
    the labels keep clear of them. The labels stay pointer-transparent (a drag that starts on one still turns the view). */
 .hf-scene__overlay { display: contents; }
+
+/* On a phone the 3D model already takes the full width, so Expand would only add empty space (D-066). */
+@media (max-width: 720px) {
+  .hf-scene[data-expanded='false'] .hf-btn--expand { display: none; }
+}

@@ -479,7 +479,8 @@ export const eventLabels = (sim: Simulation) => !!sim.event?.started;
 export function targetLabelBox(showTemperatures: boolean | undefined, event: boolean, sceneWidth?: number, custom = false) {
   const base = showTemperatures === false ? compactTargetLabel : thermalLabel;
   // " · end 0.47× ⚠" (the ⚠ only over rating): about 14 characters.
-  const full = event ? { ...base, width: base.width + 100 } : base;
+  // A custom reading ("5 · 702 °C ↑ more") carries no end-tile part and fits the plain box.
+  const full = event && !custom ? { ...base, width: base.width + 100 } : base;
   return sceneWidth !== undefined && compactLabels(sceneWidth, full.width) ? compactLabelBox(showTemperatures, custom) : full;
 }
 
@@ -515,9 +516,8 @@ export function compactReading(id: string, opts: { showTemperatures?: boolean; t
 
 /**
  * W7(a): the boxes (px, from the scene's top left) of what is drawn over the scene and must not be covered by a label:
- * the Reset view button, the inspection toolbar and the overlay (the core-slice lens), each marked data-scene-reserved
- * or a child of the overlay. The hover read-outs (placed at the pointer by their inline left/top) and empty boxes are
- * skipped, so the labels do not jump as the pointer moves. The core-slice lens is pointer-transparent but still kept clear.
+ * the buttons (marked data-scene-reserved) and the overlay's children. The hover read-outs (placed at the pointer by their inline left/top) and empty boxes are
+ * skipped, so the labels do not jump as the pointer moves.
  */
 export const RESERVED_SELECTOR = '[data-scene-reserved], .hf-scene__overlay > *';
 export function reservedBoxes(root: HTMLElement, host: HTMLElement): ScreenBox[] {
@@ -551,6 +551,19 @@ export function targetReading(id: string, opts: { showTemperatures?: boolean; te
   return id + readings + end;
 }
 
+/** Wheel travel (px) per zoom step: one mouse notch is about 100 px. */
+const WHEEL_STEP = 50;
+
+/** Whether an element is actually shown (not hidden, display: none or visibility: hidden on it or an ancestor). */
+function isShown(el: HTMLElement): boolean {
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (n.hidden) return false;
+    const style = getComputedStyle(n);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  return true;
+}
+
 export interface HoverPoint {
   section?: boolean;
   interpolation?: {cells: [number, number, number]; weights: [number, number, number]};
@@ -563,6 +576,8 @@ export interface HoverPoint {
 /** A target's own label: its text, warning state and, optionally, a change cue and the status it is named for (styled by CSS). */
 export interface PlateReading {
   text: string;
+  /** The text in a narrow scene, when `text` is too long for its smaller box. */
+  short?: string;
   hot: boolean;
   cue?: 'less' | 'more' | null;
   target?: string | null;
@@ -591,11 +606,9 @@ export interface HeatSceneProps {
   initialOrbit?: Orbit;
   inspection?: boolean;
   showTemperatures?: boolean;
-  followed?: number | null;
-  visiblePlates?: readonly boolean[];
   /**
-   * D-061 (optional, inspection view only): replaces target k's label text and its warning state, e.g. "D5 TM5h 741°C"
-   * hot at or over TM5h's 650 °C. Absent (every other caller): the labels are the default targetReading.
+   * D-061 (optional, inspection view only): replaces target k's label text and its warning state, e.g. "5 · 741 °C",
+   * hot at or over the middle tile's limit. Absent: the labels are the default targetReading.
    */
   plateReadings?: (sim: Simulation) => readonly PlateReading[] | undefined;
 }
@@ -636,7 +649,6 @@ export function HeatScene(props: HeatSceneProps) {
   const handle = useRef<Handle | null>(null);
   const extension = useRef<((frame: HeatSceneProps) => void) | undefined>(undefined);
   const [expanded, setExpanded] = useState(false);
-  const inspectSlice = useRef(false);
   const orbit = useRef<Orbit>(props.initialOrbit ?? DEFAULT_ORBIT);
   const drag = useRef<{ x: number; y: number; orbit: Orbit; moved: boolean } | null>(null);
   const latest = useRef(props);
@@ -662,20 +674,17 @@ export function HeatScene(props: HeatSceneProps) {
     if (!h?.content) return;
     const p = latest.current;
     const model = p.model;
-    const framingExtent = inspectSlice.current ? p.geom.extent * 0.32 : p.geom.extent;
-    const [x, y, z] = cameraPosition(orbit.current, framingExtent, h.camera.aspect);
-    const phi = 2 * Math.PI * p.sliceJ / p.geom.nPhi;
+    const [x, y, z] = cameraPosition(orbit.current, p.geom.extent, h.camera.aspect);
     const axis = p.sliceJ * p.geom.nTheta * 3;
-    // As magnification increases, bring the selected section under the lens.
+    // As magnification increases, bring the cut section to the middle.
     // A camera aimed at the ring centre would zoom straight into the empty bore.
     const t = Math.min(1, Math.max(0, (2.7 - orbit.current.distance) / 1.7));
-    const focus = inspectSlice.current ? 1 : p.inspection ? t*t*(3-2*t) : 0;
+    const focus = p.inspection ? t*t*(3-2*t) : 0;
     const opposite = axis + 3 * Math.floor(p.geom.nTheta / 2);
     const centre = (component: number) => focus * 0.5 *
       (p.geom.positions[axis+component]! + p.geom.positions[opposite+component]!);
     const cx = centre(0), cy = centre(1), cz = centre(2);
-    const angle = inspectSlice.current ? phi : 0;
-    h.camera.position.set(cx + x*Math.cos(angle)-y*Math.sin(angle), cy + x*Math.sin(angle)+y*Math.cos(angle), cz+z);
+    h.camera.position.set(cx + x, cy + y, cz + z);
     h.camera.up.set(0, 0, 1);
     h.camera.lookAt(cx, cy, cz);
     h.camera.updateMatrixWorld();
@@ -683,7 +692,7 @@ export function HeatScene(props: HeatSceneProps) {
     const w = el?.clientWidth || 600;
     const hh = el?.clientHeight || 400;
     // W7(a): the controls drawn over the scene, measured before any label is written this frame, and only again when
-    // the scene's size, the slice (the lens's caption) or the number of fixed overlay elements changes (a hover read-out,
+    // the scene's size, the slice or the number of fixed overlay elements changes (a hover read-out,
     // placed at the pointer, does not count), or one of them resizes: not one layout read a frame.
     const root = rootRef.current;
     let reserved: ScreenBox[] = [];
@@ -695,7 +704,7 @@ export function HeatScene(props: HeatSceneProps) {
       if (cache.key !== rkey) {
         cache.key = rkey;
         cache.boxes = reservedBoxes(root, el);
-        // An overlay that changes size on its own (the lens's canvas once drawn) measures again on the next frame.
+        // An overlay that changes size on its own measures again on the next frame.
         cache.observer?.disconnect();
         if (typeof ResizeObserver === 'function') {
           cache.observer = new ResizeObserver(() => {
@@ -729,14 +738,14 @@ export function HeatScene(props: HeatSceneProps) {
     // The silhouette outline stays at least OUTLINE.px wide as the view zooms or the box resizes.
     h.content.setOutlineOffset(outlineOffset(distance, p.geom.extent, hh, h.camera.fov));
     extension.current?.(p);
-    if (p.visiblePlates) h.content.plates.children.forEach((mesh, i) => { mesh.visible = !!p.visiblePlates?.[Math.floor(i / 2)]; });
     h.renderer.render(h.scene, h.camera);
     const v = new h.THREE.Vector3();
     const project: Projector = (pt) => {
       v.set(pt[0], pt[1], pt[2]).project(h.camera);
       return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * hh, inView: v.z < 1 && Math.abs(v.x) <= 1.1 && Math.abs(v.y) <= 1.1 };
     };
-    const sliceTargets = sliceLabelTargets(p.geom, p.sliceJ);
+    // The inspection view names no slice: its cut is only a way to see inside the ring.
+    const sliceTargets = p.inspection ? [] : sliceLabelTargets(p.geom, p.sliceJ);
     const occ = occlusion.current;
     const occludes = surfaceOccludes(h.content.surface);
     const key = `${cx},${cy},${cz},${x},${y},${z},${w},${hh},${p.sliceJ},${occludes}`;
@@ -786,11 +795,11 @@ export function HeatScene(props: HeatSceneProps) {
       const own = custom?.[k];
       // A custom reading's warning adds to the main tiles' and the end tile's, never replaces them.
       const overheated = temperature >= model.params.tileLimit || Boolean(own?.hot);
-      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text, cue: own?.cue ?? '', target: own?.target ?? ''};
+      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text, short: own?.short, cue: own?.cue ?? '', target: own?.target ?? ''};
     }) : [];
     // W7(b): in a narrow scene the target labels go compact ("D1 194°C"); the MW share and end-tile ratio stay in the
     // status lines beside the view.
-    const compact = !!p.inspection && compactLabels(w, targetLabelBox(p.showTemperatures, !!p.sim.event).width);
+    const compact = !!p.inspection && compactLabels(w, targetLabelBox(p.showTemperatures, !!p.sim.event, undefined, !!custom).width);
     const plateBox = p.inspection ? targetLabelBox(p.showTemperatures, !!p.sim.event, w, !!custom) : LABEL;
     const labels = layoutSceneLabels(
       // A plate whose outer end is behind the bean but whose face is in view: the leader starts from its visible part.
@@ -806,17 +815,17 @@ export function HeatScene(props: HeatSceneProps) {
       const style = labelBoxStyle(plateBox);
       labelRefs.current.forEach((el,k) => {
         if (!el) return;
-        const {temperature, share, endRatio, hot, text, cue, target} = roles[k]!;
+        const {temperature, share, endRatio, hot, text, short, cue, target} = roles[k]!;
         for (const node of [el, leaderRefs.current[k]]) {
           if (!node) continue;
           node.dataset.hot = String(hot);
           node.dataset.cue = cue;
           node.dataset.target = target;
-          node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
         }
         const id = p.geom.plates[k]!.id;
         const full = text ?? targetReading(id, { showTemperatures: p.showTemperatures, temperatureC: temperature, shareMW: share, endRatio });
-        const reading = compact && text === undefined ? compactReading(id, { showTemperatures: p.showTemperatures, temperatureC: temperature, endRatio }) : full;
+        const reading = !compact ? full : text !== undefined ? short ?? text
+          : compactReading(id, { showTemperatures: p.showTemperatures, temperatureC: temperature, endRatio });
         if (el.textContent !== reading) el.textContent = reading;
         const title = compact ? full : '';
         if (el.title !== title) el.title = title;
@@ -825,7 +834,7 @@ export function HeatScene(props: HeatSceneProps) {
         if (el.style.width !== style.width) Object.assign(el.style, style);
       });
     }
-    labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], p.visiblePlates?.[k] === false ? null : place));
+    labels.plates.forEach((place, k) => show(labelRefs.current[k], leaderRefs.current[k], place));
     show(sliceLabelRef.current, sliceLeaderRef.current, labels.slice);
   };
 
@@ -907,7 +916,7 @@ export function HeatScene(props: HeatSceneProps) {
   // Display options.
   useEffect(() => {
     if (ready) draw.current();
-  }, [ready, props.colorBy, props.showLines, props.showArrows, props.sliceJ, props.ranges, props.displayRevision, props.visiblePlates, props.showTemperatures, props.followed]);
+  }, [ready, props.colorBy, props.showLines, props.showArrows, props.sliceJ, props.ranges, props.displayRevision, props.showTemperatures]);
 
   const setOrbit = (o: Orbit) => {
     latest.current.onHover?.(null);
@@ -915,7 +924,41 @@ export function HeatScene(props: HeatSceneProps) {
     draw.current();
   };
 
-  const reset = () => { inspectSlice.current = false; setOrbit(props.initialOrbit ?? DEFAULT_ORBIT); };
+  const reset = () => setOrbit(props.initialOrbit ?? DEFAULT_ORBIT);
+
+  // Expanded, the wheel zooms (one step per notch; small trackpad deltas add up). Otherwise the wheel is the page's: a view
+  // that fits in the page must never trap its scrolling, so there is no listener at all.
+  const zoom = useRef((_key: '+' | '-') => {});
+  zoom.current = (key) => setOrbit(orbitForKey(orbit.current, key)!);
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!expanded || !el) return;
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      const delta = e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      e.preventDefault();
+      if (Math.sign(acc) !== Math.sign(delta)) acc = 0;
+      acc += delta;
+      if (Math.abs(acc) < WHEEL_STEP) return;
+      acc = 0;
+      zoom.current(delta < 0 ? '+' : '-');
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [expanded]);
+  // Escape leaves the expanded view, unless a visible dialog (the machine photo) is open (then Escape is that dialog's) or
+  // something else already took the key. Capture phase: the dialog is checked before its own handler closes it.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if ([...document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]')].some(isShown)) return;
+      e.preventDefault();
+      setExpanded(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [expanded]);
   const onKeyDown = (e: KeyboardEvent) => {
     const next = orbitForKey(orbit.current, e.key);
     if (!next) return;
@@ -1007,10 +1050,10 @@ export function HeatScene(props: HeatSceneProps) {
               </g>}
             </g>
           ))}
-          <g ref={sliceLeaderRef} className="hf-scene__leader" data-slice="" visibility="hidden">
+          {!props.inspection && <g ref={sliceLeaderRef} className="hf-scene__leader" data-slice="" visibility="hidden">
             <line className="hf-scene__leader-halo" />
             <line className="hf-scene__leader-line" />
-          </g>
+          </g>}
         </svg>
         {geom.plates.map((p, k) => (
           <span
@@ -1026,23 +1069,20 @@ export function HeatScene(props: HeatSceneProps) {
             {p.id}
           </span>
         ))}
-        <span ref={sliceLabelRef} className="hf-scene__label hf-scene__label--slice" style={labelBoxStyle(SLICE_LABEL)} hidden>
+        {!props.inspection && <span ref={sliceLabelRef} className="hf-scene__label hf-scene__label--slice" style={labelBoxStyle(SLICE_LABEL)} hidden>
           Slice φ {formatNumber((360 * (((sliceJ % geom.nPhi) + geom.nPhi) % geom.nPhi)) / geom.nPhi, 0)}°
-        </span>
+        </span>}
       </div>
       <div ref={overlayRef} className="hf-scene__overlay">{overlay}</div>
-      {props.inspection && <div className="geo-inspect-tools" data-scene-reserved="">
-        <button type="button" className="hf-btn" aria-label="Zoom in" onClick={()=>setOrbit(orbitForKey(orbit.current,'+')!)}>+</button>
-        <button type="button" className="hf-btn" aria-label="Zoom out" onClick={()=>setOrbit(orbitForKey(orbit.current,'-')!)}>−</button>
-        <button type="button" className="hf-btn" onClick={()=>{inspectSlice.current=true;setOrbit({...orbit.current,azimuth:-0.65,elevation:0.52,distance:2.65});}}>Inspect slice</button>
-        <button type="button" className="hf-btn" aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? 'Collapse' : 'Expand'}</button>
-      </div>}
-      <button type="button" className="hf-btn hf-scene__reset" data-scene-reserved="" onClick={reset}>
-        Reset view
-      </button>
+      <div className="hf-scene__tools" data-scene-reserved="">
+        {props.inspection && <button type="button" className="hf-btn hf-btn--expand" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Collapse' : 'Expand'}
+        </button>}
+        <button type="button" className="hf-btn" onClick={reset}>Reset view</button>
+      </div>
       {error && (
         <Callout tone="warn" title="3D view unavailable (WebGL could not start)">
-          {error}. The text summary, the cross-section, the diverter table and the |B| chart carry the same information.
+          {error}. The temperatures and the chart still show the model running.
         </Callout>
       )}
     </div>
