@@ -2,7 +2,7 @@
 // and a visually hidden summary of where the heat moved after a switch. The scene itself (HeatScene) draws the plasma, the
 // five top divertors coloured by temperature, the heat streams and the control coils from the same state.
 import type { CSSProperties, ReactNode } from 'react';
-import { formatNumber, plasmaMaterials } from '../../../design';
+import { formatNumber, plasmaMaterials, useResolvedTheme } from '../../../design';
 import { UNIT_IDS, unitName, type GuardSim } from './guardSim';
 
 /** The change-cue colours: warm for a divertor now getting more heat, cool for one getting less. */
@@ -22,6 +22,7 @@ export function heatSummary(sim: GuardSim): string {
 
 export function SceneFrame({ sim, children }: { sim: GuardSim; children: ReactNode }) {
   const corrected = sim.icc > 0;
+  const [glow, core] = useResolvedTheme() === 'light' ? [plasmaMaterials.heatPaint, plasmaMaterials.heatPaintCore] : [plasmaMaterials.heatGlow, plasmaMaterials.heatGlowCore];
   return (
     <section className="guard-scene" aria-labelledby="guard-scene-title"
       style={{ '--cue-more': HALO_COLOR.more, '--cue-less': HALO_COLOR.less } as CSSProperties}>
@@ -38,7 +39,7 @@ export function SceneFrame({ sim, children }: { sim: GuardSim; children: ReactNo
       <p className="lab-visually-hidden" role="status" aria-live="polite" data-testid="guard-heat-summary">{heatSummary(sim)}</p>
       <p className="guard-scene__legend" data-testid="guard-legend">
         <span className="guard-legend-heat">less heat <span className="guard-legend-ramp" aria-hidden="true"
-          style={{ background: `linear-gradient(to right, transparent, ${plasmaMaterials.heatGlow}, ${plasmaMaterials.heatGlowCore})` }} /> more heat (measured shares)</span>
+          style={{ background: `linear-gradient(to right, transparent, ${glow}, ${core})` }} /> more heat (measured shares)</span>
         <span>{(['more', 'less'] as const).map((k) => <span key={k}><span className="guard-halo-key" data-testid={`guard-halo-key-${k}`} aria-hidden="true"
           style={{ borderColor: HALO_COLOR[k], borderStyle: HALO_BORDER[k] }} />getting {k}</span>)}</span>
         <span className="guard-legend-coil" data-testid="guard-legend-coil">

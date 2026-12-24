@@ -570,6 +570,9 @@ export const plasmaMaterials = {
   heatGlow: '#ffa94d',
   /** The bright head of a heat comet. */
   heatGlowCore: '#ffd88a',
+  /** The same comets on the light scene, painted instead of glowing (light added to white cannot show). */
+  heatPaint: '#e8590c',
+  heatPaintCore: '#b23a00',
   /**
    * Change in the edge field the coils make (ΔB/B₀), weaker -> no change -> stronger: purple -> grey -> orange (a diverging
    * map; it replaces the temperature colours on the surface while the field-change layer is on, with its own colour bar).

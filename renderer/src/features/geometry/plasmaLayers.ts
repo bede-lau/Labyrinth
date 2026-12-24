@@ -174,7 +174,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   content.group.add(core);
   const particles = particleMarks(three, tracks);
   content.group.add(particles.group);
-  const flow = buildFlowArrows(three, art);
+  const flow = buildFlowArrows(three, art, theme);
   content.group.add(flow.group);
   // How far the core has filled: its stored energy over the steady value (0-D energy balance, τ_E ≈ 0.13 s), so the
   // surface fills in at the plasma's own pace (it was a 0.45–3.6 s ramp in time). FILLED is a display threshold: above

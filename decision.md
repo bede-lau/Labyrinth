@@ -1570,7 +1570,8 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   streams follow the measured unit shares, and the coils show their current's direction. Solid and dashed rings mark more and less heat
   after a switch; a pulsing ring marks the divertor the banner names. The scene draws the five top divertors; the thermometers show all ten,
   with the same rings for more and less heat. Lost with the drawing: the bottom divertors' streams, the outline of a stream's old width and the
-  plasma's "heating on" label. The "Plasma particles" layer starts off here, and the speed choice is hidden (the panel states one clock, ×20).
+  plasma's "heating on" label. On the light theme the streams are painted (strength as opacity) instead of glowing, since added light
+  vanishes on white. The "Plasma particles" layer starts off here, and the speed choice is hidden (the panel states one clock, ×20).
 - **Mismatch, stated in the view.** The model's own error field with trim coils only sends the most power to D4; the measured shares (Gao et
   al. 2026) make 5 top the hottest, on D5. The streams follow the measurement here. The main tiles and power panel keep the model's.
 - **Heating switch on the 3D plasma.** Off stops the divertor heat at once in the TM5h layer, as in the Demo. The plasma's stored energy then

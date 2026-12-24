@@ -266,11 +266,21 @@ test('G9 cross-section inset (solid sampled surface, dashed boundary) with units
 });
 
 test('Locate shows the scene and cross-section without the field-strength card or status tags', async () => {
-  serve(geometryFixture());
+  const heat = readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8');
+  let sendHeat = () => {};
+  vi.stubGlobal('fetch', vi.fn((u: RequestInfo | URL) => String(u).includes('heatfield')
+    ? new Promise<Response>((done) => { sendHeat = () => done(new Response(heat, { status: 200 })); })
+    : Promise.resolve(new Response(JSON.stringify(geometryFixture()), { status: 200 }))));
   const { container } = render(<GeometryView />);
-  await screen.findByRole('region', { name: '3D plasma scene' });
-  expect(screen.queryByRole('heading', { name: /Field strength along the line/i })).toBeNull();
+  // Before the heat model is in: the bare tubes, with nothing else over them.
+  await screen.findByText('Loading artifacts/heatfield.json…');
+  expect(screen.getByRole('region', { name: '3D plasma scene' })).toBeInTheDocument();
   expect(container.querySelector('.lab-pill, .lab-prov, .geo-layout__scene header')).toBeNull();
+  // With it: no tags on the 3D model or the cross-section (the read-outs under Model detail keep theirs).
+  sendHeat();
+  await screen.findByRole('switch', { name: 'Control loop' }, { timeout: 10_000 });
+  expect(container.querySelector('.guard-scene :is(.lab-pill, .lab-prov), .geo-layout__inset :is(.lab-pill, .lab-prov)')).toBeNull();
+  expect(screen.queryByRole('heading', { name: /Field strength along the line/i })).toBeNull();
   expect(screen.queryByText(/equal R and Z scale/)).toBeNull();
   expect(screen.queryByTestId('acceptance129')).toBeNull();
   expect(container.querySelector('.geo-layout__scene footer')).toBeNull();
@@ -670,7 +680,7 @@ test('G14 W7-X ECRH 3.6 MW: the control panel round the 3D model, running from c
   expect(within(correction).getByRole('radio', { name: 'Trim only' })).toHaveAttribute('aria-checked', 'true');
   within(correction).getAllByRole('radio').forEach((r) => expect(r).toBeDisabled());
   expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')).toHaveAccessibleName('D5 TM5h temperature (upper unit)');
-  expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')!.value).toMatch(/^TM5h \d+ °C$/);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')!.value).toMatch(/^TM5h \d+ °C$/));
   // The loop: one switch for the panel, the TM5h section, the main tiles' correction and the end-tile event.
   await user.click(loop);
   expect(screen.getByTestId('guard-banner')).toHaveAttribute('data-status', 'protected');

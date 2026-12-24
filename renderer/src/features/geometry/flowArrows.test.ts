@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import type { HeatfieldArtifact } from '../heatfield/types';
+import { plasmaMaterials } from '../../design/tokens';
 import { buildFlowArrows, inverseMachPotential, ionAt, mach, machPotential, SLOTS, UNIT_SECONDS } from './flowArrows';
 import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 
@@ -48,6 +49,28 @@ test('the isothermal SOL Mach profile: M rises from 0 at stagnation to 1 at the 
   const later = ionAt(0, 3, c + 1e-3);
   expect(later.alive).toBe(true);
   expect((later.x - probe.x) / 1e-3).toBeCloseTo(mach(probe.x), 2);
+});
+
+test('A7 the streams show on the light scene too: painted with the brightness as opacity, where added light would vanish into white', () => {
+  const art = fiveTargetScenario(saved);
+  const sim = startupSimulation(art);
+  sim.advance(Math.round(2 / sim.model.params.dt));
+  const drawn = (theme: 'light' | 'dark') => {
+    const flow = buildFlowArrows(THREE, art, theme);
+    flow.update(sim, true);
+    const heads = flow.group.getObjectByName('heat comets') as THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+    const c = heads.geometry.getAttribute('color');
+    return { blending: heads.material.blending, rows: Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getW(i)] as const) };
+  };
+  const light = drawn('light'), dark = drawn('dark');
+  expect(dark.blending).toBe(THREE.AdditiveBlending);
+  expect(light.blending).toBe(THREE.NormalBlending);
+  const on = light.rows.filter(([, a]) => a > 0);
+  expect(on.length).toBeGreaterThan(10);
+  expect(new Set(on.map(([r]) => r)).size).toBe(1); // one colour; the strength is the opacity
+  // The same ions, equally strong, in both themes.
+  const top = new THREE.Color(plasmaMaterials.heatGlowCore).r;
+  light.rows.forEach(([, a], i) => expect(a).toBeCloseTo(dark.rows[i]![0] / top, 5));
 });
 
 test('births are not synchronised: at one moment the ions of a leg sit at many different places', () => {

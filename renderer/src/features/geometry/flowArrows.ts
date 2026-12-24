@@ -32,8 +32,9 @@
 // Simplified for the drawing: each leg is cut at the stagnation plane, which is only a few metres along the field
 // instead of the model's ~200 m connection length that winds round the island. φ is taken as linear in the parallel
 // distance along the leg. Only ions are drawn, without gyration or drifts.
-// Everything is drawn over the plasma (no depth test) with additive blending, so it glows and is never hidden.
-import { plasmaMaterials } from '../../design/tokens';
+// Everything is drawn over the plasma (no depth test), so it is never hidden: glowing (additive) on the dark scene, painted
+// with the brightness as opacity on the light one, where added light would vanish into the white.
+import { plasmaMaterials, type ThemeName } from '../../design/tokens';
 import { liftedPoint } from '../heatfield/scene';
 import type { Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
@@ -165,12 +166,18 @@ function glowTexture(three: Three) {
   return tex;
 }
 
-export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
+export function buildFlowArrows(three: Three, art: HeatfieldArtifact, theme: ThemeName = 'dark') {
+  const light = theme === 'light';
   const lcfs = art.surfaces[art.surfaces.length - 1]!;
   const glow = glowTexture(three);
-  const warm = new three.Color(plasmaMaterials.heatGlow);
-  const hot = new three.Color(plasmaMaterials.heatGlowCore);
-  const glowing = { transparent: true, depthWrite: false, depthTest: false, blending: three.AdditiveBlending } as const;
+  const warm = new three.Color(light ? plasmaMaterials.heatPaint : plasmaMaterials.heatGlow);
+  const hot = new three.Color(light ? plasmaMaterials.heatPaintCore : plasmaMaterials.heatGlowCore);
+  const glowing = { transparent: true, depthWrite: false, depthTest: false, blending: light ? three.NormalBlending : three.AdditiveBlending } as const;
+  /** Point c of a colour buffer at `strength` 0–1: less light on the dark scene, less opacity on the light one. */
+  const paint = (attr: import('three').BufferAttribute | import('three').InterleavedBufferAttribute, c: number, colour: import('three').Color, strength: number) => {
+    const s = light ? 1 : strength;
+    attr.setXYZW(c, colour.r * s, colour.g * s, colour.b * s, light ? strength : 1);
+  };
   // Sizes in screen pixels (no attenuation), so the glow reads the same at every zoom.
   const px = { map: glow, vertexColors: true, sizeAttenuation: false, ...glowing } as const;
   const headMaterial = new three.PointsMaterial({ size: HEAD_PX, ...px });
@@ -178,7 +185,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
   headMaterial.addEventListener('dispose', () => glow.dispose());
   const tailMaterial = new three.PointsMaterial({ size: TAIL_PX, ...px });
   const catcherMaterial = new three.PointsMaterial({ size: CATCHER_PX, ...px });
-  const guideMaterial = new three.LineBasicMaterial({ color: warm, opacity: 0.28, ...glowing });
+  const guideMaterial = new three.LineBasicMaterial({ color: warm, opacity: light ? 0.45 : 0.28, ...glowing });
 
   const group = new three.Group();
   group.name = 'Heat flow';
@@ -191,7 +198,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
   const pointsOf = (n: number, material: import('three').PointsMaterial) => {
     const g = new three.BufferGeometry();
     g.setAttribute('position', new three.Float32BufferAttribute(new Float32Array(3 * n), 3));
-    g.setAttribute('color', new three.Float32BufferAttribute(new Float32Array(3 * n), 3));
+    g.setAttribute('color', new three.Float32BufferAttribute(new Float32Array(4 * n), 4));
     const p = new three.Points(g, material);
     p.frustumCulled = false;
     return p;
@@ -333,14 +340,14 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
         const v = pointOn(leg, labels[l]!, ion.x);
         hp.setXYZ(c, v[0], v[1], v[2]);
         const fade = bright * part * Math.min(1, ion.age / FADE);
-        hc.setXYZ(c, hot.r * fade, hot.g * fade, hot.b * fade);
+        paint(hc, c, hot, fade);
         for (let t = 0; t < TAIL; t++) {
           const age = ion.age - (t + 1) * TAIL_STEP;
           if (age < 0) break;
           const u = pointOn(leg, labels[l]!, inverseMachPotential(ion.f0 + age));
           tp.setXYZ(c * TAIL + t, u[0], u[1], u[2]);
           const f = fade * (1 - (t + 1) / (TAIL + 1)) ** 1.5;
-          tc.setXYZ(c * TAIL + t, warm.r * f, warm.g * f, warm.b * f);
+          paint(tc, c * TAIL + t, warm, f);
         }
       }
     });
@@ -356,7 +363,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
       const v = liftedPoint(art, lcfs, strike[k]!, wrap(model.phiK[k]!), SOL_LIFT);
       pos.setXYZ(k, v[0], v[1], v[2]);
       const b = measured ? 0.7 * measured[k]! : share > MIN_MW && edge.shares[k]! > MIN_MW ? Math.min(1, 0.15 + 0.6 * (plate(edge, k) / share)) : 0;
-      col.setXYZ(k, warm.r * b, warm.g * b, warm.b * b);
+      paint(col, k, warm, b);
     }
     pos.needsUpdate = col.needsUpdate = true;
   };
