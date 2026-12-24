@@ -172,7 +172,7 @@ export function significance(a: Accuracy): string[] {
   const wobble = againstWobble(a);
   if (a.variability !== null && wobble) {
     out.push(
-      `The signal itself varies by ${pct(a.variability)} from window to window, ` +
+      `The signal’s windows spread by ${pct(a.variability)} around their average, ` +
         { within: 'at least as much as either guess misses.', larger: 'less than either guess misses.', 'one-larger': 'less than the larger miss.' }[wobble],
     );
   }

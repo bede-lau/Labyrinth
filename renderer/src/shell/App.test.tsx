@@ -339,6 +339,8 @@ test.each(DANGER_CASES)(
     // FA-1: the design system's danger primitive, spoken as a danger, quoting the backend's own words in full.
     expect(alert).toHaveClass('lab-alert');
     expect(alert).toHaveAttribute('data-status', 'billing-risk');
+    // Above every view, never under one.
+    expect(alert.compareDocumentPosition(screen.getByRole('main')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(alert.querySelector('.lab-alert__reason')?.textContent).toBe(TERM_REASONS[marker]);
     expect(alert).toHaveTextContent('Check the Modal dashboard until both workers are confirmed stopped.');
     expect(screen.getByText(`view:${route}`)).toBeInTheDocument();

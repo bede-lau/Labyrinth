@@ -975,6 +975,21 @@ test('L10 FA-4 after a 409 the refusal is shown and Launch comes back with the s
   expect(postsTo('/api/live/launch')).toHaveLength(1);
 });
 
+test('L10 Confirm checks the launch again itself: a status too old by the time of the click sends nothing', async () => {
+  const user = userEvent.setup();
+  server.status = status('idle', { qualified: true });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(launchButton()).toBeEnabled());
+  await user.click(launchButton());
+  const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: /^Confirm launch/ });
+  const later = Date.now() + 3_600_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(later); // no poll has re-rendered the page since
+  fireEvent.click(confirm);
+  clock.mockRestore();
+  expect(screen.getByRole('status', { name: 'Launch confirmation closed' })).toBeInTheDocument();
+  expect(postsTo('/api/live/launch')).toHaveLength(0);
+});
+
 test('L10 FA-4 after a 409 Launch stays disabled while the snapshots do not allow launching, and returns with the first one that does', async () => {
   const user = userEvent.setup();
   const idle = status('idle', { qualified: true });

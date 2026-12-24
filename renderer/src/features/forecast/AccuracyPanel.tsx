@@ -73,7 +73,7 @@ export function accuracyChartSpec(a: ForecastArtifact, s: ReplayState, acc: Accu
 export const TIPS = {
   mape: 'Mean absolute percentage error: how far off a guess is on average. Lower is better.',
   ci: '95% confidence interval: the range the true average error very likely lies in. Few tests make it wide.',
-  variability: 'How much the signal itself changes from one stretch to the next.',
+  variability: 'How far the signal’s stretches typically lie from their own average (standard deviation).',
   ttest: 'If the two guesses were equally good, how often a gap this large would appear by chance. Below 0.05 is the usual threshold.',
 } as const;
 
@@ -112,7 +112,7 @@ function StatisticsBody({ artifact, state }: { artifact: ForecastArtifact; state
       <div className="fc-tiles">
         <Tile label={`${FORECASTER_LABEL.persistence}: MAPE`} tip={TIPS.mape} value={P.mape.toFixed(2) + '%'} note={ci(P.ci)} />
         <Tile label={`${FORECASTER_LABEL.frozen}: MAPE`} tip={TIPS.mape} value={F.mape.toFixed(2) + '%'} note={ci(F.ci)} />
-        <Tile label="Signal wobble" tip={TIPS.variability} value={acc.variability === null ? '–' : acc.variability.toFixed(2) + '%'} note="stretch to stretch" />
+        <Tile label="Signal wobble" tip={TIPS.variability} value={acc.variability === null ? '–' : acc.variability.toFixed(2) + '%'} note="spread of the stretches" />
         <Tile label="Difference" tip={TIPS.ttest} value={acc.paired.p === null ? '–' : 'p = ' + acc.paired.p.toFixed(2)} note="paired t-test" />
       </div>
       <div className="fc-charts">
