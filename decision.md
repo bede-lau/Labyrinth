@@ -1598,7 +1598,8 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   removed: the two are different jobs. The launch panel folds only while live runs are unavailable and nothing may be billing; launch logic,
   cost confirmation, billing alert and Terminate are unchanged.
 - **3D view.** The ring is drawn 92 % closed (was 72 %), so it reads as a ring with a small bite showing the core. The two sampled field
-  lines show only with Field lines. Hardware draws W7-X parts only: the tokamak centre coil, which W7-X does not have, is no longer drawn
+  lines show only with Field lines, which opens the cut to 28 %. The plasma's temperature scale and the field change in percent are in
+  Details; the field chip keeps the live coil current. Hardware draws W7-X parts only: the tokamak centre coil, which W7-X does not have, is no longer drawn
   (its source files stay in `geometry/hardware/`). Tracers carry no numbers, which read as divertor numbers. Restart always runs again.
 - **Unchanged.** Physics, artifacts, contracts, and the temperatures (124 s, 741 °C, 576 °C). Not adopted from the testers: "Protection" for
   Control loop (the owner's term), "extra magnets off" (untrue, the trim coils stay on), and removing the more/less heat cues (owner's request).

@@ -2,7 +2,7 @@
 // that names the parts, and a visually hidden summary of where the heat moved after the coils switched. The scene itself
 // (HeatScene) draws the parts from the same state.
 import type { CSSProperties, ReactNode } from 'react';
-import { plasmaMaterials, useResolvedTheme } from '../../../design';
+import { formatNumber, plasmaMaterials, useResolvedTheme } from '../../../design';
 import { shownCues } from './cues';
 import { UNIT_IDS, unitName, type GuardSim } from './guardSim';
 
@@ -29,7 +29,7 @@ export function SceneFrame({ sim, children }: { sim: GuardSim; children: ReactNo
       style={{ '--cue-more': HALO_COLOR.more, '--cue-less': HALO_COLOR.less } as CSSProperties}>
       <p className={`guard-field-chip${coilsOn ? ' is-on' : ''}`} data-testid="guard-field-chip">
         <svg viewBox="0 0 16 16" aria-hidden="true" className="guard-field-chip__icon"><circle cx="8" cy="8" r="5.5" /><path d="M2 8h12" /></svg>
-        <span>Magnetic field: <b>{coilsOn ? 'evened out by the control coils' : 'uneven'}</b></span>
+        <span>Magnetic field: <b>{coilsOn ? 'evened out by the control coils' : 'uneven'}</b>{coilsOn && ` (${formatNumber(sim.icc, 0)} A)`}</span>
       </p>
       {children}
       <p className="lab-visually-hidden" role="status" aria-live="polite" data-testid="guard-heat-summary">{heatSummary(sim)}</p>

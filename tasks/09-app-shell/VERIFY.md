@@ -1522,3 +1522,79 @@ verify.sh was NOT run (native Windows, no WSL). The full renderer suite and the 
 4. tasks/09-app-shell/TASK.md Status still cites 6d929c0 (for the maintainer to update).
 
 Verdict: PASS
+
+## Run 21 — whole task at D-066 (app cut down for newcomers)
+Verifier run: 2026-12-24, commit 80cacf3
+
+Windows without WSL: `verify.sh` was NOT run. No browser: appearance, layout, contrast and the 3D picture were not viewed; A7 visual clauses rest on tests and source.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | W7-X Model first and default, Research menu, keyboard, hash, retired routes | `App.test.tsx` A1, D-066 menu tests, `Boundary`, `advance` tests | source read (Nav, routes); mutations N1 (Escape) and N3 (default route) caught | PASS |
+| A2 | Session alert with Terminate from live status; replay without backend | `App.test.tsx` A2 and FA-1 tables, `liveStatusStore.test.ts` | source: ModeAlert is rendered before main, unchanged by D-066; mutation N4 (alert removed) caught in 41 tests; N6 (alert below the view) not caught (Finding 1) | PASS |
+| A3 | Loading, error and data states; file named | lib tests, `ArtifactGate.test.tsx` | mutation N5 (file name dropped from the panel) caught | PASS |
+| A4 | User decision stated at the top of DESIGN.md | `designDoc.test.ts` | DESIGN.md line 8 carries the sentence | PASS |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | own vite build to a scratch folder: 7 json files in dist/artifacts | PASS |
+| A6 | Each route declares its source; nav names it in plain words | `App.test.tsx` A1 A6 and A6 | source read (routes.ts notes); mutation N2 (nav line ignores a billing danger) caught | PASS |
+| A7 | Control panel on the 3D model, plain story, caveat, one closed Details | guard tests, `tm5hLoopSim.test.ts`, G14, `HeatScene`, `flowArrows`, `reducedMotion` tests | own GuardSim probe: loop off crosses 650 at 124 s and settles 740.6; loop on 480 A, max 575.7; heating off coils 0 A, 30 °C. Mutations on footnote, caveat, open sources fold and Details placement caught | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> 80cacf3 ; only VERIFY.md records of this pass
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/geometry/guard src/features/geometry/tm5hLoopSim.test.ts src/features/geometry/GeometryView.test.tsx src/features/geometry/flowArrows.test.ts src/features/geometry/reducedMotion.test.tsx src/shell src/lib src/design
+ Test Files  29 passed (29)   Tests  1584 passed (1584)   exit 0
+$ npx vitest run ... src/features/heatfield/HeatScene.test.tsx  -> 28 passed
+$ npx tsc --noEmit -p . -> 0 ; python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ npx vite build --outDir <scratch>/dist -> built; dist/artifacts: budget forecast geometry heatfield manifest spatial transport
+
+Own probe: OFF cross 124 settled 740.6 icc 0 overheating / ON icc 480 max 575.7 protected 10 / HEATOFF icc 0 max 30.0 cooling true
+How it works word count from source: 66 words in the two paragraphs, 3 in the heading, 22 in the three picture captions
+
+Mutations in a scratch copy
+  N1 Escape no longer closes the menu          1 failed
+  N2 nav line ignores a billing danger         1 failed
+  N3 default route changed                    11 failed
+  N4 session alert removed                    41 failed
+  N5 error panel drops the file name           3 failed
+  N6 session alert moved below the view      134 passed (not caught)
+  footnote drops "Not live" 1 failed ; caveat removed 1 failed ; sources fold open 1 failed ; Details above the dashboard 4 failed
+```
+
+### Findings
+1. `renderer/src/shell/App.tsx` (`HeaderBoundary` / `ModeAlert` before `main`): no test asserts that the session alert stands above the view; moving it below `main` passes all 134 shell and lib tests. The product is right today. Weak test, pre-dates D-066.
+2. A7 "story of under 90 words": the test (`GuardPanel.test.tsx:741`) counts the story section only (69 words with the heading). Adding the three captions below it (list labelled "The story in three steps", 22 words) gives 88 without the heading or 91 with it. Under 90 except when both heading and captions count; not treated as a miss.
+3. `tasks/09-app-shell/TASK.md` Status still cites 058f8f1 (for the maintainer).
+4. Not checked: `verify.sh`, anything visual in a browser.
+
+Verdict: PASS
+
+## Run 22 — whole task with the alert-position check
+Verifier run: 2026-12-24, commit ee02e9f
+
+Windows without WSL: `verify.sh` was NOT run. No browser. Since 80cacf3 the only shell change is one added assertion in `App.test.tsx`; shell, lib, guard and design product code is unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | W7-X Model first and default, Research menu, keyboard, hash, retired routes | `App.test.tsx`, `Boundary`, `advance` tests | 134 shell and lib tests passed; product unchanged, mutations N1 and N3 of run 21 | PASS (product unchanged plus the green rerun) |
+| A2 | Session alert above every view with Terminate; replay without backend | `App.test.tsx` A2 and FA-1 tables, `liveStatusStore.test.ts` | mutation N6 repeated (alert moved below main): now 12 failed; N4 of run 21 | PASS |
+| A3 | Loading, error and data states; file named | lib tests, `ArtifactGate.test.tsx` | in the 134 passed; mutation N5 of run 21 | PASS (unchanged files plus the green rerun) |
+| A4 | User decision at the top of DESIGN.md | `designDoc.test.ts` | DESIGN.md and test unchanged since run 21 | PASS (unchanged files plus run 21) |
+| A5 | Static build contains dist/artifacts | `build.test.ts` | in the 134 passed; own build of run 21 | PASS (unchanged files plus the green rerun) |
+| A6 | Route declares source; nav names it | `App.test.tsx` A6 | in the 134 passed; mutation N2 of run 21 | PASS (unchanged files plus the green rerun) |
+| A7 | Control panel on the 3D model, story, caveat, one closed Details | guard, `tm5hLoopSim`, G14, scene tests | geometry and heatfield files unchanged since run 21 (tests and probe there) | PASS (unchanged files plus run 21) |
+
+### Real output
+```
+$ git rev-parse --short HEAD -> ee02e9f ; git status --short -> only VERIFY.md records
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/shell src/lib -> 10 files, 134 tests passed
+$ npx tsc --noEmit -p . -> 0 ; python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+Mutation N6 (session alert moved below the view), scratch copy -> 12 failed, 122 passed (caught)
+```
+
+### Findings
+1. Finding 1 of run 21 (nothing asserted the alert's place) is resolved for the billing-danger alert; the plain "Modal session active" bar shares the same element.
+2. The word-count note on A7 and the Status line in TASK.md are as in run 21.
+
+Verdict: PASS

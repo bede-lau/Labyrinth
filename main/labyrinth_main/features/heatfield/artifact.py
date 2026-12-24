@@ -59,7 +59,8 @@ SUMMARY = (
     "sources predict an end-tile overload in this phase that the model does not reproduce (a displayed mismatch); "
     "along the target element the footprint is a 10 cm-wide Gaussian carrying the divertor's plate "
     "power, and a forecasting loop drives a negative DC control-coil current (at most 2.5 kA) that moves the strike line "
-    "away from the gap (on the vertical target (Śleczka 2018); assumed for the horizontal target), just enough to keep every zone within 0.9 of its rating, with seeding as the backup. Pass/fail "
+    "away from the gap (on the vertical target (Śleczka 2018); assumed for the horizontal target), just enough to keep every zone within 0.9 of its rating, "
+    "with seeding as the backup. Pass/fail "
     "there is heat flux against rating, not temperature. Not fitted, not a simulation of W7-X, and every number it "
     "gives is labelled model."
 )
@@ -68,7 +69,8 @@ EQUATIONS = [
      "text": "P_k = P_heat·(1 − f_rad)·u_k·e_k·f_k·Σ_m u_m / Σ_m u_m·e_m·f_m,  u_k = mean(s_k),  f_k = 1 − η·c_k,  "
              "s_k(φ) = G_k / Σ_m G_m,  G_k = g(φ − φ_k, π/N_div)",
      "meaning": "Governing equation (used to predict how the heat moves): energy conservation. The heating power that "
-                "is not radiated (f_rad is the radiated fraction of the state, see the radiation lag) leaves through the divertors, each taking the share of its toroidal sector; a coil that "
+                "is not radiated (f_rad is the radiated fraction of the state, see the radiation lag) leaves through the divertors, each taking the share "
+                "of its toroidal sector; a coil that "
                 "is on would lower its divertor's weight by 1 − η, renormalised so the total never changes; η is 0 "
                 "because the coils sweep with zero-mean AC, which moves no power between divertors on average; e_k is "
                 "the error-field weight (below), 1 with full correction; the two-point "
@@ -90,7 +92,8 @@ EQUATIONS = [
                 "tile strip around the strike line, narrowed as 1/B, so the strip deposits exactly the divertor's plate "
                 "power. The footprint width follows the edge (version 8): "
                 "λ_q = (χ_⊥τ_∥)^½ with the conduction-limited drain time τ_∥ ∝ L_c²n/(κ_0T_u^(5/2)), so a hotter edge gives a "
-                "narrower footprint and a higher peak (a modelling choice: measured widths depend mainly on the poloidal field); solved together with the two-point model (they depend on each "
+                "narrower footprint and a higher peak (a modelling choice: measured widths depend mainly on the poloidal field); solved together with the "
+                "two-point model (they depend on each "
                 "other)."},
     {"id": "two-point",
      "text": "q_∥ = q_t/sin α,  T_u^ν = T_t^ν + ν·q_∥·L_c/κ_0  (ν = 7/2),  q_∥ = Γ_t·e·(γ·T_t + E_ion),  "
@@ -155,7 +158,8 @@ EQUATIONS = [
      "text": "s_k(t) = s_43 − k_I·(I_∞ − I_tor(t)) − k_cc·I_cc,k(t)",
      "meaning": "Strike-line centre of divertor k as the distance s from the pumping gap along the target element "
                 "(linear, an estimate): 5 cm at 43 kA, 0.27 cm closer to the gap per kA below it (Lore et al. 2019), and "
-                "11.7 cm away from the gap per kA of negative DC control-coil current (on the vertical target (Śleczka 2018); assumed for the horizontal target)."},
+                "11.7 cm away from the gap per kA of negative DC control-coil current (on the vertical target (Śleczka 2018); assumed for the horizontal "
+                "target)."},
     {"id": "target-footprint",
      "text": "q_k(s) = q_plate,k·exp(−(s − s_k)²/(2σ_s²)),  σ_s = λ_int/√(2π),  q_zone = q_plate,k·exp(−d²/(2σ_s²)),  "
              "f_gap = Φ(−s_k/σ_s)",
@@ -473,7 +477,8 @@ def error_field_text(unc: dict, fixtures: list[dict], params: dict) -> str:
         "(|b11| ≈ |b22| ≈ 0.5·10⁻⁴) shares the power unevenly between the divertors, and the correction (trim coils at "
         "109 A for n = 1 and an n = 2 control-coil pattern at 480 A, Gao et al. 2026's optimum) evens it out. Heat moves "
         "between divertors through the plasma edge, never plate to plate; the AC coil sweep keeps η = 0 and moves no "
-        "average power. By default every schedule entry is fully corrected (e ≡ 1: the power split of version 9). The modulation per 10⁻⁴ of field (κ_1 0.72, κ_2 0.70) comes from one EMC3-Lite example (800 kW, "
+        "average power. By default every schedule entry is fully corrected (e ≡ 1: the power split of version 9). The modulation per 10⁻⁴ of field (κ_1 "
+        "0.72, κ_2 0.70) comes from one EMC3-Lite example (800 kW, "
         "χ⊥ = 1 m²/s) and is taken as linear, valid only up to |b| ≈ 10⁻⁴; the n = 1 phase assumes the power pattern "
         "turns with the field phase. Conditional on δ = +15° (with −15° the n = 1 term alone peaks at module 3) and on "
         "the illustrative ψ_2, at Gao et al.'s worst trim phase the model's upper ring gives 1u 1.06, 2u 1.62, 3u 1.33, "
@@ -558,7 +563,9 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "Spitzer coefficient, sheath coefficient, separatrix density and incidence angle are W7-X orders of magnitude, "
         "and the wetted area is W7-X's measured one (version 12); "
         "the tile armour (6 mm CFC NB31) and the 30 °C cooling water follow the W7-X target elements, the material fits "
-        "are approximate and the heat-sink resistance is an effective lumped value, not calibrated; the strip width at T_λ remains illustrative and the coil field is an estimate (since version 8 the width follows the edge temperature as T_u^(−5/4), a conduction-limited scrape-off layer with a fixed cross-field diffusivity; measured widths depend mainly on the poloidal field). "
+        "are approximate and the heat-sink resistance is an effective lumped value, not calibrated; the strip width at T_λ remains illustrative and the "
+        "coil field is an estimate (since version 8 the width follows the edge temperature as T_u^(−5/4), a conduction-limited scrape-off layer with a "
+        "fixed cross-field diffusivity; measured widths depend mainly on the poloidal field). "
         "The parameters are not fitted to measurements, and the model is not verified against measurements or a W7-X "
         "simulation (this repo holds no measured or simulated W7-X temperature, divertor-load or coil-response data). "
         "The geometry and |B| are real (VMEC wout_w7x_kjm.nc); temperatures, heat fluxes and tile temperatures are model "
@@ -581,7 +588,8 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "transport across the surface and no poloidal variation (the edge is quasi-steady; only the tiles evolve). The "
         "core temperature uses the ISS04 empirical scaling (renormalisation 1) with a flat density and a fixed profile "
         "shape; it is steady (W = τ_E·P_heat, no core energy dynamics in the heat view), the scaling scatters by ~15 % rms, "
-        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not validated by a field-line calculation: the illustrative AC θ-strip sweep "
+        "n_i = n_e (no Z_eff dilution), and T_e is the mean upstream temperature with every coil off, not each plane's. The control-coil response is not "
+        "validated by a field-line calculation: the illustrative AC θ-strip sweep "
         "(±1.5 cm, 5 Hz, mapped one to one from target to LCFS) is NOT the measurement: W7-X's AC sweep experiment "
         "(Śleczka et al., EPS 2018 P2.1020, full paper) moved the vertical-target strike line 14 cm peak to peak and the "
         "horizontal one up to 20 cm at ±600 A, 5 Hz (version 12's \"~3 cm peak to peak\" reading was wrong, corrected by "
@@ -614,7 +622,8 @@ def limitations(reg: dict, params: dict, unc: dict | None = None, fixtures: list
         "The radiative edge actuator (version 9, D-047): impurity seeding drives the radiated "
         f"fraction from its intrinsic {params['fRad']:g} towards a target of at most fRadMax = {params['fRadMax']:g}, "
         f"with a first-order lag τ_rad = {params['tauRad']:g} s (10–90 % rise 2.2·τ_rad = 200 ms, set to the reported "
-        f"upper bound of W7-X's closed-loop rise time, < 200 ms, taken as 10–90 %; the overshoot is not modelled). With every coil on and the seeding target at {params['fRadMax']:g} "
+        f"upper bound of W7-X's closed-loop rise time, < 200 ms, taken as 10–90 %; the overshoot is not modelled). With every coil on and the seeding "
+        f"target at {params['fRadMax']:g} "
         f"from 0 s the peak tile temperatures at {model.REGIME_STEP * params['dt']:g} s are {_tiles(reg['seeded'])} "
         f"(radiated fraction {reg['seededFRad']:.2f}, peak heat flux up to {max(reg['seededHeatFlux']):.1f} MW/m²): "
         f"{'all below the limit' if all(v < limit for v in reg['seeded']) else 'NOT all below the limit'}. "
@@ -799,7 +808,8 @@ def build() -> dict:
                      "lag from W7-X's radiated-power feedback (IAEA 2025, contribution 37601), seeding ceiling "
                      "D-047's value; target closure with an ionisation cost and a detached reduced branch (version 11, "
                      "Krasheninnikov & Kukushkin 2017, Feng et al. 2021); tile "
-                     "material fits approximate; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none exist in this "
+                     "material fits approximate; parameters not fitted to measurements, and not verified against measurements or a simulation of W7-X (none "
+                     "exist in this "
                      "repo). The error-field power sharing (version 10) is compared with Gao et al. 2026's Rstd in "
                      f"model.shareFixtures ({sum(bool(f['matches']) for f in fixtures)} of {len(fixtures)} match at "
                      "printed precision); the detachment closure (version 11) with Schmitz et al. 2021 and Feng et "

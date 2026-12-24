@@ -82,12 +82,22 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
     "widthRefTu": (0.1347278, "keV", "T_λ", "upstream temperature at which σ_θ and A_wet are given: the mean coils-off "
                    "nominal T_u (a damped fixed point, re-derived by this definition at the version-14 P_heat of 7 MW, "
                    "not tuned; version 12: 0.1374099 at 7.5 MW), so the nominal operating point is unchanged"),
-    "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude) of the illustrative AC coil sweep, as θ on the LCFS: 1.5 cm/a, the version-12 value KEPT FOR THE ILLUSTRATIVE θ-STRIP SWEEP ONLY; it is NOT the measurement and is NOT the protection in version 14 (D-056: the DC control-coil current in the target coordinate is). Corrected source record: Śleczka et al., EPS 2018 P2.1020 (full paper), 600 A AC at 5 Hz moved the vertical-target strike line 7 cm towards the pumping gap at +600 A, 14 cm peak to peak, and the horizontal one in the opposite direction by up to 20 cm; version 12 read this as ~3 cm peak to peak, which was wrong"),
+    "sweepAmplitude": (0.02830189, "rad", "A_s", "strike-line excursion (amplitude) of the illustrative AC coil sweep, as θ on the LCFS: 1.5 cm/a, the "
+    "version-12 value KEPT FOR THE ILLUSTRATIVE θ-STRIP SWEEP ONLY; it is NOT the measurement and is NOT the protection in version 14 (D-056: the DC "
+    "control-coil current in the target coordinate is). Corrected source record: Śleczka et al., EPS 2018 P2.1020 (full paper), 600 A AC at 5 Hz moved the "
+    "vertical-target strike line 7 cm towards the pumping gap at +600 A, 14 cm peak to peak, and the horizontal one in the opposite direction by up to 20 "
+    "cm; version 12 read this as ~3 cm peak to peak, which was wrong"),
     "sweepFrequency": (5.0, "Hz", "f", "coil sweep frequency: 5 Hz, as in the W7-X sweep experiment (Śleczka et al., EPS 2018 P2.1020)"),
-    "epsilon": (7.2e-4, "–", "ε", "relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (8 turns, ±2.5 kA: Füllenbach et al., SOFE 2017) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046)"),
-    "sigmaCoilPhi": (0.20, "rad", "σ_cφ", "coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from the coil size)"),
-    "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m (estimate from the coil size)"),
-    "shareShift": (0.0, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase would; not modelled, D-045)"),
+    "epsilon": (7.2e-4, "–", "ε", "relative |B| change of one control coil at its centre on the LCFS at the 600 A sweep current: 600 A × 8 turns (8 turns, "
+    "±2.5 kA: Füllenbach et al., SOFE 2017) on a loop of ~0.35 m radius gives μ_0NI/2r ≈ 9 mT in its plane, ~4 mT at the edge ~0.3 m away, of which part is "
+    "along B, so ΔB/B ≈ 7.2·10⁻⁴ at 2.5 T (order-of-magnitude estimate, D-044, D-046)"),
+    "sigmaCoilPhi": (0.20, "rad", "σ_cφ", "coil envelope width in φ: a control coil ~1 m wide behind the baffle at R ≈ 5.5 m spans ~0.2 rad (estimate from "
+    "the coil size)"),
+    "sigmaCoilTheta": (0.60, "rad", "σ_cθ", "coil envelope width in θ: its field spreads over ~0.3 m of the LCFS poloidally, ~0.6 rad at a = 0.53 m "
+    "(estimate from the coil size)"),
+    "shareShift": (0.0, "–", "η", "a coil fully on lowers its divertor's power weight by 1 − η, renormalised so the total is unchanged. 0: the coils sweep "
+    "with zero-mean AC, which moves the strike line back and forth but no power between divertors on average (a DC offset that shifts the island phase "
+    "would; not modelled, D-045)"),
     "Pheat": (7.0, "MW", "P_heat", "heating power crossing the LCFS, the only operating-point choice: 7 MW of ECRH, "
               "the power of the freely evolving toroidal-current scenario of Geiger et al., IAEA FEC 2010 THC/P2-02 "
               "(standard configuration, 2.5 T, n_e0 = 1.5·10²⁰ m⁻³; version 14, D-056; version 12: 7.5 MW, W7-X's ECRH "
@@ -101,7 +111,8 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                 "(f_rad ≈ 0.8–0.9, Schmitz et al. 2021) lies above it. Since version 12 (D-053) every divertor is "
                 "detached already at fRad, so 0.6 has no physical basis (an open owner decision; unchanged)"),
     "tauRad": (0.0909, "s", "τ_rad", "time constant of the radiated fraction following its seeding target (first-order "
-               "lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, taken as 10–90 % "
+               "lag), set so the 10–90 % rise 2.2·τ_rad is 200 ms: the reported upper bound of the closed-loop rise time of W7-X's radiated-power feedback, "
+               "taken as 10–90 % "
                "(piezo valves, bolometer proxy, N2 and Ne: \"a rise time of less than 200 ms\", IAEA Technical Meeting on "
                "Divertor Concepts 2025, contribution 37601; its ~10 % overshoot is not modelled, D-047)"),
     "wettedArea": (0.4865108, "m²", "A_wet", "effective wetted target area per modelled divertor at B_0 and T_λ, "
@@ -237,8 +248,10 @@ PARAMETERS: dict[str, tuple[float, str, str, str]] = {
                   "pumping gap: 7 cm at +600 A on the vertical target (Śleczka et al., EPS 2018 P2.1020, full paper: the "
                   "vertical strike line \"moves towards the pumping gap with increasing current (by 7 cm)\", \"The "
                   "maximum amplitude of the movement is 14 cm\"); sign: more current, larger island, strike line "
-                  "towards the gap on the vertical target (Śleczka 2018); assumed for the horizontal target (Śleczka 2018, ±2000 A simulation; Gao et al., Nucl. Fusion 63 (2023) "
-                  "026031, doi:10.1088/1741-4326/acaf0e; Śleczka's measured horizontal line moved the opposite way). Linear, and extrapolated beyond the measured ±600 A (an estimate); the "
+                  "towards the gap on the vertical target (Śleczka 2018); assumed for the horizontal target (Śleczka 2018, ±2000 A simulation; Gao et al., "
+                  "Nucl. Fusion 63 (2023) "
+                  "026031, doi:10.1088/1741-4326/acaf0e; Śleczka's measured horizontal line moved the opposite way). Linear, and extrapolated beyond the "
+                  "measured ±600 A (an estimate); the "
                   "DC response is taken equal to the 5 Hz AC one (an estimate). Lower end of the band"),
     "coilShiftHigh": (0.17, "m/kA", "k_cc,hi", "high end of the k_cc band: the horizontal strike line moved \"up to 20 "
                       "cm\" peak to peak at ±600 A (Śleczka et al., EPS 2018 P2.1020), 20 cm / 1.2 kA ≈ 17 cm/kA "

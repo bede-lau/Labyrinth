@@ -1610,3 +1610,112 @@ $ Edge on vite :5292 #/advance: {"has":true,"txt":[true,true,true],"launchDisabl
 - Not checked: `verify.sh`, a live or Modal run (none launched).
 
 Verdict: PASS
+
+## Run 12 — whole task at D-066 (app cut down for newcomers)
+Verifier run: 2026-12-24, commit 80cacf3
+
+Windows without WSL: `verify.sh` was NOT run. No browser (the only one was in use); layout and appearance were not viewed. No live or Modal run was launched; every POST below went to a mocked fetch. `main/`, `artifacts/` and `contracts/` are identical to 6d929c0 and b118bfe (`git diff --stat` empty), so the backend results rest on unchanged files.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Budget guard rules | `test_L1_*` | filtered test_live_gx: 196 passed; backend unchanged | PASS |
+| L2 | Concurrent workers, overlap, units | `test_L2_*` | in the 196 passed; backend unchanged | PASS |
+| L3 | Failure gives labelled fallback | `test_L3_*` | in the 196 passed; backend unchanged | PASS |
+| L4 | No credentials gives unavailable | `test_L4_*` | in the 196 passed; backend unchanged | PASS |
+| L5 | Checkpoint continuation | `test_L5_*` | in the 196 passed; backend unchanged | PASS |
+| L6 | Termination after retrieval | `test_L6_*` | in the 196 passed; backend unchanged | PASS |
+| L7 | Snapshots validate against schema | `test_L7_*` | in the 196 passed; test_contracts in a 42-test batch, all passing; backend unchanged | PASS |
+| L8 | modal_app isolation, gating | `test_L8_*` | backend unchanged; 37 server, rehearse-CLI and worker tests deselected and not run, so this rests partly on unchanged files and earlier runs | PASS (unchanged files; deselected tests not run) |
+| L9 | Live panel states, replay first, fold, alerts above the chart | `LiveView.test.tsx`, `Playback.test.tsx` | own 15-state matrix and 4 fold transitions (see Real output); mutations M1, M2, M3, M4, M8 each caught | PASS |
+| L10 | Launch gating, cost confirmation, Terminate | `LiveView.test.tsx` L10, FE2, cross-RX tests | opening the dialog sends nothing; a guard refusal while it is open closes it with 0 POSTs; mutations M5, M7, M9, M10 caught; M6 not caught (Finding 1) | PASS |
+| L11 | Live comparison | `test_L11_*`, `LiveComparison.test.tsx` | in the 196 passed; `LiveComparison.tsx` diff since b118bfe removes only the eyebrow line | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD ; git status --short   -> 80cacf3 ; (clean at start)
+$ git diff --stat b118bfe 80cacf3 -- main           -> (empty)
+$ git diff --stat 6d929c0 80cacf3 -- main artifacts contracts -> (empty)
+$ python -m pytest -q -p winsig tests/test_live_gx.py -k "not server and not rehearse_cli and not worker_"
+196 passed, 37 deselected in 28.06s
+$ python -m pytest -q -p winsig tests/test_contracts.py tests/test_transport.py tests/test_forecast.py tests/test_spatial.py
+42 passed in 11.06s
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/live-gx src/features/transport
+ Test Files  4 passed (4)   Tests  104 passed (104)   exit 0
+$ npx tsc --noEmit -p .  -> 0 ; python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+
+Own probe (scratch copy, mocked fetch): 22 passed. Columns: launch panel open / page says nothing is running / Terminate
+  first poll pending                        open   no   disabled
+  never answers (502), malformed body       folded no   disabled
+  unavailable, clean                        folded yes  disabled
+  unavailable with a worker listed          open   no   enabled
+  idle qualified / idle unreconciled        open   yes  disabled
+  idle with workers, launching, live        open   no   enabled
+  terminated clean                          open   yes  disabled
+  fallback, terminations confirmed          open   yes  enabled
+  fallback or unavailable or terminated with an unconfirmed termination or stop: open, no, enabled, alert before the chart
+  live then API lost (also after an unanswered Terminate): open, no, enabled, CONNECTION LOST alert before the chart
+  launch in flight                          open   no   enabled (1 POST, after the confirmation only)
+  reader-closed fold then live, launching, TERMINATE FAILED or a listed worker: the panel opens by itself
+Folded summary, unreconciled ledger: "Live runs: unavailable Spending guard: next run blocked. $8.10 pending of $40"
+
+Mutations in the scratch copy, LiveView.test.tsx (86 tests)
+  M1 fold ignores terminate, busy, launch and danger          1 failed
+  M2 ready status always folds                                4 failed
+  M3 "Nothing is running" without an answer                   1 failed
+  M4 alerts moved below the chart                             1 failed
+  M5 cost confirmation bypassed                              16 failed
+  M6 the re-check inside the confirm handler removed          86 passed (not caught)
+  M7 Terminate disabled on a ready status                    18 failed
+  M8 guard summary drops the pending amount                   2 failed
+  M9 guard refusal no longer blocks Launch                    6 failed
+  M10 open dialog no longer closes when Launch is blocked     1 failed
+```
+The copy was made by hand (`scripts/probe-copy.sh` cannot run here: no `python3`).
+
+### Findings
+1. `renderer/src/features/live-gx/LiveView.tsx` `doLaunch`: no test fails when its own `blocked` and cost re-check is removed. It is the second of two guards (the effect that closes the dialog is tested, M10), and D-066 did not change it. Low.
+2. D-066 removed the replay's stat cards (replay clock, samples played, latest Q) and made the chart's text summary screen-reader only. Replay is still named by the pill and the page sentence. No safety or PRD number was lost.
+3. "Nothing is running" also shows for a fallback whose terminations are all confirmed, with Terminate still enabled. It rests on the backend's markers, the same rule the earlier "Replay · $0" pill used.
+4. The page sentence reads "This is not a live run" while a session is launching or its connection is lost. It refers to the replayed chart; the pill and alert carry the billing state.
+5. `tasks/06-live-gx/TASK.md` Status still cites 6d929c0 (for the maintainer).
+6. Not checked: `verify.sh`, the look of the page in a browser, a real live snapshot.
+
+Verdict: PASS
+
+## Run 13 — whole task with the confirm re-check test
+Verifier run: 2026-12-24, commit ee02e9f
+
+Windows without WSL: `verify.sh` was NOT run. No browser, no live or Modal run. Since 80cacf3 the only live-gx change is one added test in `LiveView.test.tsx`; product code, backend and artifacts are unchanged.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Budget guard rules | `test_L1_*` | filtered test_live_gx rerun: 196 passed; backend unchanged | PASS (unchanged files plus the green rerun) |
+| L2 | Concurrent workers, overlap, units | `test_L2_*` | as L1 | PASS (unchanged files plus the green rerun) |
+| L3 | Failure gives labelled fallback | `test_L3_*` | as L1 | PASS (unchanged files plus the green rerun) |
+| L4 | No credentials gives unavailable | `test_L4_*` | as L1 | PASS (unchanged files plus the green rerun) |
+| L5 | Checkpoint continuation | `test_L5_*` | as L1 | PASS (unchanged files plus the green rerun) |
+| L6 | Termination after retrieval | `test_L6_*` | as L1 | PASS (unchanged files plus the green rerun) |
+| L7 | Snapshots validate against schema | `test_L7_*` | as L1; contract tests of run 12 | PASS (unchanged files plus the green rerun) |
+| L8 | modal_app isolation, gating | `test_L8_*` | backend unchanged; 37 server, rehearse-CLI and worker tests deselected and not run | PASS (unchanged files; deselected tests not run) |
+| L9 | Live panel states, fold, alerts above the chart | `LiveView.test.tsx`, `Playback.test.tsx` | 88 live-gx tests passed; product unchanged, state matrix and mutations M1 to M4 and M8 of run 12 | PASS (product unchanged plus the green rerun) |
+| L10 | Launch gating, cost confirmation, Terminate | `LiveView.test.tsx` | mutation M6 repeated: now caught by the new test; M6b see Finding 1; M5, M7, M9, M10 of run 12 | PASS |
+| L11 | Live comparison | `test_L11_*`, `LiveComparison.test.tsx` | backend and comparison files unchanged; run 12 | PASS (unchanged files plus run 12) |
+
+### Real output
+```
+$ git rev-parse --short HEAD -> ee02e9f ; git status --short -> only VERIFY.md records
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/live-gx -> 2 files, 88 tests passed
+$ python -m pytest -q -p winsig tests/test_live_gx.py -k "not server and not rehearse_cli and not worker_" -> 196 passed, 37 deselected
+$ npx tsc --noEmit -p . -> 0 ; python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+Mutations in a scratch copy, LiveView.test.tsx (87 tests)
+  M6  confirm handler re-check removed (blocked and cost)   1 failed, 86 passed (caught)
+  M6b only the cost comparison in that re-check removed     87 passed (not caught)
+```
+
+### Findings
+1. The new test covers the stale-status half of the re-check in `doLaunch`. Removing only its cost comparison still passes; the dialog-closing effect that handles a changed cost is tested (M10, run 12). Low.
+2. Findings 2 to 4 of run 12 are unchanged.
+
+Verdict: PASS

@@ -1730,3 +1730,46 @@ $ Edge on vite :5292 #/advance: {"has":true,"txt":[true,true,true],"launchDisabl
 - Not checked: the panel rendered with a live snapshot in a browser (no live run is launched), `verify.sh`.
 
 Verdict: PASS
+
+## Run 10 — whole task at D-066 (app cut down for newcomers)
+Verifier run: 2026-12-24, commit 80cacf3
+
+Windows without WSL: `verify.sh` was NOT run. No browser. `main/`, `artifacts/` and `contracts/` are identical to 6d929c0 and b118bfe (`git diff --stat` empty).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| T1 | Traces from pinned h5, units, gradients | `test_T1_*` | 16 passed; artifact provenance of both traces names compared/test5 with tgrad=3, ngrad=1; h5 itself not re-read by me; backend unchanged | PASS (unchanged files plus the green run) |
+| T2 | Means 2.242 and 2.474 | `test_T2_*` | own edge-interpolated integral over the artifact traces: 2.2421 and 2.4739 | PASS |
+| T3 | Window stats, stationarity, claim gate | `test_T3_*` | 16 passed; artifact windows show the uncovered GENE 1500-1900 with null mean and no claim | PASS |
+| T4 | 5.79 run and fixtures 2.55 / 2.68 | `test_T4_*` | own integral 300-400: 2.5545 and 2.6751; artifact keeps 5.79 as PRD-reported, computed null | PASS |
+| T5 | gx_to_archive conversion and refusal | `test_T5_*` | direct call: (1, 2^1.5) gives (1.4142, 1.0); without identical references raises ValueError | PASS |
+| T6 | compare_window verdict / no claim | `test_T6_*` | direct call on an uncovered window gives "no claim" with null delta | PASS |
+| T7 | Triangular 2.22, unverified, no trace | `test_T7_*` | artifact: publishedMean 2.22, window 1200-1500, rawTraceStatus unverified, no triangular trace | PASS |
+| T8 | Check transport view (plot) | none (retired) | no TransportView in renderer/src; route transport returns to the W7-X Model (App.test.tsx:571) | PASS (retired: D-064, page absent) |
+| T9 | Check transport view (window table) | none (retired) | same as T8 | PASS (retired: D-064, page absent) |
+| T10 | Check transport view (discrepancy card) | none (retired) | same as T8 | PASS (retired: D-064, page absent) |
+| T11 | Check transport view (triangular card) | none (retired) | same as T8 | PASS (retired: D-064, page absent) |
+| T12 | Check transport view (GX overlay) | none (retired) | same as T8 | PASS (retired: D-064, page absent) |
+| T13 | Live comparison panel, honest claim wording | `LiveComparison.test.tsx`, `LiveView.test.tsx` L9 T13 | diff since b118bfe removes only the eyebrow; panel now sits below the workers, live only; mutations M11 and M13 caught | PASS |
+
+### Real output
+```
+$ python -m pytest -q -p winsig tests/test_transport.py  -> 16 passed in 14.71s
+$ python -I <scratch>/t2.py artifacts/transport.json
+stella-bean stella 200 300 2.7155 ; 300 400 2.5545 ; 1500 1900 2.2421 ; 1500 1893.765 2.2405
+gene-bean GENE 200 300 2.926 ; 300 400 2.6751 ; 1500 1893.765 2.4739
+$ npx vitest run ... src/features/live-gx src/features/transport -> 4 files, 104 tests passed
+$ python <scratch>/t6.py
+T5 [1.4142135623730951] [1.0]
+T5 refused ValueError
+T6 uncovered no claim None
+Mutations (scratch copy; LiveComparison.test.tsx + LiveView.test.tsx, 101 tests)
+  M11 backend flag without an agree verdict allows a claim   2 failed
+  M13 live view drops the comparison panel                   1 failed
+```
+
+### Findings
+- No defect. The panel with a live snapshot was not viewed in a browser; no live run was launched.
+
+Verdict: PASS

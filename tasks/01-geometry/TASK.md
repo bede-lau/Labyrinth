@@ -15,7 +15,7 @@ Backend (artifact `artifacts/geometry.json`, contract `contracts/geometry.schema
 - G6. `validation.acceptance129` reports the result of comparing the 129 saved Modal stella samples at ρ 0.8 (D-029).
 
 Frontend:
-- G7. Three.js scene: gray surface; selected tube coloured by |B|; other tube muted; start/centre/end markers.
+- G7. (Amended D-066: the tubes and markers show with Field lines on, through a wider cut in the ring.) Three.js scene: gray surface; selected tube coloured by |B|; other tube muted; start/centre/end markers.
 - G8. (Amended D-066.) The bean/triangular selector (keyboard accessible) sits in Details for experts under the GPU plan, labelled as a plan with nothing running; it switches the highlighted tube in the scene and the slice.
 - G9. (Amended D-066.) The cross-section (sampled surface + dashed plasma boundary, with units) is in Details for experts, with one slider and buttons to the five divertors.
 - G11. (Amended D-066: the choice of other heating levels is retired from the view.) The view opens on *W7-X ECRH 3.6 MW* (G14), already running. Details states, as a mismatch, that W7-X's measured overloads occur at about 4–5 MW and persisted despite the coils and ECCD (Naujoks et al. 2026). The scenario models and their recomputed results stay tested in `scenarioRegime.test.ts`.

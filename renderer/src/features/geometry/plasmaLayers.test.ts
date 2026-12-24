@@ -10,7 +10,7 @@ import { buildSceneGeometry, colourRanges } from '../heatfield/scene';
 import { Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { buildSceneModel } from './model';
-import { RING_DRAWN, mountPlasmaLayers } from './plasmaLayers';
+import { RING_DRAWN, RING_DRAWN_LINES, mountPlasmaLayers } from './plasmaLayers';
 import { createTubeField } from './tubeResponse';
 import type { GeometryArtifact } from './types';
 
@@ -62,7 +62,9 @@ test('five tracers follow the live readout, and the hardware (W7-X parts only) f
   expect(shown(sampled)).toBe(false);
   layers.lines=true;update(frame);
   expect(shown(content.group.getObjectByName('tube-bean')!)).toBe(true);
+  expect(shell.drawRange.count / (shell.index!.count / 2)).toBeCloseTo(RING_DRAWN_LINES, 1); // the cut opens with them, without moving the slice
   layers.lines=false;update(frame);
+  expect(shell.drawRange.count / (shell.index!.count / 2)).toBeCloseTo(RING_DRAWN, 1);
   layers.particles=false;layers.hardware=false;layers.heat=false;update(frame);
   expect(veil.visible).toBe(false);
   expect(particles.visible).toBe(false);

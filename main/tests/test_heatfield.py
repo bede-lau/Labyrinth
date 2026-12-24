@@ -265,7 +265,8 @@ MODEL_MD_TABLE = {  # tasks/10-heat-field/MODEL.md "Parameters", version 14 (D-0
     "Tcore0": (3.44288, "keV"), "majorRadius": (5.5, "m"), "minorRadius": (0.53, "m"), "coreDensity": (6.0e19, "m⁻³"),
     "densityUnit": (1.0e19, "m⁻³"), "iss04C": (0.134, "s"), "iss04A": (2.28, "–"), "iss04R": (0.64, "–"),
     "iss04P": (-0.61, "–"), "iss04N": (0.54, "–"), "iss04B": (0.84, "–"), "iss04Iota": (0.41, "–"), "rhoBlend": (0.7, "–"), "B0": (2.5, "T"),
-    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.1347278, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency": (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
+    "sigmaTheta": (0.12, "rad"), "widthExponent": (-1.25, "–"), "widthRefTu": (0.1347278, "keV"), "sweepAmplitude": (0.02830189, "rad"), "sweepFrequency":
+    (5.0, "Hz"), "epsilon": (7.2e-4, "–"),
     "sigmaCoilPhi": (0.20, "rad"), "sigmaCoilTheta": (0.60, "rad"), "shareShift": (0.0, "–"), "Pheat": (7.0, "MW"), "fRad": (0.3, "–"),
     "fRadMax": (0.6, "–"), "tauRad": (0.0909, "s"), "wettedArea": (0.4865108, "m²"), "connectionLength": (200.0, "m"), "kappa0": (6.324555e13, "W m⁻¹ keV⁻⁷ᐟ²"),
     "conductionExponent": (3.5, "–"), "twoPointIterations": (20.0, "–"), "sheathGamma": (7.0, "–"),
@@ -359,7 +360,7 @@ def _literal_step(inp: model.Inputs, slab: np.ndarray, n: int, coils, f_n: float
         for k in range(4):
             j = round(inp.phi_k[k] / dph) % n_p  # 7
 
-            def B(i):
+            def B(i, j=j):
                 ii = i % n_t
                 h = [g(wrap(ph[j] - inp.phi_k[q]), p["sigmaCoilPhi"]) * g(wrap(th[ii] - inp.theta_d), p["sigmaCoilTheta"])
                      for q in range(4)]  # 2

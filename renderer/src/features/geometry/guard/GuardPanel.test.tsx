@@ -149,7 +149,7 @@ test('A7 the field chip reads the live coil current and the change cues show whe
   expect(label(5)).toHaveAttribute('data-cue', '');
   await user.click(loop());
   clock.tick(100);
-  expect(chip).toHaveTextContent(/^Magnetic field: evened out by the control coils$/);
+  expect(chip).toHaveTextContent(/^Magnetic field: evened out by the control coils \(480\sA\)$/);
   expect(label(5)).toHaveAttribute('data-cue', 'less');
   expect([1, 2, 3, 4].some((k) => label(k).dataset.cue === 'more')).toBe(true);
   // The thermometers ring all ten, the bottom divertors (not drawn on the model) included: exactly the units that changed.

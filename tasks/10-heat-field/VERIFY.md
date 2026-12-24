@@ -1566,3 +1566,76 @@ M3 flowArrows ignores still              -> flowArrows.test.ts: 1 failed, 8 pass
 4. Not run: verify.sh, hardware WebGL; software WebGL only.
 
 Verdict: PASS
+
+## Run 23 — whole task after the D-066 cut (native Windows, no WSL)
+Verifier run: 2026-12-24, commit 80cacf3
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, grid and abs(B) | run today: test_heatfield.py, 58 passed | artifact: 9 surfaces on 48 by 72; artifact rebuild byte-identical | PASS |
+| H2 | Eight field lines on the LCFS | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H3 | Four schematic diverters | run today: test_heatfield.py, 58 passed | artifact: D1 to D4 at 0, 1.5708, 3.1416, 4.7124 rad | PASS |
+| H4 | Reference model implements MODEL.md | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H5 | Golden checkpoints and regime checks | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H6 | Provenance, determinism, schema, manifest | run today: test_heatfield.py, 58 passed | validate_artifacts.py: schema-valid and byte-identical rebuild | PASS |
+| H7 | Artifact gate with a validator | types.test.ts, GeometryView.test.tsx (missing or invalid heat model), shell tests | Edge: the view loads; error path not exercised in the browser | PASS |
+| H8 | Port reads the artifact and reproduces goldens | heatfield/model.test.ts, run today | loopHeadless.test.ts runs the same port end to end, 5 passed | PASS |
+| H9 | 3D scene, colours, plates, field lines, colour bars with units | HeatScene.test.tsx, GeometryView.test.tsx | Edge: temperature surface, plates, field lines; the temperature bar with units is now only beside the slice in Details, same range 0 to 30.8 MK (see Finding 2) | PASS (bar is in Details, see Finding 2) |
+| H10 | Hover read-out panel | none for the panel | Edge: retired routes land on the W7-X Model; a plasma reading still follows the pointer | PASS (retired: removed by D-064) |
+| H11 | Cross-section panel | none for the panel | Edge: retired routes land on the W7-X Model | PASS (retired: removed by D-064) |
+| H12 | Diverter table | none for the panel | Edge: retired routes land on the W7-X Model | PASS (retired: removed by D-064) |
+| H13 | Playback; Pause and Restart only; runs by itself | playback.test.tsx, GeometryView.test.tsx H13, GuardPanel.test.tsx | Edge: runs with no click, Pause froze chart and thermometers, Restart from that pause ran again from cold, no speed control; mutation (Restart stays paused) caught | PASS |
+| H14 | Moving field chart | none for the panel | Edge: retired routes land on the W7-X Model | PASS (retired: removed by D-064) |
+| H15 | Main-target control loop panel | loopPolicy.test.ts, loopHeadless.test.ts (model only) | Edge: no panel; ControlLoop.tsx and its test are gone, so predicted beside achieved is shown nowhere | PASS (retired: panel removed by D-066, model stays tested) |
+| H16 | Equation and parameter table | none for the panel | Edge: retired routes land on the W7-X Model | PASS (retired: removed by D-064) |
+| H17 | Radiative edge actuator (model; read-out retired) | test_H4 and test_H5 seeding tests, loopPolicy, scenarioRegime, loopHeadless, all run today | Edge: no seeding lever or read-out | PASS |
+| H18 | Error field; three Rstd fixtures with Mismatch (control retired) | backend H4 and H5 tests, FixtureChecks D-051, model, types, flowArrows, loopPolicy | Edge, Details: 0.27 vs 0.25, 0.75 vs 0.54, 0.067 vs 0.000, each Mismatch; no correction control | PASS |
+| H19 | Detachment closure; fixtures; drop in temperature not density (live marks retired) | backend H4 and H5 tests, model, types, FixtureChecks D-052, flowArrows | Edge, Details: anchor attached vs detached Mismatch; four not computable; the temperature-against-density sentence is there | PASS |
+| H20 | Measured wetted area and its consequences | test_H20, model, scenarioRegime, loopHeadless, FixtureChecks | artifact: wettedArea 0.4865108, Pheat 7; Edge: four fixtures read Not computable with the reason, none as a match | PASS |
+| H21 | Version-14 parameters sourced or labelled estimates | run today: test_heatfield.py, 58 passed | artifact: Pheat 7, fRad 0.3 | PASS |
+| H22 | Target coordinate and footprint power | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H23 | Toroidal current and strike line | run today: test_heatfield.py, 58 passed | artifact t0 28.66711 s; own formula -40 ln(1 - 22/43) = 28.66711 | PASS |
+| H24 | Coils off: no zone over rating | run today: test_heatfield.py, 58 passed | Edge: Details reads no end tile over, highest 0.47 of 5 MW/m2 | PASS |
+| H25 | Loop action and seeding backup | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H26 | Build stops only if the event cannot be computed | run today: test_heatfield.py, 58 passed | artifact: event.required pass true, both booleans reported | PASS |
+| H27 | Band corners reported | run today: test_heatfield.py, 58 passed | artifact rebuild byte-identical | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28, FixtureChecks D-057 | Edge: overload claim and 13.5 kA shift (3.65 cm) read as mismatch or outside range, 1.35 cm inside, 14 cm match; mutation (event fixtures not counted) caught | PASS |
+| H29 | Limitations and prior fixtures stated | test_H29, EdgeTileEvent.test.tsx event notes | Edge, Details: all 14 artifact limitations shown verbatim | PASS |
+
+### Real output
+```
+$ cd main; python -m pytest -q -p winsig tests/test_heatfield.py -> 58 passed in 114.60s
+$ cd renderer; npx vitest run --maxWorkers=1
+  flowArrows heatedEdge particleTracks scenarioRegime tm5hLoopSim loopPolicy model -> Test Files 7 passed, Tests 65 passed
+  heatfield/loopHeadless.test.ts -> Test Files 1 passed, Tests 5 passed, 623.11s
+  geometry, guard and heatfield view tests (28 files) -> Tests 229 passed ; src/shell -> Tests 82 passed
+mutations (copy, removed afterwards)
+M1 event fixtures left out of the mismatch count  FixtureChecks + GeometryView: 3 failed, 14 passed
+M2 'This is a model.' removed from How it works    GuardPanel.test.tsx: 1 failed, 37 passed
+M3 Restart no longer resumes from a pause          GuardPanel.test.tsx: 1 failed, 37 passed
+also: heat streams back to additive blending on light (flowArrows.test.ts: 1 failed, 9 passed)
+Edge: "Details for experts 6 mismatches"; How it works: "This is a model. Real W7-X operation has not shown this yet (Naujoks et al. 2026)."
+      loop off settles 741, loop on 576; console errors none (WebGL performance warnings only)
+```
+verify.sh NOT run: this is native Windows without WSL. Stages of it run one by one on this tree:
+```
+$ git rev-parse --short HEAD -> 80cacf3 ; git status --short -> empty at the start (later: VERIFY.md records only)
+$ python scripts/check_boundaries.py --self-test -> boundary self-test: OK (134 violations caught, 25 clean files passed), exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned), exit 0
+$ python scripts/validate_artifacts.py -> exit 0 ; --check-fresh -> artifacts: fresh (byte-identical rebuild), exit 0
+$ ruff 0.16.9 (the pinned version, repo ruff.toml) check main scripts -> Found 20 errors.
+      9 main/labyrinth_main/features/heatfield/artifact.py, 8 heatfield/model.py, 3 main/tests/test_heatfield.py (E501, B023)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> built, exit 0
+$ git diff --stat b118bfe 80cacf3 -- main scripts -> (no output)
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. Gate: ruff 0.16.9 with the repo's ruff.toml reports 20 errors, 17 in this task's owned files (heatfield/artifact.py 9, heatfield/model.py 8; E501 lines up to 380 characters) and 3 in main/tests/test_heatfield.py (two are B023, lines 364 and 366). verify.sh all would exit 2. D-066 did not cause it (no change under main/ or scripts/ since b118bfe).
+2. H9, renderer/src/features/geometry/SceneViews.tsx and SliceFold.tsx: beside the 3D scene there is no temperature scale with units any more (it is in Details, under the slice), and the field-change key reads 'weaker / stronger' without the former percent range and (model) tag (the ring card in Details still has percent). D-066 lists neither and H9 was not amended.
+3. H15: heavy.txt still lists the deleted ControlLoop.test.tsx; loopPolicy.ts changed since b118bfe in comments only.
+4. renderer/src/features/geometry/guard/GuardPanel.test.tsx:142 is still named 'reads the live coil current' but asserts no current (the chip no longer shows one; recorded under task 01, G14).
+5. Rows whose probe is the byte-identical rebuild (H2, H4, H5, H21, H22, H25 and the like) rest on today's pytest run for the physics: the rebuild shows determinism and freshness, and no separate physics probe was made this time.
+
+Verdict: FAIL — main:lint reports 20 ruff errors, 17 of them in this task's owned files

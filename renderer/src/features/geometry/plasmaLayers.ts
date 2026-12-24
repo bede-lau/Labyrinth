@@ -46,6 +46,8 @@ function heatPalette(three: Three) {
 
 /** How much of the ring's surface is drawn: a small bite shows the hot core, and the ring still reads as a ring (D-066). */
 export const RING_DRAWN = 0.92;
+/** With Field lines on, the cut is wider: the two sampled lines run inside the plasma and show through it. */
+export const RING_DRAWN_LINES = 0.72;
 
 export function mountPlasmaLayers(three: Three, content: SceneContent, art: HeatfieldArtifact, tubes: SceneModel,
   response: TubeField, theme: ThemeName, tracks: ParticleTracks, getLayers: () => Layers, scenario?: HeatingScenarioId, still: () => boolean = () => false) {
@@ -225,9 +227,9 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
         }
       }
       position.needsUpdate = true;
-      shell.setDrawRange(j * nTheta * 6, Math.round(nPhi * RING_DRAWN) * nTheta * 6);
       lastPlane = j;
     }
+    shell.setDrawRange(j * nTheta * 6, Math.round(nPhi * (layers.lines ? RING_DRAWN_LINES : RING_DRAWN)) * nTheta * 6);
     heatMode.value = layers.heat && !layers.field; // exclusive in the UI; field wins if both are ever set
     fieldMode.value = layers.field;
     if (layers.field) {

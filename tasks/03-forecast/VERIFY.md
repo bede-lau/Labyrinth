@@ -779,3 +779,80 @@ verify.sh was NOT run (native Windows, no WSL).
 2. 15 test_server.py failures on native Windows were not part of this scope and were not run.
 
 Verdict: PASS
+
+## Run 12 — whole task at D-066 (app cut down for newcomers)
+Verifier run: 2026-12-24, commit 80cacf3
+
+Windows without WSL: `verify.sh` was NOT run. No browser: the page's look was not viewed. `main/`, `artifacts/` and `contracts/` are identical to 6d929c0 and b118bfe (`git diff --stat` empty).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps initialised on 1450-1500 | `test_F1_*` | test_forecast in a 42-test batch, all passing; artifact has 8 steps | PASS |
+| F2 | Persistence and frozen, errors, MAE, method | `test_F2_*` | own MAE from artifact steps: 0.0440 and 0.0418 | PASS |
+| F3 | Claimed vs computed, expected mismatch, note | `test_F3_*` | artifact fixtures: 0.0444 vs 0.04397 and 0.0423 vs 0.04179, matches false | PASS |
+| F4 | All windows, one Play button, step in Details, observation hidden until its step, result hidden in replay | `ForecastView.test.tsx` F4 | mutation F-1 (result shown in replay) caught | PASS |
+| F5 | PRD scores always visible with mismatch; MAPE, CI, t-test from revealed windows | `ForecastView.test.tsx` F5, `accuracy.test.ts` | own MAPE 1.95 and 1.85 agree with the sentence; mutations F-2 and F-7 caught; own probe: Statistics after one reveal says 1 of 8 (Finding 1) | PASS |
+| F6 | errorStats equals recomputation | `test_F6_*` | backend and artifact unchanged | PASS (unchanged files plus the green run) |
+| F7 | Step lines, no undrawn value, lazy Plotly | `chart.test.ts`, `lazyLoad.test.ts`, `PlotlyChart.test.tsx` | mutation F-4 (all observations drawn) caught by 7 tests | PASS |
+| F8 | Renderer running MSE / RMSE / ranges | none (retired) | no running statistics in the view source; the backend keeps F6 | PASS (retired: D-064) |
+
+### Real output
+```
+$ python -m pytest -q -p winsig tests/test_contracts.py tests/test_transport.py tests/test_forecast.py tests/test_spatial.py -> 42 passed
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/forecast  -> 6 files, 30 tests passed
+$ npx tsc --noEmit -p . -> 0
+$ python -I <scratch>/f.py artifacts/forecast.json
+persistence MAE 0.044 MAPE 1.95 / frozen MAE 0.0418 MAPE 1.85
+Result sentence on the saved data: "Two simple guesses both miss by about 2%, no more than the signal's own wobble. No clear winner in 8 tests." (variability 2.29 %, paired p 0.83)
+
+Mutations in a scratch copy, src/features/forecast (30 tests)
+  F-1 result shown during a replay             1 failed
+  F-2 claimed-vs-recomputed block removed      1 failed
+  F-3 matches flag forced true                30 passed (expected: FixtureCheck also compares the printed values)
+  F-4 chart draws every observed value         7 failed
+  F-5 Statistics computed from all windows    30 passed (not caught)
+  F-7 computed replaced by claimed             1 failed
+```
+
+### Findings
+1. `renderer/src/features/forecast/AccuracyPanel.tsx` (`StatisticsBody`): no view test opens Statistics during a replay, so passing all windows instead of the revealed ones goes unnoticed (F-5). `accuracy()` itself is tested and the product passes the replay state (own probe). Weak wiring test.
+2. The glossary defines "Wobble" as the change "from one stretch to the next", but `accuracy.ts` computes the spread (standard deviation over mean, 2.29 %) of the window means. The mean step-to-step change is 2.16 %; the sentence holds either way. Low.
+3. D-066 weakened some wording, none of it required by F4, F5 or F7: the caveat "Only N windows are scored, so the confidence intervals are wide; treat these as indicative" is gone (left: "Few tests make it wide" in the CI tip and glossary, and the test count); the claimed-vs-recomputed block no longer says its MAE is over all 8 windows, which matters while a replay is part way; an insignificant bias is no longer printed as a number.
+4. Not checked: `verify.sh`, the page in a browser.
+
+Verdict: PASS
+
+## Run 13 — whole task after the wobble wording change
+Verifier run: 2026-12-24, commit ee02e9f
+
+Windows without WSL: `verify.sh` was NOT run. No browser. Since 80cacf3 the only forecast change is three strings in `AccuracyPanel.tsx` and `accuracy.ts` (wobble wording); no logic, test, backend or artifact change.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| F1 | Eight steps initialised on 1450-1500 | `test_F1_*` | test_forecast rerun: 8 passed; backend unchanged, probe of run 12 | PASS (unchanged files plus the green rerun) |
+| F2 | Persistence and frozen, errors, MAE, method | `test_F2_*` | as F1 | PASS (unchanged files plus the green rerun) |
+| F3 | Claimed vs computed, expected mismatch, note | `test_F3_*` | as F1 | PASS (unchanged files plus the green rerun) |
+| F4 | All windows, one Play button, step in Details, result hidden in replay | `ForecastView.test.tsx` F4 | 30 forecast tests passed; view unchanged, mutation F-1 of run 12 | PASS (view unchanged plus the green rerun) |
+| F5 | PRD scores visible with mismatch; MAPE, CI, t-test from revealed windows | `ForecastView.test.tsx` F5, `accuracy.test.ts` | 30 passed; diff read: new wobble wording matches the computed standard deviation over mean; mutation F-5 repeated (Finding 1) | PASS |
+| F6 | errorStats equals recomputation | `test_F6_*` | as F1 | PASS (unchanged files plus the green rerun) |
+| F7 | Step lines, no undrawn value, lazy Plotly | `chart.test.ts`, `lazyLoad.test.ts`, `PlotlyChart.test.tsx` | 30 passed; chart files unchanged, mutation F-4 of run 12 | PASS (unchanged files plus the green rerun) |
+| F8 | Renderer running MSE / RMSE / ranges | none (retired) | unchanged since run 12 | PASS (retired: D-064) |
+
+### Real output
+```
+$ git rev-parse --short HEAD -> ee02e9f ; git status --short -> only VERIFY.md records
+$ git diff --stat 80cacf3..HEAD -> AccuracyPanel.tsx, accuracy.ts, LiveView.test.tsx, App.test.tsx (20 insertions, 3 deletions)
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/forecast -> 6 files, 30 tests passed
+$ python -m pytest -q -p winsig tests/test_forecast.py -> 8 passed
+$ npx tsc --noEmit -p . -> 0 ; python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+Mutation F-5 (Statistics computed from all windows), scratch copy -> 30 passed (not caught)
+```
+
+### Findings
+1. Still open from run 12: no view test opens Statistics during a replay (F-5). The product passes the replay state; `accuracy()` is tested.
+2. The wobble wording finding of run 12 is resolved.
+3. The weakened wording listed in run 12 (window-count caveat, "all 8 windows" label, insignificant bias figure) is unchanged.
+
+Verdict: PASS

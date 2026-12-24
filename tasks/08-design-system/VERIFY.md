@@ -1128,3 +1128,44 @@ verify.sh was NOT run (native Windows, no WSL).
 1. DESIGN.md names the temperature, tracer, vessel and coil colours of plasmaMaterials (line 371) and not the heat-stream colours, neither the older heatGlow pair nor the new heatPaint pair. Not blocking: the gap predates this change and no test requires those names.
 
 Verdict: PASS
+
+## Run 13 — whole task after the D-066 cut (native Windows, no WSL)
+Verifier run: 2026-12-24, commit 80cacf3
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, type, spacing, status, charts, components | designDoc.test.ts | diff b118bfe..80cacf3 read: header, launch-panel Alert, replay pill and chart names updated to D-066; grep finds no removed component named | PASS |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts, tokens.test.ts | mutation in a copy: --lab-color-text set to #c8c8c8, 2 tests went red | PASS |
+| D3 | Colour-blind-safe series palette | palette.test.ts | palette.ts unchanged since b118bfe | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | mutation in a copy: hex literal added to guard/SceneFrame.tsx, caught | PASS |
+| D5 | Primitives with tests | component tests under design/ | components folder unchanged since b118bfe | PASS |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | only token change is the removed solenoid colours; grep finds no user of them left; Edge: ramps and Model pill drawn in both themes | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/design
+ Test Files  11 passed (11)
+      Tests  1351 passed (1351)
+mutations (copy of renderer/ artifacts/ contracts/, removed afterwards)
+--lab-color-text -> #c8c8c8          themes, css, tokens tests: 2 failed, 100 passed
+hex literal in guard/SceneFrame.tsx  noHardcodedColors.test.ts: 1 failed, 171 passed
+```
+verify.sh NOT run: this is native Windows without WSL. Stages of it run one by one on this tree:
+```
+$ git rev-parse --short HEAD -> 80cacf3 ; git status --short -> empty at the start (later: VERIFY.md records only)
+$ python scripts/check_boundaries.py --self-test -> boundary self-test: OK (134 violations caught, 25 clean files passed), exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned), exit 0
+$ python scripts/validate_artifacts.py -> exit 0 ; --check-fresh -> artifacts: fresh (byte-identical rebuild), exit 0
+$ ruff 0.16.9 (the pinned version, repo ruff.toml) check main scripts -> Found 20 errors.
+      9 main/labyrinth_main/features/heatfield/artifact.py, 8 heatfield/model.py, 3 main/tests/test_heatfield.py (E501, B023)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> built, exit 0
+$ git diff --stat b118bfe 80cacf3 -- main scripts -> (no output)
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. The gate stage main:lint reports 20 ruff errors with the pinned ruff and the repo's ruff.toml, so verify.sh all would exit 2 at this commit. None is in this task's owned files and D-066 did not cause it (no change under main/ or scripts/ since b118bfe); they are in task 10's backend. The rows above stand on their own; the verdict follows the rule that the gates must exit 0.
+2. 1358 design tests in the previous run, 1351 now: the per-file hard-coded-colour scan covers fewer source files (D-066 removed more than it added). Inferred from git diff --name-status, not counted test by test.
+
+Verdict: FAIL — main:lint reports 20 ruff errors (none in this task's files), so the gates do not exit 0

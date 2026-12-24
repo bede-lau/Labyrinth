@@ -2087,3 +2087,63 @@ dark  1:12  ramp rgb(255, 169, 77) to rgb(255, 216, 138) ; D1 241 D2 449 D3 406 
 4. Not run: verify.sh, hardware WebGL; software WebGL only. Task 10's record (85c6941) was not revisited.
 
 Verdict: PASS
+
+## Run 31 — whole task after the D-066 cut (native Windows, no WSL)
+Verifier run: 2026-12-24, commit 80cacf3
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | run today: test_geometry.py, 18 passed | netCDF4 read of the raw file: nfp 5, ns 99 | PASS |
+| G2 | Straight-field-line tracer | run today: test_geometry.py, 18 passed | covered by the G3 recomputation below, which runs the tracer | PASS |
+| G3 | Tracer reproduces stella geometry to 4 significant figures | run today: test_geometry.py, 18 passed | own parse of the .geometry file against the tracer, 25 samples: max bmag error 0.000487, zeta 0.00032, both inside half a printed unit | PASS |
+| G4 | Bean and triangular tubes, 129 samples | run today: test_geometry.py, 18 passed | artifact: both 129 samples, theta* -3.141593 / 0 / 3.141593, centres at 0 and 36 deg, centre Z 0 | PASS |
+| G5 | Gray surface and boundary; bean outboard midplane R | run today: test_geometry.py, 18 passed | artifact: bean centre R 6.1325 m, inside 6.05 to 6.25 | PASS |
+| G6 | acceptance129 reported | run today: test_geometry.py, 18 passed | own parse of data/raw/stella-modal-bean: max bmag difference 0.000486 over 129 samples, as the artifact states | PASS |
+| G7 | Scene: surface, tube coloured by abs(B), other muted, markers | GeometryView.test.tsx G7 | Edge with a magenta tube and markers in a copy: 0 pixels with Field lines off, 100 to 548 with them on, mainly through the cut in the ring (see Finding 4) | PASS (visible only in part, see Finding 4) |
+| G8 | Selector in Details switches scene and slice | GeometryView.test.tsx G8 | Edge, keyboard on Triangular: scene label and key change, slice moves to 35 deg; mutation (selection ignored) caught; magenta triangular tube also shows | PASS |
+| G9 | Cross-section in Details, units, one slider, five divertor buttons | GeometryView.test.tsx G9 and the D-066 slice test | Edge: one slider, 0 to 355 deg, D1 to D5 go to 0, 70, 145, 215, 290 deg; axes R (m) and Z (m); mutation (slider ignored) caught | PASS |
+| G10 | Validation panel | none | Edge: #/validation lands on the W7-X Model | PASS (retired: validation panel removed by D-064) |
+| G11 | Opens on W7-X ECRH, running; the 4 to 5 MW mismatch is stated in Details | GeometryView.test.tsx (G14 view test), Tm5hLoopPanel.test.tsx D-066 Assumptions, scenarioRegime.test.ts | Edge: running at load with no click; Details reads about 4 to 5 MW and stayed near or above their limits despite coils, trim coils and ECCD; mutation (that sentence deleted) caught; no heating-level control | PASS |
+| G12 | TM5h share and temperature; three statements | middleTarget.test.ts, Tm5hLoopPanel.test.tsx | Edge: Details states the 2.5 to 3.5 MW/m2 reading, detachment not applied to TM5h, standard against high-mirror with shares not recomputed | PASS |
+| G13 | Manual seeding lever | none in the view | Edge: no seeding control on the page or in Details | PASS (retired: D-066) |
+| G14 | Loop off crosses 650 and settles near 741; loop on settles near 576; field change visible by coil glow, current, chip, Field change view; statements | tm5hLoop, tm5hLoopSim, Tm5hLoopPanel, GuardPanel, flowArrows tests | Edge: 741, then 576 with all ten under 650; glow, chip and Field change seen; statements read. No current is shown when the loop switches (Finding 3) | FAIL |
+
+### Real output
+```
+$ cd main; python -m pytest -q -p winsig tests/test_geometry.py -> 18 passed
+$ cd renderer; npx vitest run --maxWorkers=1: 28 files of geometry, guard and heatfield view tests -> Tests 229 passed (229)
+$ ... flowArrows heatedEdge particleTracks scenarioRegime tm5hLoopSim loopPolicy model -> Test Files 7 passed, Tests 65 passed
+$ ... src/shell -> Test Files 6 passed, Tests 82 passed
+mutations (copy, removed afterwards)
+G8 selection ignored in Details            GeometryView.test.tsx: 1 failed, 11 passed
+G9 slider ignored                          GeometryView.test.tsx: 1 failed, 11 passed
+G11 overload sentence deleted              Tm5hLoopPanel.test.tsx: 1 failed, 4 passed
+trim-only shares taken from discharge .051 tm5hLoop.test.ts: 8 failed, 8 passed
+Edge (playwright, SwiftShader, port 5191)
+loop off: warning "predicts it passes 650 at 2:04" ; first poll after crossing 663 ; settles 741, divertor 5 top
+loop on : recovering -> protected ; hottest 576 ; chip "evened out by the control coils"
+Pause: chart and thermometers frozen ; Restart from that pause: runs again, loop off, 135 then 544 three seconds later
+slider "0 degrees" .. "355 degrees" ; D1..D5 0, 70, 145, 215, 290
+console errors: none (WebGL ReadPixels performance warnings only)
+```
+verify.sh NOT run: this is native Windows without WSL. Stages of it run one by one on this tree:
+```
+$ git rev-parse --short HEAD -> 80cacf3 ; git status --short -> empty at the start (later: VERIFY.md records only)
+$ python scripts/check_boundaries.py --self-test -> boundary self-test: OK (134 violations caught, 25 clean files passed), exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned), exit 0
+$ python scripts/validate_artifacts.py -> exit 0 ; --check-fresh -> artifacts: fresh (byte-identical rebuild), exit 0
+$ ruff 0.16.9 (the pinned version, repo ruff.toml) check main scripts -> Found 20 errors.
+      9 main/labyrinth_main/features/heatfield/artifact.py, 8 heatfield/model.py, 3 main/tests/test_heatfield.py (E501, B023)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> built, exit 0
+$ git diff --stat b118bfe 80cacf3 -- main scripts -> (no output)
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. The gate stage main:lint reports 20 ruff errors with the pinned ruff and the repo's ruff.toml, so verify.sh all would exit 2 at this commit. None is in this task's owned files and D-066 did not cause it (no change under main/ or scripts/ since b118bfe); they are in task 10's backend. The rows above stand on their own; the verdict follows the rule that the gates must exit 0.
+2. The 123.6 s crossing comes from the tests; the browser showed the prediction 2:03 to 2:04 and the settled values 741 and 576.
+3. G14, renderer/src/features/geometry/guard/SceneFrame.tsx:23: D-066 changed the chip from 'corrected, control coils 480 A' to 'evened out by the control coils' and removed the per-coil sign line beside the picture. G14 names the current among the visible signs, D-066 does not list it as retired and G14 was not amended. The figures that remain are static text in closed folds (0 to 480 A and the per-coil values in Assumptions). The chart summary under Loop on vs off says 'the control coils go to 480 A' (tm5hChart.ts:24); the chart plots temperature only, and the .ts files were checked too: no view file reads the TM5h coil current live (guardSim.coilCurrentsA has no caller left in a view). The end-tile table's I_cc is another loop's current. Either show the current again or amend G14 with a decision entry.
+4. G7, renderer/src/features/geometry/plasmaLayers.ts:209 with RING_DRAWN 0.92: the sampled tubes are drawn only with More, Field lines, and then sit inside the plasma surface; they and the markers show mainly through the 29 degree cut (default and one rotated screenshot; a marker also shows on the inner side away from the cut), and start, centre and end could not be told apart by eye. The GPU plan says to turn on Field lines to see the tube. D-066 records both choices but G7 was not amended.
+
+Verdict: FAIL — G14 no longer shows the control-coil current; main:lint reports 20 ruff errors

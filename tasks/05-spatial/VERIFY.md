@@ -863,3 +863,38 @@ $ Edge #/spatial body text contains 184.69, 145.44, 1.27, "not W7-X", "GPU excha
 3. verify.sh not run (no WSL).
 
 Verdict: PASS
+
+## Run 10 — whole task at D-066 (app cut down for newcomers)
+Verifier run: 2026-12-24, commit 80cacf3
+
+Windows without WSL: `verify.sh` was NOT run. No browser: the ring, the sketch and the layout were not viewed. `main/`, `artifacts/` and `contracts/` are identical to 6d929c0 and b118bfe (`git diff --stat` empty).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| S1 | Two ranks, planes, exchanges, CPU field solve | `test_spatial.py` | artifact read directly: GPU 0 planes 1-3, GPU 1 planes 4-6, exchanges 3-4 and 6-1, CPU | PASS |
+| S2 | 4 of 4 runs, 184.69 s, 145.44 s, 1.27 | `test_spatial.py` | artifact: 184.6927 / 145.4441 = 1.269854, runs 4 and 4 | PASS |
+| S3 | Provenance derived | `test_spatial.py` | artifact provenance kind derived, verification passed; backend unchanged | PASS (unchanged files plus the green run) |
+| S4 | Independence note | `test_spatial.py` | note present in the artifact and shown in the Words used fold | PASS |
+| S5 | Opens on the measured exchange; not-W7-X label; sketch labelled at every stage; Play restarts | `SpatialView.test.tsx` S5 and the two scene tests | mutations P1, P2, P3, P4 each caught | PASS |
+| S6 | Timing comparison, tally, provenance badge; cost comparison removed | `SpatialView.test.tsx` S6, D-066 | mutations P5 and P6 caught; ScaleComparison.tsx deleted | PASS |
+
+### Real output
+```
+$ python -m pytest -q -p winsig tests/test_contracts.py tests/test_transport.py tests/test_forecast.py tests/test_spatial.py -> 42 passed
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/spatial -> 1 file, 8 tests passed
+$ npx tsc --noEmit -p . -> 0
+Mutations in a scratch copy, src/features/spatial (8 tests)
+  P1 sketch label only on the first stage   1 failed
+  P2 view opens on the sketch               2 failed
+  P3 "not W7-X" case line removed           1 failed
+  P4 Play at the last stage not restarting  2 failed
+  P5 provenance badge removed               3 failed
+  P6 run tally removed                      2 failed
+```
+
+### Findings
+- No defect. The "How much compute?" cost comparison is gone as D-066 states.
+- Not checked: `verify.sh`, the page in a browser.
+
+Verdict: PASS
