@@ -731,6 +731,7 @@ test('H13 under reduced motion the control panel still runs by itself, without m
   render(<GeometryView />);
   const pause = await screen.findByRole('button', { name: 'Pause' }, { timeout: 10_000 });
   expect(screen.getByRole('button', { name: 'Plasma particles' })).toHaveAttribute('aria-pressed', 'false');
+  await waitFor(() => expect(screen.getByTestId('guard-clock')).not.toHaveTextContent('0:00'), { timeout: 10_000 }); // it runs
   fireEvent.click(pause);
   expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
 });

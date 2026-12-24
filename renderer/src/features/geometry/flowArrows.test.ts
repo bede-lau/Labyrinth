@@ -148,6 +148,16 @@ test('every fed divertor gets two SOL legs from the stagnation planes, ions only
   after3.forEach((v, k) => expect(v).toBeCloseTo(off3[k]!, 12));
   expect(before3.length).toBe(n);
 
+  // H13 reduced motion: only the moving ions are hidden; the paths and the catchers' glow stay.
+  const shown = () => flow.group.children.filter((c) => c.visible).length;
+  const all = shown();
+  flow.update(sim, true, true);
+  expect(flow.group.visible).toBe(true);
+  expect(shown()).toBe(all - 1);
+  expect(flow.group.children.find((c) => !c.visible)).toBe(flow.comets);
+  flow.update(sim, true);
+  expect(shown()).toBe(all);
+
   flow.update(sim, false);
   expect(flow.group.visible).toBe(false);
 });
