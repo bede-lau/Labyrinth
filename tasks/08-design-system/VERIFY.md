@@ -1207,3 +1207,36 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 1. The previous run failed only on the lint gate; ruff is clean at this commit.
 
 Verdict: PASS
+
+## Run 15 — whole task at 294f75f (tooltip wording; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 294f75f
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, type, spacing, status, charts, components | designDoc.test.ts | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts, tokens.test.ts | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+| D3 | Colour-blind-safe series palette | palette.test.ts | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+| D5 | Primitives with tests | component tests under design/ | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | only design/status.ts changed (one tooltip sentence removed); rests on the earlier probes, design tests run again | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=2 src/design
+ Test Files  11 passed (11)
+      Tests  1351 passed (1351)
+```
+verify.sh NOT run as a whole: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> 294f75f ; git status --short -> empty at the start
+$ git diff --stat ff18221 294f75f -- main contracts artifacts scripts -> (no output)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+```
+Not rerun since the previous run: ruff, pytest and artifact checks (main, contracts and artifacts unchanged), vite build, other renderer tests, the browser.
+
+### Findings
+1. design/status.ts:97: the recorded-run tooltip no longer says 'Nothing is running now.'; it still says the result came from an earlier session and a saved record.
+
+Verdict: PASS

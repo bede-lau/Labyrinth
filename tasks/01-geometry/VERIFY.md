@@ -2201,3 +2201,53 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 3. The lint gate is clean.
 
 Verdict: PASS
+
+## Run 33 — whole task at 294f75f (GPU plan and 3D view wording; native Windows, no WSL)
+Verifier run: 2026-12-24, commit 294f75f
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G2 | Straight-field-line tracer | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G3 | Tracer reproduces stella geometry to 4 significant figures | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G4 | Bean and triangular tubes, 129 samples | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G5 | Gray surface and boundary; bean outboard midplane R | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G6 | acceptance129 reported | test_geometry.py in Run 32 | backend, artifact and contract unchanged since ff18221; rests on Run 32 (test_geometry.py 18 passed there) | PASS |
+| G7 | Scene: surface, tube coloured by abs(B), other muted, markers; with Field lines on, through a wider cut (amended) | GeometryView.test.tsx G7, run again | probe of the 3D view name: no field line named with Field lines off, the selected tube named with them on; scene drawing unchanged, browser probe of Run 32 stands | PASS (markers are small, see Run 32) |
+| G8 | Selector in Details switches scene and slice, labelled as a plan | GeometryView.test.tsx G8, run again | probe: the fold reads 'GPU plan' and 'A plan, not a live run: ...'; the 3D view name follows the selector to Triangular while Field lines is on | PASS (label reworded, see Finding 1) |
+| G9 | Cross-section in Details, units, one slider, five divertor buttons | GeometryView.test.tsx G9 and the D-066 slice test | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS |
+| G10 | Validation panel | none | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS (retired: validation panel removed by D-064) |
+| G11 | Opens on W7-X ECRH, running; the 4 to 5 MW mismatch is stated in Details | GeometryView.test.tsx (G14 view test), Tm5hLoopPanel.test.tsx D-066 Assumptions, scenarioRegime.test.ts | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS |
+| G12 | TM5h share and temperature; three statements | middleTarget.test.ts, Tm5hLoopPanel.test.tsx | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS |
+| G13 | Manual seeding lever | none in the view | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS (retired: D-066) |
+| G14 | Loop off crosses 650 and settles near 741; loop on settles near 576; field change visible by coil glow, current, chip, Field change view; statements | GuardPanel.test.tsx A7 field chip, tm5hLoop, tm5hLoopSim, Tm5hLoopPanel, flowArrows tests | behaviour unchanged since ff18221; rests on Run 32, GeometryView.test.tsx run again, 12 passed | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/geometry/GeometryView.test.tsx
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+probe test in a copy (HeatScene replaced by its label; removed afterwards), name passed to the 3D view:
+bean, lines off        | 3D view of the plasma, divertors and control coils
+bean, lines on         | 3D view of the Bean (φ = 0°) field line, with the plasma, divertors and control coils
+triangular, lines on   | 3D view of the Triangular (φ = 36°) field line, with the plasma, divertors and control coils
+triangular, lines off  | 3D view of the plasma, divertors and control coils
+mutations in the copy
+previous unconditional name restored          GeometryView.test.tsx: 12 passed (not caught)
+'A plan, not a live run' removed from Details GeometryView.test.tsx: 12 passed (not caught)
+```
+verify.sh NOT run as a whole: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> 294f75f ; git status --short -> empty at the start
+$ git diff --stat ff18221 294f75f -- main contracts artifacts scripts -> (no output)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+```
+Not rerun since the previous run: ruff, pytest and artifact checks (main, contracts and artifacts unchanged), vite build, other renderer tests, the browser.
+
+### Findings
+1. G8 wording: the outcome (TASK.md) and the test title still say 'labelled as a plan with nothing running'. The view now says 'A plan, not a live run', which keeps the meaning that no run is behind it without claiming that nothing runs anywhere. Passed on that reading; rewording G8 would make the two agree.
+2. Test gap, renderer/src/features/geometry/GeometryView.test.tsx: nothing asserts the plan sentence (Details.tsx:60) or either form of the 3D view name (PlasmaExplorer.tsx:91); both mutations above pass. The behaviour itself was probed here.
+
+Verdict: PASS
