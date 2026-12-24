@@ -94,7 +94,7 @@ export function provenanceStatus(kind: ProvenanceKind, live = false): Provenance
       status: 'replay',
       label: 'Recorded run',
       icon: STATUS_META.replay.icon,
-      description: 'Produced by a GX worker in an earlier session and read back from a saved record. Nothing is running now.',
+      description: 'Produced by a GX worker in an earlier session and read back from a saved record.',
     };
   const meta = STATUS_META[kind];
   return { status: kind, label: meta.label, icon: meta.icon, description: meta.description };

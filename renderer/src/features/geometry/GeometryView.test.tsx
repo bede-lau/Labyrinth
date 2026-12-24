@@ -165,7 +165,7 @@ test('G8 the GPU plan (experts’ details, nothing running) switches the scene a
   await screen.findByTestId('scene');
   await openFold(/^Details for experts/);
   await openFold('Slice through the plasma');
-  await openFold('GPU plan (nothing is running)');
+  await openFold('GPU plan');
   const group = screen.getByRole('group', { name: 'W7-X GPU assignments' });
   const bean = within(group).getByRole('button', { name: /Bean/ });
   expect(bean).toHaveAttribute('aria-pressed', 'true');
@@ -348,7 +348,7 @@ test('D-066 Details for experts: seven closed parts, each built only when opened
   const folds = [...document.querySelectorAll('.geo-details .geo-fold')];
   expect(folds.map((f) => f.querySelector('summary')!.textContent)).toEqual([
     'Assumptions and mismatches', 'Checked against published W7-X results 6 mismatches', 'End-tile study', 'Loop on vs off over time',
-    'Slice through the plasma', 'Field change along the ring', 'GPU plan (nothing is running)']);
+    'Slice through the plasma', 'Field change along the ring', 'GPU plan']);
   folds.forEach((f) => { expect(f).not.toHaveAttribute('open'); expect(f.children).toHaveLength(1); });
   await openFold('Assumptions and mismatches');
   expect(screen.getByTestId('note-proposal')).toBeInTheDocument();

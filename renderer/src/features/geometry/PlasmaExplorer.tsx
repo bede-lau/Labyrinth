@@ -88,7 +88,7 @@ export function PlasmaExplorer({ art, sim, loop, ranges, tracks, response, model
         colorBy="temperature" showArrows={false} showLines={layers.lines} sliceJ={slice} extend={extend} displayRevision={layers}
         plateReadings={() => sceneLabels(loop, plateIds)}
         onHover={setHit} overlay={hit && <PlasmaReading hit={hit} plane={slice} sim={sim} />}
-        label={`${label}. Plasma, divertors and control coils`} />
+        label={`${layers.lines ? `${label}, with the plasma` : '3D view of the plasma'}, divertors and control coils`} />
       <SceneViews layers={layers} onChange={setLayers} />
     </GuardPanel>
   </div>;

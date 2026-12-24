@@ -56,8 +56,8 @@ export function Details({ g, selected, onSelect, heat, run = 0 }: { g: GeometryA
     <Fold title="Slice through the plasma"><SliceFold key={selected} g={g} tube={tubeById(g, selected)} heat={heat} /></Fold>
     {/* A restart puts the clock back to 0: the log starts afresh with it. */}
     {heat && <Fold title="Field change along the ring"><FieldChangeCard key={run} sim={heat.sim} /></Fold>}
-    <Fold title="GPU plan (nothing is running)">
-      <p className="geo-notes__line">Which GPU would compute which field-line tube. Pick one, then turn on More, Field lines to see it in the 3D model.</p>
+    <Fold title="GPU plan">
+      <p className="geo-notes__line">A plan, not a live run: which GPU would compute which field-line tube. Pick one, then turn on More, Field lines to see it in the 3D model.</p>
       <TubePlan geometry={g} selected={selected} onSelect={onSelect} />
       <TubeKey g={g} selected={selected} />
     </Fold>
