@@ -128,7 +128,7 @@ const postsTo = (url: string) => server.posts.filter((p) => p.url === url);
 const settle = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 /** A "GPUs may still be billing" alert: the design system's Alert, found by its spoken name. */
 const dangerAlert = (title: string | RegExp) =>
-  screen.findByRole('alert', { name: typeof title === 'string' ? `Danger: ${title}` : new RegExp(`^Danger: ${title.source}`) }, { timeout: 5_000 }); // several polls and a request under load take longer than the default second
+  screen.findByRole('alert', { name: typeof title === 'string' ? `Danger: ${title}` : new RegExp(`^Danger: ${title.source}`) });
 /** It is the design system's danger primitive (DESIGN.md §5), not ad-hoc markup, and quotes the reason verbatim. */
 function expectDangerPrimitive(alert: HTMLElement, reason: string) {
   expect(alert).toHaveClass('lab-alert');
@@ -731,9 +731,9 @@ test('D-066 a folded panel opens by itself when live runs become possible, and s
   server.status = status('idle', { qualified: true });
   await waitFor(() => expect(launchButton()).toBeVisible());
   await waitFor(() => expect(launchButton()).toBeEnabled());
-  server.launch = 'network-error';
+  // The API goes away with the request. Any earlier, a poll could close the confirmation first (rightly) and nothing would be sent.
+  server.launch = () => { server.status = null; return 'network-error'; };
   await user.click(launchButton());
-  server.status = null; // the API goes away with the request
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Confirm launch/ }));
   const alert = await dangerAlert(/CONNECTION LOST/);
   expect(alert).toBeVisible();

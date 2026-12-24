@@ -253,7 +253,7 @@ status…" where "Replay · $0" would be.
   Research menu and theme controls (D-066). An active or launching session adds "Modal session active" and a Terminate button.
   A billing alert quotes the backend reason and adds "Check the Modal dashboard until both workers are confirmed stopped."
   Its Terminate button calls `sendTerminate()` and shows "Terminate confirmed: …" or "Terminate not confirmed: …".
-* **Plasma simulations' launch panel** (`#/advance`; folded only while live runs are unavailable and nothing may be billing, D-066): one full-size Alert per danger, worst first. The first carries the
+* **Plasma simulations** (`#/advance`), above the chart and outside the launch panel (which is folded only while live runs are unavailable and nothing may be billing, D-066): one full-size Alert per danger, worst first. The first carries the
   Terminate button: "Terminate", "Retry terminate" after a failed stop, "Terminating… (send again)"
   while a request is out. Besides the store's dangers it shows two that only this page knows:
 
@@ -264,8 +264,8 @@ status…" where "Replay · $0" would be.
 
 **The replay player and "$0".** The replay panel on `#/advance` shows a plain
 `<StatusPill status="replay">Replay</StatusPill>` only when the page head has no replay pill, so "Replay · $0" is printed once, by the mode pills
-(D-063: a newcomer test found it twice). The page sentence says that nothing is running only while the API answers and the mode pills show
-"Replay · $0"; whenever they do not (a danger, a panel-only Alert, a launch that may be running, a
+(D-063: a newcomer test found it twice). The page sentence says that nothing is running only while the mode pills show
+"Replay · $0" and the API is answering; otherwise (a danger, a panel-only Alert, a launch that may be running, a
 session that still lists workers, a status still being checked) the sentence leaves that out: the replay
 itself costs nothing, but "$0" is never printed next to a bill that may be running.
 
