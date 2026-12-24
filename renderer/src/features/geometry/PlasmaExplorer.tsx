@@ -7,7 +7,7 @@ import { usePlayback, usePrefersReducedMotion } from '../heatfield/playback';
 import { plasmaMaterials } from '../../design/tokens';
 import { LogTicks } from '../heatfield/LogTicks';
 import { PowerFlow } from './PowerFlow';
-import { fieldChangeRange } from './fieldChange';
+import { dcCoilCurrentsKA, fieldChangeRange } from './fieldChange';
 import { ARROWS, buildSceneGeometry, toMK } from '../heatfield/scene';
 import { Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
@@ -26,8 +26,9 @@ import { MiddleTargetStatus } from './MiddleTargetStatus';
 import { CORRECTIONS, TM5H_LIMIT_C, W7X_DIVERTOR_UNITS, middleTargetLevers, tm5hOverLimit } from './middleTarget';
 import { EventComparison } from '../heatfield/EventComparison';
 import { Tm5hLoopPanel } from './Tm5hLoopPanel';
-import { CC_ON_A, CC_PATTERN_WORDS, TIME_ACCEL, TRIM_A, tm5hLoopOf, tm5hPlateReadings } from './tm5hLoop';
-import { dcCoilCurrentsKA } from './fieldChange';
+import { CC_ON_A, CC_PATTERN_WORDS, TIME_ACCEL, TRIM_A } from './tm5hLoop';
+import { tm5hLoopOf, tm5hPlateReadings } from './tm5hLoopSim';
+import { GuardPanel } from './guard/GuardPanel';
 import type { SceneModel } from './model';
 import { HEAT_STOPS, mountPlasmaLayers, toggleLayer, type Layers } from './plasmaLayers';
 
@@ -49,6 +50,8 @@ interface Props {
   renderControls: (toolbar: ReactNode) => ReactNode;
   /** D-058: the heating choice of this discharge (default W7-X today) and how to change it (rebuilds from cold). */
   scenario?: HeatingScenarioId;
+  /** D-065: the control panel's Restart (the same discharge from cold), after the simulation went back to 0. */
+  onRestart?: () => void;
   onScenario?: (next: HeatingScenarioId) => void;
   /** W12: which controls the last heating change returned to Off (briefly highlighted after the rebuild). */
   resetNotice?: ResetNotice | null;
@@ -228,7 +231,7 @@ function EcrhIntro({ heating, art, model }: { heating: ReturnType<typeof scenari
   </span>;
 }
 
-export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedback, art, model: tubes, theme, label, sim, slice, setSlice, response, onDecision, renderControls, scenario = 'today', onScenario, resetNotice = null, onPowered }: Props) {
+export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedback, art, model: tubes, theme, label, sim, slice, setSlice, response, onDecision, renderControls, scenario = 'today', onScenario, onRestart, resetNotice = null, onPowered }: Props) {
   const model = sim.model;
   const heating = scenarioHeating(art, scenario);
   const fullHeating = scenario === 'full';
@@ -250,7 +253,12 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
   }, [art, scenario]);
   const geom = useMemo(() => buildSceneGeometry(art, model, model.heatFlow(sim.start, sim.coils), { ...ARROWS, strideTheta: 8, stridePhi: 5 }), [art, model, sim]);
   const ranges = useMemo(() => heatedRanges(art, sim, scenario), [art, sim, scenario]);
-  const [layers, setLayers] = useState(initial);
+  const store = useMemo(() => tm5h && { subscribe: (fn: () => void) => tm5h.subscribe(fn), version: () => tm5h.version }, [tm5h]);
+  const reduced = usePrefersReducedMotion();
+  // D-065: under reduced motion the control-panel scenario still runs (its read-outs change slowly) without the moving ions.
+  const stillRef = useRef(false);
+  stillRef.current = reduced && tm5h !== undefined;
+  const [layers, setLayers] = useState<Layers>(() => (tm5h ? { ...initial, particles: false } : initial));
   useEffect(() => {
     if (followed != null) setLayers(current => current.particles ? current : {...current, particles: true});
   }, [followed]);
@@ -264,13 +272,16 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
   const latest = useRef(layers);
   latest.current = layers;
   const extend = useCallback<NonNullable<HeatSceneProps['extend']>>(
-    (three, content) => mountPlasmaLayers(three, content, art, tubes, response, theme, tracks, () => latest.current, scenario),
+    (three, content) => mountPlasmaLayers(three, content, art, tubes, response, theme, tracks, () => latest.current, scenario, () => stillRef.current),
     [art, tubes, response, theme, tracks, scenario],
   );
-  const reduced = usePrefersReducedMotion();
   const clock = useRef<HTMLOutputElement>(null);
-  const [powered, setPowered] = useState(false);
-  const playback = usePlayback(sim, false, () => {});
+  const [powered, setPowered] = useState(tm5h !== undefined);
+  const [loopOn, setLoopOn] = useState(false);
+  const [heatingOn, setHeatingOn] = useState(true);
+  // The control-panel scenario starts by itself, from cold with the heating on; the others wait for Start.
+  const playback = usePlayback(sim, tm5h !== undefined, () => {});
+  useEffect(() => { if (tm5h) sim.event?.start(); }, [tm5h, sim]);
   useEffect(() => { onPowered?.(powered); }, [powered, onPowered]);
   const root = useRef<HTMLDivElement>(null);
   // W8: Escape leaves the expanded 3D view, unless a visible dialog (the photo, the GPU assignments popover) is open
@@ -333,22 +344,13 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
     syncClock();
     return sim.subscribe(syncClock);
   }, [sim, model, temperaturesVisible, tm5h]);
-  useEffect(() => { if (reduced) playback.setPlaying(false); }, [reduced, playback.setPlaying]);
+  useEffect(() => { if (reduced && !tm5h) playback.setPlaying(false); }, [reduced, playback.setPlaying, tm5h]);
   const deg = Math.round(360 * slice / model.nPhi);
   const plateIds = useMemo(() => art.diverters.items.map((d) => d.id), [art]);
   // Whether the build's loop (midpoint band) ever sets a coil current: the heat story's wording follows it (D-057).
   const loopIdle = art.model.event.midpoint.loop.perDivertor.every((d) => d.iccMin === 0);
   const heatGradient = 'linear-gradient(to right,' + HEAT_STOPS.join(',') + ')';
-  return <div className="plasma-explorer" data-feedback={feedback} ref={root}>
-    <p className="geo-intro" data-testid="geo-intro">
-      A model of W7-X: a twisted ring of hot plasma held by magnets, with {art.diverters.items.length} schematic <b>divertors</b>{' '}
-      ({art.diverters.items[0]!.id}–{art.diverters.items.at(-1)!.id}; W7-X itself has {W7X_DIVERTOR_UNITS} divertor units) that catch the heat
-      leaking out of its edge. Choose a heating level, <b>start the plasma</b>, and watch where the heat lands. Numbers are the model's
-      own (its inputs are cited where they are used) unless marked <i>Claimed</i>: those are published W7-X results, shown beside the
-      model's value.
-    </p>
-    <TermsGloss tileLimit={model.params.tileLimit} />
-    <div className="plasma-layers" role="group" aria-label="Scene layers">
+  const layerButtons = <div className="plasma-layers" role="group" aria-label="Scene layers">
       {sceneLayers.map(({ id, label, icon }) => (
         <button type="button" key={id} title={id === 'hardware' ? 'Vessel and coils with a tokamak solenoid comparison' : id === 'lines' ? "The equilibrium's own field lines; a coil changes their colour (|B|), not their path" : id === 'field' ? 'Where the coils make the edge field weaker (purple) or stronger (orange)' : undefined} aria-pressed={layers[id]}
           onClick={() => {
@@ -360,15 +362,38 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
           {layers[id] && <span className="plasma-layers__check"><Icon name="check" size={14} /></span>}
         </button>
       ))}
-    </div>
-    <HeatScene inspection initialOrbit={{ azimuth: -1.08, elevation: 0.52, distance: 3.4 }} geom={geom} model={model} sim={sim} theme={theme} ranges={ranges}
+    </div>;
+  const scene = <HeatScene inspection initialOrbit={{ azimuth: -1.08, elevation: 0.52, distance: 3.4 }} geom={geom} model={model} sim={sim} theme={theme} ranges={ranges}
       colorBy="temperature" showArrows={false} showLines={layers.lines}
       showTemperatures={temperaturesVisible} followed={followed}
       sliceJ={slice} visiblePlates={plates} extend={extend} displayRevision={layers}
       plateReadings={tm5h ? () => tm5hPlateReadings(tm5h, plateIds, temperaturesVisible) : undefined}
       onHover={setHit}
       overlay={<>{hit && <SurfaceReading hit={hit} plane={slice} sim={sim}/>}{powered && layers.heat && <CoreSlice art={art} sim={sim} plane={slice} range={ranges.sliceT} />}</>}
-      label={label + '. Illustrative plasma heat and optional W7-X hardware'} />
+      label={label + '. Illustrative plasma heat and optional W7-X hardware'} />;
+  const controlLoop = <ControlLoop openPredictor={tm5h ? undefined : openPredictor} value={tm5h ? loopOn : undefined}
+    coilCurrentsOf={tm5h ? dcCoilCurrentsKA : undefined}
+    watchingWords={tm5h ? 'Watching the forecast settled TM5h temperature (TM5h loop) and the forecast end-tile, top-end and main-area heat flux against rating' : undefined} onDecision={onDecision} onToggle={enabled => {
+    // Version 14 (D-056): the same switch runs the DC control-coil loop of the edge-tile event, and (D-061) in the ECRH
+    // scenario the TM5h loop, which the control panel has already switched.
+    sim.event?.setLoop(enabled);
+    onFeedback(enabled);
+    setLayers(current => ({...current, lines: enabled || manualLines.current}));
+  }} sim={sim} horizonS={0.25} playing={playback.playing}
+    // The switch may be set before the start (D-056 pre-ramp); it starts the run only once the plasma is on.
+    play={() => { if (powered && !tm5h) playback.setPlaying(true); }} showRadiation={false} />;
+  const intro = <>
+    <p className="geo-intro" data-testid="geo-intro">
+      A model of W7-X: a twisted ring of hot plasma held by magnets, with {art.diverters.items.length} schematic <b>divertors</b>{' '}
+      ({art.diverters.items[0]!.id}–{art.diverters.items.at(-1)!.id}; W7-X itself has {W7X_DIVERTOR_UNITS} divertor units) that catch the heat
+      leaking out of its edge. {tm5h ? <>The switches above run it; to choose another heating level, switch the heating off first.</>
+        : <>Choose a heating level, <b>start the plasma</b>, and watch where the heat lands.</>} Numbers are the model's
+      own (its inputs are cited where they are used) unless marked <i>Claimed</i>: those are published W7-X results, shown beside the
+      model's value.
+    </p>
+    <TermsGloss tileLimit={model.params.tileLimit} />
+  </>;
+  const detail = <>
     {layers.field && (
       <p className="heat-story" data-testid="field-story">
         <span className="heat-story__icon" style={storyIcons.field} aria-hidden="true" />
@@ -393,11 +418,11 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
           ? <>At this run's heating the tile-temperature check behind it may act (coils, then gas): what it does is shown live, as computed.</>
           : <>The tile-temperature check behind it (on the {model.params.tileLimit} °C main tiles; it does not watch TM5h) stays idle at this power.</>}{tm5h && <> In this scenario the same switch also runs the TM5h loop, which does watch TM5h and switches the control coils (TM5h section).</>}</span></li>
         <li data-testid="error-field-story"><span className="heat-story__icon" style={storyIcons.catcher} aria-hidden="true" />What does move heat from one catcher to another is a tiny error in W7-X's own magnetic field, about {Math.round(1 / model.params.errorFieldB1).toLocaleString('en-GB')} times weaker than the field itself. Left uncorrected (Error-field correction: None or Trim only), it makes the plasma edge deliver more heat to some catchers and less to others: those catchers glow brighter or dimmer, and the power panel shows how much moved. The heat travels through the plasma edge, never from one plate to another. W7-X cancels the error with extra coils, set once per discharge; the model's default is that full correction.</li>
-        <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" /><span>When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. In this model the catchers are already <b>detached</b> at normal power, before any gas is puffed (model, a reduced closure): the heat is spread over the wetted area W7-X measured, so the plasma at the catchers cools to about {formatNumber((1000 * model.params.ionisationCost) / model.params.sheathGamma, 1)} eV, where knocking loose and ionising the gas costs about half the energy each ion brings (some of it comes back as the ions recombine on the plate). Their glowing dots are faint, and with the gas the stream of ions dwindles further to a trickle. The model is still detached with no gas at all (f = 0), when only about {Math.round(100 * totalRadiatedFraction(0, model.params))} % of the heat is radiated (counting the energy spent ionising at the catchers, which W7-X's bolometers also count); W7-X stays attached until about half the heat is radiated (f<sub>rad</sub> ≈ 0.5) and detaches fully at about 80–90 %: the model detaches where W7-X does not, a stated mismatch (the likely cause is the cross-field transport in the islands, which the model leaves out). Detached, W7-X's edge cools while the edge density stays about the same, whereas the model lets the edge density fall instead.{fullHeating && <> At this run's full heating ({formatNumber(heating.mean, 0)} MW), once steady, with every coil off and no seeding (model), the catchers are attached (uncorrected, {fullHeatingDetached()}, which the error field starves, stays detached).</>}</span></li>
+        <li data-testid="seeding-story"><span className="heat-story__icon" style={storyIcons.glow} aria-hidden="true" /><span>When the magnets are not enough, the loop puffs a little gas (nitrogen or neon) into the edge, as W7-X does. The gas glows: it radiates part of the heat away as light before it reaches the catchers, and their hottest spots cool. The light takes about a fifth of a second to build up. In this model the catchers are already <b>detached</b> at normal power, before any gas is puffed (model, a reduced closure): the heat is spread over the wetted area W7-X measured, so the plasma at the catchers cools to about {formatNumber((1000 * model.params.ionisationCost) / model.params.sheathGamma, 1)} eV, where knocking loose and ionising the gas costs about half the energy each ion brings (some of it comes back as the ions recombine on the plate). {tm5h ? 'Here the glowing dots follow the measured share of the heat instead; with the gas' : 'Their glowing dots are faint, and with the gas'} the stream of ions dwindles further to a trickle. The model is still detached with no gas at all (f = 0), when only about {Math.round(100 * totalRadiatedFraction(0, model.params))} % of the heat is radiated (counting the energy spent ionising at the catchers, which W7-X's bolometers also count); W7-X stays attached until about half the heat is radiated (f<sub>rad</sub> ≈ 0.5) and detaches fully at about 80–90 %: the model detaches where W7-X does not, a stated mismatch (the likely cause is the cross-field transport in the islands, which the model leaves out). Detached, W7-X's edge cools while the edge density stays about the same, whereas the model lets the edge density fall instead.{fullHeating && <> At this run's full heating ({formatNumber(heating.mean, 0)} MW), once steady, with every coil off and no seeding (model), the catchers are attached (uncorrected, {fullHeatingDetached()}, which the error field starves, stays detached).</>}</span></li>
       </ol>
     )}
     <div className="reactor-controls" data-reset-loop={!powered && Boolean(resetNotice?.loop)}>
-      <button type="button" className="reactor-power" data-on={powered} onClick={() => {
+      {!tm5h && <button type="button" className="reactor-power" data-on={powered} onClick={() => {
         if (powered) { onPowerOff(); return; }
         // Version 14 (D-056): a loop switched on before the start has pre-set the coils during the limited phase before
         // 22 kA (the build's policy, run in the browser), which the model does not cover.
@@ -407,24 +432,13 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M7 5a8 8 0 1 0 10 0"/></svg>
         {powered ? 'Power off' : 'Start the plasma'}
-      </button>
-      {onScenario && <HeatingChoiceControl value={scenario} running={powered} onChange={onScenario} />}
-      {!powered && resetNotice && (resetNotice.loop || resetNotice.seeding) && <p className="geo-reset-notice" role="status" data-testid="reset-notice">
+      </button>}
+      {onScenario && <HeatingChoiceControl value={scenario} running={tm5h ? heatingOn : powered} panel={Boolean(tm5h)} onChange={onScenario} />}
+      {(!powered || (tm5h && !loopOn)) && resetNotice && (resetNotice.loop || resetNotice.seeding) && <p className="geo-reset-notice" role="status" data-testid="reset-notice">
         <Icon name="info" size={14} /> New heating: {[resetNotice.loop && 'the control loop', resetNotice.seeding && 'seeding'].filter(Boolean).join(' and ')}{' '}
         {resetNotice.loop && resetNotice.seeding ? 'were' : 'was'} set back to Off.
       </p>}
-      <ControlLoop openPredictor={openPredictor} onDecision={onDecision} onToggle={enabled => {
-        // Version 14 (D-056): the same switch runs the DC control-coil loop of the edge-tile event.
-        sim.event?.setLoop(enabled);
-        // D-061: in the ECRH scenario the same switch runs the TM5h loop (control coils from its forecast).
-        tm5h?.setLoop(enabled);
-        onFeedback(enabled);
-        setLayers(current => ({...current, lines: enabled || manualLines.current}));
-      }} sim={sim} horizonS={0.25} playing={playback.playing}
-        // The switch may be set before the start (D-056 pre-ramp); it starts the run only once the plasma is on.
-        play={() => { if (powered) playback.setPlaying(true); }} showRadiation={false}
-        coilCurrentsOf={tm5h ? dcCoilCurrentsKA : undefined}
-        watchingWords={tm5h ? 'Watching the forecast settled TM5h temperature (TM5h loop) and the forecast end-tile, top-end and main-area heat flux against rating' : undefined} />
+      {controlLoop}
       {/* D-057: the error-field correction (a per-discharge DC setting on W7-X, switched here for illustration, not by
           the loop) beside Start and the Control loop switch, with the divertor balance it produces. */}
       <div className="reactor-controls__correction" data-testid="correction-controls" data-reset-seeding={!powered && Boolean(resetNotice?.seeding)}>
@@ -472,14 +486,15 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
       <button type="button" className="hf-btn" disabled={!powered} onClick={() => playback.setPlaying(!playback.playing)}>
         {playback.playing ? 'Pause flow' : 'Play flow'}
       </button><output aria-live="off" ref={clock}>0.0 s</output>
-      <div className="plasma-speed" title="Simulation speed: model seconds per real second">
+      {/* The control panel states one clock (×20), so its speed is fixed. */}
+      {!tm5h && <div className="plasma-speed" title="Simulation speed: model seconds per real second">
         <SegmentedControl<SpeedChoice> label="Simulation speed" size="sm" options={SPEED_OPTIONS}
           value={playback.speed === 0.5 ? '0.5' : '1'} onChange={(v) => playback.setSpeed(Number(v))} />
-      </div>
+      </div>}
     </div>
     <EdgeTileEvent sim={sim} art={art} />
     {feedback && <StrikeMonitor sim={sim}/>}
-    <PowerFlow sim={sim} art={art} idle={idle} idleHeating={heating.mean} />
+    <PowerFlow sim={sim} art={art} idle={tm5h ? undefined : idle} idleHeating={heating.mean} />
     {sim.event && <EventComparison event={art.model.event} inputs={sim.event.inputs} theme={theme} />}
     <ControlCoilsNote art={art} />
     <EventNotes art={art} />
@@ -504,5 +519,30 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
         </div>
       </div>
     )}
+  </>;
+  if (!tm5h) {
+    return <div className="plasma-explorer" data-feedback={feedback} ref={root}>
+      {intro}
+      {layerButtons}
+      {scene}
+      {detail}
+    </div>;
+  }
+  return <div className="plasma-explorer" data-guard="" data-feedback={feedback} ref={root}>
+    <GuardPanel sim={tm5h.guard} {...store!} running={playback.playing} setRunning={playback.setPlaying}
+      mainLimitC={model.params.tileLimit} onCues={() => sim.refresh()}
+      onHeating={(on) => { tm5h.setHeating(on); setHeatingOn(on); }}
+      onLoop={(on) => { tm5h.setLoop(on); setLoopOn(on); }}
+      onRestart={() => { tm5h.restart(); sim.event?.setLoop(false); sim.event?.start(); setLoopOn(false); setHeatingOn(true); onRestart?.(); }}>
+      {scene}
+      {layerButtons}
+    </GuardPanel>
+    <details className="guard-detail" data-testid="guard-detail">
+      <summary>Model detail: other heating levels, error field, seeding, sources</summary>
+      <div className="guard-detail__body">
+        {intro}
+        {detail}
+      </div>
+    </details>
   </div>;
 }

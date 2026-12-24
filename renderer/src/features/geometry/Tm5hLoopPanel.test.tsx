@@ -12,7 +12,8 @@ import { fiveTargetScenario, startupSimulation } from './heatedEdge';
 import { TM5H_LIMIT_C } from './middleTarget';
 import { Tm5hLoopPanel, modelHottestDivertor } from './Tm5hLoopPanel';
 import { LIVE_WORDS, OFF_WORDS, ON_WORDS, tm5hChartSpec } from './tm5hChart';
-import { CLOCK_REAL_S, TIME_ACCEL, attachTm5hLoop, tm5hPlateReadings, tm5hRun } from './tm5hLoop';
+import { TIME_ACCEL, tm5hRun } from './tm5hLoop';
+import { attachTm5hLoop, tm5hPlateReadings } from './tm5hLoopSim';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -31,10 +32,10 @@ const text = (id: string) => screen.getByTestId(id).textContent!.replace(/\s+/g,
 
 function running() {
   const sim = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(sim, art, 'ecrh');
+  const loop = attachTm5hLoop(sim, art);
   const dt = sim.model.params.dt;
   const to = (td: number) => act(() => {
-    const target = td <= CLOCK_REAL_S ? td : CLOCK_REAL_S + (td - CLOCK_REAL_S) / TIME_ACCEL;
+    const target = td / TIME_ACCEL;
     while (sim.time < target - 1e-9) sim.advance(Math.min(60, Math.round((target - sim.time) / dt) || 1));
   });
   return { sim, loop, to };
@@ -124,8 +125,8 @@ test('G14 the section states the sources and what is assumed: shares measured at
   expect(honesty).toContain('across 2.5–3.5 MW/m² the hottest unit settles at 622–859 °C with the loop off and 485–667 °C with it on, so at the ends of that reading the verdict can flip');
   expect(honesty).toContain('Above about 4.1 MW the coils alone do not keep TM5h under its limit');
   expect(honesty).toContain("standard configuration; this view's equilibrium is high-mirror (KJM)");
-  expect(honesty).toContain('its clock runs in model time for the first 2 s');
-  expect(honesty).toContain('then 20× faster');
+  expect(honesty).toContain('its clock runs 20× faster than the plasma and the main tiles');
+  expect(honesty).toContain('The heat streams on the 3D model follow the measured shares, as TM5h does.');
   // The model's own error field (main tiles, power panel) against the measured shares (TM5h): computed, stated.
   const hot = modelHottestDivertor(art);
   expect(hot).toEqual({ trim: 3, full: 2 }); // D4 with trim only (as D-059 found), D3 with full correction (near-even)
@@ -143,13 +144,13 @@ test('G14 the 3D scene labels in the ECRH scenario read each module\'s upper-uni
   const { loop, to } = running();
   to(60);
   const early = tm5hPlateReadings(loop, ids);
-  expect(early.map((r) => r.text)).toEqual(loop.divertorTemps().map((T, k) => `D${k + 1} TM5h ${T.toFixed(0)}°C`));
+  expect(early.map((r) => r.text)).toEqual(loop.divertorTemps().map((T, k) => `D${k + 1} ▲ ${T.toFixed(0)}°C`));
   expect(early.every((r) => !r.hot)).toBe(true);
   to(128);
   const late = tm5hPlateReadings(loop, ids);
   expect(late[4]!.hot).toBe(true);
   expect(late.slice(0, 4).every((r) => !r.hot)).toBe(true);
-  expect(tm5hPlateReadings(loop, ids, false)[4]!.text).toBe('D5 TM5h');
+  expect(tm5hPlateReadings(loop, ids, false)[4]!.text).toBe('D5 ▲');
 });
 
 test('G14 the chart\'s time axis follows the live trace past 300 s', () => {

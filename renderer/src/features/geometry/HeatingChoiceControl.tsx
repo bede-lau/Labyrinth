@@ -6,7 +6,7 @@ import { useId } from 'react';
 import { SegmentedControl, type SegmentedOption } from '../../design';
 import { HEATING_SCENARIOS, HEATING_SCENARIO_IDS, type HeatingScenarioId } from './heatedEdge';
 
-export function HeatingChoiceControl({ value, running, onChange }: { value: HeatingScenarioId; running: boolean; onChange: (next: HeatingScenarioId) => void }) {
+export function HeatingChoiceControl({ value, running, panel = false, onChange }: { value: HeatingScenarioId; running: boolean; /** The control panel's Heating power switch starts and stops the run. */ panel?: boolean; onChange: (next: HeatingScenarioId) => void }) {
   const noteId = useId();
   const options: SegmentedOption<HeatingScenarioId>[] = HEATING_SCENARIO_IDS.map((id) => ({
     value: id,
@@ -18,8 +18,8 @@ export function HeatingChoiceControl({ value, running, onChange }: { value: Heat
       <SegmentedControl label="Heating (model)" size="sm" options={options} value={value} onChange={onChange} describedBy={noteId} />
       <p className="geo-heating-choice__note" id={noteId} data-testid="heating-choice-note">
         {running
-          ? <>Running: <b data-testid="heating-running">{HEATING_SCENARIOS[value].label}</b>. Chosen per discharge: power off to change it.</>
-          : 'Chosen per discharge, before Start; changing it restarts the model from cold (the error-field correction is kept; the control loop switch resets to off; seeding resets to Off).'}
+          ? <>Running: <b data-testid="heating-running">{HEATING_SCENARIOS[value].label}</b>. Chosen per discharge: {panel ? 'switch Heating power off' : 'power off'} to change it.</>
+          : `Chosen per discharge, ${panel ? 'with the heating off' : 'before Start'}; changing it restarts the model from cold (the error-field correction is kept; the control loop switch resets to off; seeding resets to Off).`}
       </p>
     </div>
   );

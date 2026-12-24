@@ -8,7 +8,7 @@ import type { Group, MeshBasicMaterial } from 'three';
 import { buildContent as buildTubes } from './FluxScene';
 import { buildTargets } from './divertorTargets';
 import { buildFlowArrows } from './flowArrows';
-import { scenarioCoreEnergy, type HeatingScenarioId } from './heatedEdge';
+import { coreEnergyOf, type HeatingScenarioId } from './heatedEdge';
 import { fieldChangeCells, fieldChangeRange } from './fieldChange';
 import { buildReactorHardware } from './reactorHardware';
 import type { SceneModel } from './model';
@@ -48,7 +48,7 @@ function heatPalette(three: Three) {
 }
 
 export function mountPlasmaLayers(three: Three, content: SceneContent, art: HeatfieldArtifact, tubes: SceneModel,
-  response: TubeField, theme: ThemeName, tracks: ParticleTracks, getLayers: () => Layers, scenario?: HeatingScenarioId) {
+  response: TubeField, theme: ThemeName, tracks: ParticleTracks, getLayers: () => Layers, scenario?: HeatingScenarioId, still: () => boolean = () => false) {
   const sample = buildTubes(three, tubes);
   content.group.add(sample);
   const trace = sample.getObjectByName('tube-'+response.tube.id) as import('three').Mesh<import('three').TubeGeometry>;
@@ -179,7 +179,6 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   // How far the core has filled: its stored energy over the steady value (0-D energy balance, τ_E ≈ 0.13 s), so the
   // surface fills in at the plasma's own pace (it was a 0.45–3.6 s ramp in time). FILLED is a display threshold: above
   // it the core counts as full, since the power modulation moves W by a few percent round its steady value.
-  const coreEnergy = scenarioCoreEnergy(art, scenario);
   const FILLED = 0.9;
 
   let lastPlane = -1;
@@ -201,6 +200,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
       lastDrive = drive;
     }
     const time = frame.sim.time;
+    const coreEnergy = coreEnergyOf(frame.sim, art, scenario);
     const fill = Math.min(1, coreEnergy.energyAt(frame.sim.absoluteTime) / (FILLED * coreEnergy.steadyEnergy));
     material.opacity = layers.field ? 0.94 : 0.12 + 0.82 * fill;
     content.surface.visible = veil.visible = layers.heat || layers.field;
@@ -251,7 +251,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
       writeColors(xs.T, frame.ranges.sliceT, heat, color.array as Float32Array);
       color.needsUpdate = true;
     }
-    flow.update(frame.sim, layers.heat && time > 0);
+    flow.update(frame.sim, layers.heat && time > 0, still());
     particles.group.visible = layers.particles && time > 0;
     if (layers.particles) particles.update(frame.followed);
   };

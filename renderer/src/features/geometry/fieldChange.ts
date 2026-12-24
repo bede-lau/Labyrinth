@@ -2,7 +2,7 @@
 // "Magnetic field change" card plots along the strike line). Drawn on the 3D surface by the field-change layer.
 // Version 14 (D-056): plus the DC control-coil current of the edge-tile event, I_cc,k, on the same coil-field estimate.
 import type { Simulation } from '../heatfield/sim';
-import { tm5hLoopOf } from './tm5hLoop';
+import { tm5hLoopOf } from './tm5hLoopSim';
 
 /**
  * kA: the coil current at which the model's ε (relative |B| change of one control coil at its centre on the LCFS) is

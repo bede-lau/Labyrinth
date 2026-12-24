@@ -1558,3 +1558,21 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - **What "maximum" means here.** The finders reach a fixed point: a further pass finds nothing. That is evidence, not a theorem: the independent
   review still found one unused animation the style finder did not look for (removed), and reachability cannot see code that runs but makes
   no difference. Going further means deleting tests of live code or features in use.
+
+## D-065 · The Demo tab is merged into the W7-X Model (owner, 2026-12-24: "remove that tab … everything merged onto the model of W7X. Make sure nothing is changed except for the model")
+- **What moved.** Every control, read-out, sentence and number of the Demo (D-062) now frames the 3D W7-X model: the Heating power and
+  Control loop switches, banner and countdown, clock, Pause and Restart, ten thermometers, chart with forecast, How it works, footnote.
+  The flat schematic is gone. The `#/demo` route is gone; its links open `#/locate`, the first tab and the default.
+- **Physics unchanged.** The Demo's simulation (`guard/guardSim.ts`) is the single TM5h state. `tm5hLoopSim.ts` rides it on the 3D plasma's
+  clock (×20 from t = 0). A test runs it beside the stand-alone simulation through every switch: the ten temperatures, status, coil
+  current and countdown agree. The older TM5h clock (2 s in model time, then ×20) is removed, so there is one clock.
+- **The 3D scene shows that state.** Labels D1–D5 read each module's top divertor (▲), middle tiles take its temperature colour, the heat
+  streams follow the measured unit shares, and the coils show their current's direction. Solid and dashed rings mark more and less heat
+  after a switch; a pulsing ring marks the divertor the banner names. The scene draws the five top divertors; the thermometers show all ten.
+- **Mismatch, stated in the view.** The model's own error field with trim coils only sends the most power to D4; the measured shares (Gao et
+  al. 2026) make 5 top the hottest, on D5. The streams follow the measurement here. The main tiles and power panel keep the model's.
+- **Heating switch on the 3D plasma.** Off stops the divertor heat at once in the TM5h layer, as in the Demo. The plasma's stored energy then
+  drains by its own balance, dW/dt = −W/τ_E, with ISS04 τ_E at the power still leaking out; on again uses the normal 0.3 s ramp
+  (until it passes the leak, the leak still sets τ_E, so the loss never jumps).
+- **Kept.** The other heating levels, error field, seeding, end-tile event and sources sit under "Model detail". The heating level is locked
+  while the heating is on. This scenario starts by itself; the others still wait for Start. Under reduced motion it runs without moving ions.

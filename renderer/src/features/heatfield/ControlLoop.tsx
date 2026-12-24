@@ -99,9 +99,14 @@ interface ControlLoopProps {
    */
   coilCurrentsOf?: (sim: Simulation) => readonly number[];
   watchingWords?: string;
+  /**
+   * D-065 (optional): the switch is drawn elsewhere (the W7-X view's control panel); the loop follows this value and draws
+   * only its status. Absent: the component's own switch too.
+   */
+  value?: boolean;
 }
 
-export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision, showRadiation = true, coilCurrentsOf, watchingWords }: ControlLoopProps) {
+export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, playing, play, onChange, onToggle, onDecision, showRadiation = true, coilCurrentsOf, watchingWords, value }: ControlLoopProps) {
   const [enabled, setEnabled] = useState(false);
   const [active, setActive] = useState<number[]>([]);
   const [seeding, setSeeding] = useState(false);
@@ -267,24 +272,28 @@ export function ControlLoop({ disabled = false, openPredictor, sim, horizonS, pl
     ? `${watchingWords ?? 'Watching the forecast end-tile, top-end and main-area heat flux against rating'} · I_cc in force ${icc}`
     : '';
   const status = [watching, tileCheck].filter(Boolean).join(' · ');
+  const switchTo = (on: boolean) => {
+    next.current = on ? sim.state.n : Infinity;
+    setEnabled(on);
+    onToggle?.(on);
+    if (on) play();
+    else {
+      sim.setCoils(sim.coils.map(() => 0));
+      sim.setSeeding(); // no seeding: f relaxes back to fRad with its lag
+      setActive([]);
+      setSeeding(false);
+      onChange?.();
+    }
+  };
+  useEffect(() => {
+    if (value !== undefined && value !== enabled) switchTo(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   return <div className="auto-feedback">
     <span data-testid="loop-status">{enabled ? (playing ? (status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Watching the forecast tile temperature (version-12 safety net)') : 'Paused') : 'Off'}</span>
-    <label className="auto-feedback__switch">
-      <input type="checkbox" role="switch" disabled={disabled} checked={enabled} onChange={e => {
-        const on = e.target.checked;
-        next.current = on ? sim.state.n : Infinity;
-        setEnabled(on);
-        onToggle?.(on);
-        if (on) play();
-        else {
-          sim.setCoils(sim.coils.map(() => 0));
-          sim.setSeeding(); // no seeding: f relaxes back to fRad with its lag
-          setActive([]);
-          setSeeding(false);
-          onChange?.();
-        }
-      }} /> Control loop
-    </label>
+    {value === undefined && <label className="auto-feedback__switch">
+      <input type="checkbox" role="switch" disabled={disabled} checked={enabled} onChange={(e) => switchTo(e.target.checked)} /> Control loop
+    </label>}
     {(enabled || showRadiation) && <RadiationReadout sim={sim} />}
   </div>;
 }

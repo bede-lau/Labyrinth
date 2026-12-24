@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Panel, formatNumber, useResolvedTheme } from '../../design';
 import { useArtifact } from '../../lib/artifacts';
-import { ArtifactGate } from '../../shell/ArtifactGate';
+import { ArtifactErrorPanel, ArtifactGate } from '../../shell/ArtifactGate';
 import { checkHeatfield, type Correction, type HeatfieldArtifact } from '../heatfield/types';
 import { eventInputs } from '../heatfield/event';
 import { EventSim } from '../heatfield/sim';
@@ -26,11 +26,12 @@ import { MK, PlasmaExplorer, type ResetNotice } from './PlasmaExplorer';
 import { buildSceneModel, phiLabel, tubeById, tubeMarkers } from './model';
 import { checkGeometry, type GeometryArtifact, type TubeId } from './types';
 import { TubePlan } from './TubePlan';
-import { attachTm5hLoop } from './tm5hLoop';
+import { attachTm5hLoop } from './tm5hLoopSim';
 import './geometry.css';
 
 const VIEW = 'W7-X Model';
 const FILE = 'artifacts/geometry.json';
+const HEAT_FILE = 'artifacts/heatfield.json';
 
 interface GeometryViewProps {
   assignmentsAnchor?: HTMLElement | null;
@@ -40,20 +41,25 @@ export function GeometryView({ assignmentsAnchor }: GeometryViewProps) {
   const state = useArtifact<GeometryArtifact>('geometry');
   return (
     <ArtifactGate state={state} view={VIEW} file={FILE} validate={checkGeometry}>
-      {(g) => <GeometryContent g={g} assignmentsAnchor={assignmentsAnchor ?? null} />}
+      {(g) => <GeometryContent g={g} assignmentsAnchor={assignmentsAnchor ?? null} initialScenario="ecrh" />}
     </ArtifactGate>
   );
 }
 
-export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact; assignmentsAnchor: HTMLElement | null }) {
+/** initialScenario: the view opens on the W7-X ECRH scenario with its control panel (D-065). */
+export function GeometryContent({ g, assignmentsAnchor, initialScenario = DEFAULT_HEATING_SCENARIO }: { g: GeometryArtifact; assignmentsAnchor: HTMLElement | null; initialScenario?: HeatingScenarioId }) {
   const [selected, setSelected] = useState<TubeId>('bean');
   const heat = useArtifact<HeatfieldArtifact>('heatfield');
   const saved = heat.status === 'ready' ? heat.data : null;
   const art = useMemo(() => saved && !checkHeatfield(saved) ? fiveTargetScenario(saved) : null, [saved]);
+  // Without the heat model there is no control panel: say why (a named error, as every artifact view), above the bare tubes.
+  const heatProblem = heat.status === 'error' ? heat.message : saved && checkHeatfield(saved);
   const [run, setRun] = useState(0);
+  /** Restarts of the control panel's run: the cards beside it start afresh with it. */
+  const [restarts, setRestarts] = useState(0);
   // D-058: the heating choice, made before Start (a per-discharge choice). Changing it builds a new simulation from cold;
   // the error-field correction chosen for the coming discharge is carried into it (Power off still returns to Full).
-  const [scenario, setScenario] = useState<HeatingScenarioId>(DEFAULT_HEATING_SCENARIO);
+  const [scenario, setScenario] = useState<HeatingScenarioId>(initialScenario);
   const carried = useRef<Correction | null>(null);
   // Version 14 (D-056): the predicted edge-tile event rides on the simulation's clock. It is computed from the artifact as
   // built (four divertors, P_heat), never from the five-target display copy or the view's heating scenario.
@@ -63,7 +69,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
     if (carried.current) s.setCorrection(carried.current); // read only (a memo may run twice)
     // D-061: in the W7-X ECRH scenario the TM5h layer and its loop ride on the simulation; the run starts with trim coils
     // only (control coils 0 A), and the main tiles' correction follows the control-coil current from then on.
-    if (scenario === 'ecrh') attachTm5hLoop(s, art, scenario);
+    if (scenario === 'ecrh') attachTm5hLoop(s, art);
     s.attachEvent(new EventSim(eventInputs(saved)));
     return s;
   }, [art, saved, run, scenario]);
@@ -155,7 +161,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
   );
 
   return (
-    <div className="geo-layout" data-selected={selected}>
+    <div className="geo-layout" data-selected={selected} data-guard={art && scenario === 'ecrh' ? '' : undefined}>
       <div className="geo-primary">
       <section className="lab-panel lab-panel--regular geo-layout__scene" aria-label="3D plasma scene">
         <div className="lab-panel__body">
@@ -169,6 +175,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
                 setDecision(null);
                 setRun(n => n + 1);
               }}
+              onRestart={() => { setDecision(null); setResetNotice(null); setRestarts((n) => n + 1); }}
               scenario={scenario}
               resetNotice={resetNotice}
               onPowered={setPowered}
@@ -186,7 +193,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
               tracks={tracks}
               followed={followed}
               feedback={feedback}
-              onFeedback={setFeedback}
+              onFeedback={(on) => { setFeedback(on); if (on && scenario === 'ecrh') setResetNotice(null); }}
               response={response}
               onDecision={setDecision}
               theme={theme}
@@ -200,6 +207,8 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
             />
           ) : (
             <>
+              {heat.status === 'loading' && <div className="shell-loading" role="status">Loading {HEAT_FILE}…</div>}
+              {heatProblem && <ArtifactErrorPanel view={VIEW} files={[HEAT_FILE]} message={heatProblem} />}
               <FluxScene
                 model={model}
                 label={`3D view of the ${phiLabel(tube.label)} field line on the ρ ${formatNumber(s.rho, 1)} surface`}
@@ -269,7 +278,7 @@ export function GeometryContent({ g, assignmentsAnchor }: { g: GeometryArtifact;
       </Panel>
 
       </div>
-      <div className="geo-comparison" key={run}>
+      <div className="geo-comparison" key={`${run}.${restarts}`}>
         {sim && <FieldChangeCard sim={sim} />}
         {lanes && sim && <CalculationLog tubes={lanes} decision={decision} sim={sim} enabled={feedback} />}
         {tracks && sim && <ParticleReadout tracks={tracks} sim={sim} followed={followed} onFollow={setFollowed} started={powered} />}

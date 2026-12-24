@@ -1,8 +1,8 @@
 // @vitest-environment node
-// The Demo's lay-reader temperature colours: cool reads blue/teal, warm reads yellow/orange (never green), red from 650 °C.
-import { hexToRgb } from '../../design/color';
-import { plasmaMaterials } from '../../design';
-import { TM5H_LIMIT_C } from './demoSim';
+// The control panel's lay-reader temperature colours: cool reads blue/teal, warm reads yellow/orange (never green), red from 650 °C.
+import { hexToRgb } from '../../../design/color';
+import { plasmaMaterials } from '../../../design';
+import { TM5H_LIMIT_C } from './guardSim';
 import { TEMP_STOPS, tempColor } from './tempColor';
 
 const rgb = (T: number) => hexToRgb(tempColor(T));

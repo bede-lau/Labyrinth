@@ -12,10 +12,11 @@ import { TM5H_LIMIT_C } from './middleTarget';
 import { TM5H_ECRH_C, ecrhNumbers } from './Tm5hLoopPanel';
 import { dcCoilCurrentsKA } from './fieldChange';
 import {
-  CC_ON_A, CC_PATTERN, CC_PATTERN_WORDS, CC_PHASE_DEG, CC_RAMP_A_PER_S, CLOCK_REAL_S, GAO_FITS, GAO_RSTD_ERROR, GAO_RSTD_PRINTED, MODULE_CENTRES_DEG, RUN_END_S, SHARES_TRIM,
-  SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, TRIM_A, Tm5hController, UNIT_IDS, attachTm5hLoop, dischargeTime, gaoRstd, gaoUnitPower,
-  gaoUnitShares, mainCorrectionFor, sharesAt, tm5hLoopOf, tm5hOnsetMW, tm5hRelax, tm5hRun, tm5hSteady, type GaoDischarge,
+  CC_ON_A, CC_PATTERN, CC_PATTERN_WORDS, CC_PHASE_DEG, CC_RAMP_A_PER_S, GAO_FITS, GAO_RSTD_ERROR, GAO_RSTD_PRINTED, MODULE_CENTRES_DEG, RUN_END_S, SHARES_TRIM,
+  SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, TRIM_A, Tm5hController, UNIT_IDS, gaoRstd, gaoUnitPower,
+  gaoUnitShares, sharesAt, tm5hOnsetMW, tm5hRelax, tm5hRun, tm5hSteady, type GaoDischarge,
 } from './tm5hLoop';
+import { attachTm5hLoop, mainCorrectionFor, tm5hLoopOf } from './tm5hLoopSim';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -87,14 +88,10 @@ test('G14 settled TM5h by hand: q_u = 3.0·(P(1 − f)/10)·s_u/0.9976, T = 30 +
   expect(formatNumber(1 - Math.exp(-180 / TM5H_TAU_S), 2)).toBe('0.95');
 });
 
-test('G14 the sourced slope: 2π × 5 Hz × 600 A ≈ 18.8 kA/s (Śleczka 2018), so 0 → 480 A in about 25 ms; the TM5h clock ×20 after 2 s', () => {
+test('G14 the sourced slope: 2π × 5 Hz × 600 A ≈ 18.8 kA/s (Śleczka 2018), so 0 → 480 A in about 25 ms; the TM5h clock runs ×20', () => {
   expect(formatNumber(CC_RAMP_A_PER_S / 1000, 2)).toBe('18.85');
   expect(formatNumber((1000 * CC_ON_A) / CC_RAMP_A_PER_S, 1)).toBe('25.5');
-  expect([CLOCK_REAL_S, TIME_ACCEL]).toEqual([2, 20]);
-  expect(dischargeTime(1)).toBe(1);
-  expect(dischargeTime(2)).toBe(2);
-  expect(dischargeTime(3)).toBe(22);
-  expect(dischargeTime(2 + (RUN_END_S - 2) / 20)).toBeCloseTo(RUN_END_S, 9);
+  expect(TIME_ACCEL).toBe(20);
 });
 
 test('G14 the stated numbers recomputed (claimed vs computed at printed precision): 741 / 576 °C at 3.6 MW, bands 622–859 and 485–667 °C, onsets 3.14 / 4.09 MW, crossing ≈ 124 s', () => {
@@ -122,7 +119,6 @@ test('G14 the stated numbers recomputed (claimed vs computed at printed precisio
 
 test('G14 headless, loop off: the hottest TM5h (5u) crosses 650 °C at ≈ 124 s and is heading for 741 °C; overheating only from the crossing', () => {
   const off = tm5hRun(art, 'ecrh', null);
-  // The chart's run: the core's start-up (τ_E 0.23 s) on model time, then the ×20 clock; 0.25 s grid.
   expect(off.crossS).not.toBeNull();
   expect(Math.abs(off.crossS! - TM5H_ECRH_C.crossS)).toBeLessThanOrEqual(1);
   expect(off.hottestC.every((T, i) => (off.t[i]! < off.crossS! ? T < TM5H_LIMIT_C : T >= TM5H_LIMIT_C))).toBe(true);
@@ -130,7 +126,7 @@ test('G14 headless, loop off: the hottest TM5h (5u) crosses 650 °C at ≈ 124 s
   expect(formatNumber(off.final.hottestC, 0)).toBe('736'); // at 300 s, 99.3 % of the way
   expect(off.icc.every((i) => i === 0)).toBe(true);
   // Step-size independent (exact for a constant power): a 2 s grid (8× coarser) gives the same end state at 300 s.
-  expect(Math.abs(tm5hRun(art, 'ecrh', null, RUN_END_S, 2).final.hottestC - off.final.hottestC)).toBeLessThan(1e-3); // the core's last 0.1 % of filling, held per step
+  expect(Math.abs(tm5hRun(art, 'ecrh', null, RUN_END_S, 2).final.hottestC - off.final.hottestC)).toBeLessThan(1e-3);
 });
 
 test('G14 headless, loop on from the start: the forecast switches the coils to 480 A as the heating comes in, every unit stays under 650 °C and settles at 576 °C; the coils stay on (no chatter)', () => {
@@ -139,7 +135,7 @@ test('G14 headless, loop on from the start: the forecast switches the coils to 4
   expect(maxOf(on.hottestC)).toBeLessThan(TM5H_LIMIT_C);
   expect(formatNumber(on.final.forecastC, 0)).toBe('576');
   const first = on.icc.findIndex((i) => i > 0);
-  expect(on.t[first]!).toBeLessThan(CLOCK_REAL_S); // during the start-up, before TM5h has warmed
+  expect(on.t[first]!).toBeLessThanOrEqual(0.25); // the first step, before TM5h has warmed
   expect(on.icc.slice(first + 1).every((i) => i === CC_ON_A)).toBe(true);
 });
 
@@ -181,17 +177,17 @@ test('G14 the controller: forecast with the current in force; off → 0 A; on re
 
 test('G14 on the view\'s running simulation: P_SOL is the model\'s convective power; loop off it starts on trim only; the loop switched on at ~124 s acts at once (480 A, correction full, coils lit), TM5h bends and settles under 650 °C; switched off, I_cc returns to 0 A (trim)', () => {
   const sim = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(sim, art, 'ecrh');
+  const loop = attachTm5hLoop(sim, art);
   expect(tm5hLoopOf(sim)).toBe(loop);
   expect(sim.correction).toBe('trim');
   const dt = sim.model.params.dt;
   const toDischarge = (td: number) => {
-    const target = td <= CLOCK_REAL_S ? td : CLOCK_REAL_S + (td - CLOCK_REAL_S) / TIME_ACCEL;
+    const target = td / TIME_ACCEL;
     while (sim.time < target - 1e-9) sim.advance(Math.min(60, Math.round((target - sim.time) / dt) || 1));
   };
-  toDischarge(3);
-  // P_SOL = core loss power × (1 − f) equals the sum of the model's divertor shares.
-  expect(loop.pSolNow()).toBeCloseTo(sim.edge().shares.reduce((a, b) => a + b, 0), 9);
+  toDischarge(60);
+  // P_SOL = 3.6 MW × (1 − f) equals the sum of the model's divertor shares once its core has filled (τ_E ≈ 0.23 s).
+  expect(loop.guard.pSol).toBeCloseTo(sim.edge().shares.reduce((a, b) => a + b, 0), 2);
   toDischarge(128);
   const before = loop.ctl.hottest();
   expect(before.tempC).toBeGreaterThanOrEqual(TM5H_LIMIT_C);
@@ -233,7 +229,7 @@ test('G14 the drawn control-coil currents are an n = 2 pattern, I_k = 480 A·cos
   expect(Math.abs(CC_PATTERN.reduce((a, b) => a + b, 0))).toBeLessThan(1e-12);
   expect(CC_PATTERN_WORDS).toBe("n = 2 pattern, 480 A amplitude; per-coil sign by an assumed phase convention (Gao 2026 gives the field phase, 54°, not this drawing's mapping)");
   const sim = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(sim, art, 'ecrh');
+  const loop = attachTm5hLoop(sim, art);
   loop.ctl.icc = CC_ON_A;
   expect(loop.coilCurrentsKA().map((v) => formatNumber(v, 3))).toEqual(['0.282', '0.000', '−0.282', '0.457', '−0.457']);
 });
@@ -246,7 +242,7 @@ test('G14 the end-tile event\'s I_cc and the TM5h loop\'s are not added: the ECR
   fakeEvent(today);
   expect(dcCoilCurrentsKA(today)).toEqual([0.3, -0.2, 0.1, 0.4, 0]);
   const ecrh = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(ecrh, art, 'ecrh');
+  const loop = attachTm5hLoop(ecrh, art);
   fakeEvent(ecrh);
   loop.ctl.icc = CC_ON_A;
   dcCoilCurrentsKA(ecrh).forEach((v, k) => expect(v).toBeCloseTo(0.48 * CC_PATTERN[k]!, 12));
@@ -254,29 +250,34 @@ test('G14 the end-tile event\'s I_cc and the TM5h loop\'s are not added: the ECR
   expect(dcCoilCurrentsKA(ecrh).every((v) => v === 0)).toBe(true);
 });
 
-test('G14 a reset of the simulation returns the TM5h layer to cold and 0 A with the main tiles on trim, also when the clock was already at 0', () => {
+test('G14 a reset of the simulation returns the TM5h layer to cold with the switches as they are; Restart also turns the loop off (0 A, trim), also at t = 0', () => {
   const sim = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(sim, art, 'ecrh');
+  const loop = attachTm5hLoop(sim, art);
   loop.setLoop(true);
   sim.advance(1500); // 1.5 s: the heating is in, the loop has switched the coils on
   expect(loop.ctl.icc).toBe(CC_ON_A);
   expect(sim.correction).toBe('full');
   sim.reset();
   expect(sim.time).toBe(0);
-  expect(loop.ctl.icc).toBe(0);
   expect(loop.ctl.t).toBe(0);
   expect(Array.from(loop.ctl.T).every((T) => T === Tcool)).toBe(true);
-  expect(sim.correction).toBe('trim');
-  expect(loop.loop).toBe(true); // the switch is not part of the state
-  // A second reset at t = 0 (Simulation.reset sets the correction back to its default): still trim.
-  sim.reset();
-  expect(sim.correction).toBe('trim');
-  expect(loop.ctl.icc).toBe(0);
+  // The switch is not part of the state: still on, it acts on the forecast at once.
+  expect(loop.loop).toBe(true);
+  expect(loop.ctl.icc).toBe(CC_ON_A);
+  expect(sim.correction).toBe('full');
+  // Restart is a fresh start with the loop off; a second one at t = 0 (Simulation.reset puts the correction back to its
+  // default) is still on trim.
+  for (let i = 0; i < 2; i++) {
+    loop.restart();
+    expect(loop.loop).toBe(false);
+    expect(loop.ctl.icc).toBe(0);
+    expect(sim.correction).toBe('trim');
+  }
 });
 
 test('G14 switching the loop off while the simulation is paused returns the control coils to 0 A and the main tiles to trim at once', () => {
   const sim = startupSimulation(art, 'ecrh');
-  const loop = attachTm5hLoop(sim, art, 'ecrh');
+  const loop = attachTm5hLoop(sim, art);
   loop.setLoop(true);
   sim.advance(1500);
   expect(loop.ctl.icc).toBe(CC_ON_A);

@@ -151,9 +151,8 @@ test('W7 wide tables scroll inside their own region; the particle table headers 
   expect(levers.parentElement).toHaveAttribute('role', 'region');
   expect(levers.parentElement).toHaveAttribute('tabindex', '0');
   expect(decl('.particle-readout thead th', 'white-space')).toBe('normal');
-  // The ECRH scenario's unit table too.
+  // The ECRH scenario's unit table too (it starts by itself).
   await user.click(within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X ECRH 3.6 MW' }));
-  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
   const units = screen.getByTestId('tm5h-units');
   expect(units.parentElement).toHaveClass('hf-table-wrap');
   expect(units.parentElement).toHaveAttribute('role', 'region');

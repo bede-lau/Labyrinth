@@ -10,9 +10,10 @@ import { TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_LIMIT_C, TM5H_RATING_MW_M2, tm5hOverLi
 import { PlotlyChart } from './PlotlyChart';
 import { tm5hChartSpec, tm5hChartSummary } from './tm5hChart';
 import {
-  CC_ON_A, CC_PATTERN, CC_PATTERN_WORDS, CC_PHASE_DEG, CC_RAMP_A_PER_S, CLOCK_REAL_S, GAO_ECRH_MW, GAO_RSTD_ERROR, GAO_RSTD_PRINTED, MODULE_CENTRES_DEG, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL,
-  TM5H_TAU_S, TRIM_A, UNIT_IDS, gaoRstd, tm5hOnsetMW, tm5hRun, tm5hSteady, upperUnit, type Tm5hLoopSim, type Tm5hSample,
+  CC_ON_A, CC_PATTERN, CC_PATTERN_WORDS, CC_PHASE_DEG, CC_RAMP_A_PER_S, GAO_ECRH_MW, GAO_RSTD_ERROR, GAO_RSTD_PRINTED, MODULE_CENTRES_DEG, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL,
+  TM5H_TAU_S, TRIM_A, UNIT_IDS, gaoRstd, tm5hOnsetMW, tm5hRun, tm5hSteady, upperUnit, type Tm5hSample,
 } from './tm5hLoop';
+import type { Tm5hLoopSim } from './tm5hLoopSim';
 
 const whole = (v: number) => formatNumber(v, 0);
 const LIMIT = `${TM5H_LIMIT_C} °C`;
@@ -225,9 +226,9 @@ export function Tm5hLoopPanel({ loop, art, started, ids }: { loop: Tm5hLoopSim; 
       sends the most power to {modelHotId}; {modelHotId === measuredHot
         ? `the measured shares agree (hottest unit ${UNIT_IDS[measuredUnit]}, drawn on ${measuredHot}).`
         : `the measured shares put the hottest unit at ${UNIT_IDS[measuredUnit]}, drawn on ${measuredHot}: they differ, a stated mismatch (the model's error field is not fitted to these discharges).`}</span>{' '}
-      <b>Time</b>: TM5h warms over minutes, so its clock runs in model
-      time for the first {CLOCK_REAL_S} s (the heating's start-up), then {TIME_ACCEL}× faster; the plasma and the main tiles, which settle
-      within seconds, always run in model time.
+      <b>Time</b>: TM5h warms over minutes, so its clock runs {TIME_ACCEL}× faster than
+      the plasma and the main tiles, which settle within seconds and run in model time; the plasma's start-up (about 2 s) is left out of
+      TM5h's power. The heat streams on the 3D model follow the measured shares, as TM5h does.
     </p>
     <p className="geo-tm5h__note" data-testid="tm5h-loop-caveats">
       <b>TM5h layer's limits</b> (as in the other heating choices): the conversion to °C is a lower bound, since TM5h's capability is "less than"{' '}

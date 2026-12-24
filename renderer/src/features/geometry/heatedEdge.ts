@@ -90,6 +90,14 @@ export function scenarioCoreEnergy(art: HeatfieldArtifact, scenario: HeatingChoi
   return cached(coreEnergies, art, s, () => buildCoreEnergy(art, s));
 }
 
+/** The heating switch of one running simulation (D-065): the heaters go off at once, or on again with their ramp. */
+export interface HeatingSwitch {
+  /** Switch the heaters at model time t (s). */
+  set(on: boolean, t: number): void;
+  /** Back to the scenario's own start (heaters on at HEATING_ON). */
+  reset(): void;
+}
+
 function buildCoreEnergy(art: HeatfieldArtifact, scenario: HeatingScenario) {
   const p = paramsOf(art);
   const nominal = createModel(art);
@@ -97,19 +105,31 @@ function buildCoreEnergy(art: HeatfieldArtifact, scenario: HeatingScenario) {
   const modulation = scenario.modulation;
   /** τ_E at the scenario's mean power (the frequency response of the modulation is quoted with it). */
   const tau = nominal.confinementTime(mean);
-  const heating = (t: number) => mean * ramp(t - HEATING_ON, HEATING_RAMP) * (1 + modulation * Math.sin(OMEGA * Math.max(0, t - HEATING_ON)));
+  let switches = [{ t: HEATING_ON, on: true }];
+  const lastSwitch = (t: number) => switches.filter((s) => s.t <= t).at(-1) ?? switches[0]!;
+  const heating = (t: number) => {
+    const s = lastSwitch(t);
+    return s.on ? mean * ramp(t - s.t, HEATING_RAMP) * (1 + modulation * Math.sin(OMEGA * Math.max(0, t - s.t))) : 0;
+  };
   /** ISS04 τ_E at the power of time t. Below 1 % of the mean power the heating is off and nothing is stored; τ is held
    * at that floor so it stays finite (ISS04 diverges as P → 0). */
-  const tauAt = (t: number) => nominal.confinementTime(Math.max(heating(t), 0.01 * mean));
+  // With the heaters switched off, the power that sets τ_E is what still leaks out, P = W/τ_E(P): with τ_E ∝ P^−a,
+  // P = P_mean (W/W_steady)^(1/(1−a)), which starts at the steady loss and falls as the core drains.
+  const degradation = Math.log2(tau / nominal.confinementTime(2 * mean));
+  // The same leak still sets τ_E while re-lit heaters ramp up again, until they pass it: the loss never jumps at a switch.
+  const leaking = (W: number) => mean * (W / (mean * p.MW * tau)) ** (1 / (1 - degradation));
+  const tauWith = (t: number, W: number) => nominal.confinementTime(Math.max(
+    heating(t), lastSwitch(t) === switches[0] && switches[0]!.on ? 0 : leaking(W), 0.01 * mean));
+  const tauAt = (t: number) => tauWith(t, energyAt(t));
   // W on the model's time grid (exponential integrator with τ_E frozen over a step: exact for P and τ constant over it),
   // extended on demand.
   const dt = p.dt;
-  const W = [0];
-  const energyAt = (t: number) => {
+  let W = [0];
+  const energyAt = (t: number): number => {
     const n = Math.max(0, t / dt);
     while (W.length <= Math.ceil(n)) {
       const k = W.length - 1;
-      const tk = tauAt(k * dt);
+      const tk = tauWith(k * dt, W[k]!);
       const decay = Math.exp(-dt / tk);
       W.push(W[k]! * decay + heating(k * dt) * p.MW * tk * (1 - decay));
     }
@@ -130,7 +150,20 @@ function buildCoreEnergy(art: HeatfieldArtifact, scenario: HeatingScenario) {
     const te = edgeT(P);
     return Math.max(te, te + 3 * (mean - te));
   };
+  const control: HeatingSwitch = {
+    set(on, t) {
+      const kept = switches.filter((s) => s.t < t);
+      // Off and on again at the same instant (while paused) is no change at all.
+      switches = kept.at(-1)?.on === on ? kept : [...kept, { t: kept.length ? t : Math.max(t, HEATING_ON), on }];
+      W = W.slice(0, Math.floor(t / dt + 1e-9) + 1); // what was computed past t assumed the old switch
+    },
+    reset() {
+      switches = [{ t: HEATING_ON, on: true }];
+      W = [0];
+    },
+  };
   return {
+    control,
     tau,
     mean,
     modulation,
@@ -162,9 +195,19 @@ export function heatedRanges(art: HeatfieldArtifact, sim: Simulation, scenario: 
 
 export function startupSimulation(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
   // Cold start: no heating before HEATING_ON, so no stored energy, no power on the targets and no scrape-off layer.
-  const model = heatedEdge(art, scenario);
-  return new Simulation(model, model.initialState(), 0.35);
+  // The ECRH scenario's heaters can be switched while it runs (D-065), so its simulation has a core balance of its own.
+  const own = scenario === 'ecrh' ? buildCoreEnergy(art, HEATING_SCENARIOS.ecrh) : undefined;
+  const model = heatedEdge(art, scenario, own);
+  const sim = new Simulation(model, model.initialState(), 0.35);
+  if (own) ownCores.set(sim, own);
+  return sim;
 }
+
+const ownCores = new WeakMap<Simulation, ReturnType<typeof buildCoreEnergy>>();
+/** The core balance a simulation runs on: its own if its heaters can be switched, else the scenario's shared one. */
+export const coreEnergyOf = (sim: Simulation, art: HeatfieldArtifact, scenario?: HeatingChoice) => ownCores.get(sim) ?? scenarioCoreEnergy(art, scenario);
+/** The heating switch of a simulation, if it has one. */
+export const heatingSwitchOf = (sim: Simulation): HeatingSwitch | undefined => ownCores.get(sim)?.control;
 
 /**
  * Heating power of the plasma explorer's scenario relative to the model's nominal P_heat (7 MW since version 14, D-056; 7.5 MW before): 7.7 MW on average,
@@ -238,10 +281,9 @@ export function scenarioHeating(art: HeatfieldArtifact, scenario: HeatingChoice 
  * (toroidally uniform: fast parallel transport spreads it round the torus), from the 0-D core energy balance; and the
  * axis temperature from the core's stored energy. Each divertor takes its sector's power (MODEL.md step 6).
  */
-export function heatedEdge(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO) {
+export function heatedEdge(art: HeatfieldArtifact, scenario: HeatingChoice = DEFAULT_HEATING_SCENARIO, core = scenarioCoreEnergy(art, scenario)) {
   const { nTheta, nPhi } = art.grid;
   const p = paramsOf(art);
-  const core = scenarioCoreEnergy(art, scenario);
   const weight = new Float64Array(nTheta * nPhi);
   return createModel(art, (time) => {
     weight.fill(core.lossPower(time) / p.Pheat);

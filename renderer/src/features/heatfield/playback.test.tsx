@@ -2,8 +2,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ReactNode } from 'react';
 import { modelFor } from './model';
-import { MAX_STEPS_PER_FRAME, usePlayback, usePrefersReducedMotion } from './playback';
+import { ViewActive } from '../../lib/viewActive';
+import { MAX_FRAME_S, MAX_STEPS_PER_FRAME, usePlayback, usePrefersReducedMotion } from './playback';
 import { Simulation } from './sim';
 import type { HeatfieldArtifact } from './types';
 
@@ -87,4 +89,28 @@ test('H13 usePrefersReducedMotion follows the system setting, also when it chang
   expect(result.current).toBe(false);
   unmount();
   expect(listeners.size).toBe(0);
+});
+
+test('A7 one long stall counts as at most 0.25 s: the rest is dropped, not fast-forwarded in the frames after it', () => {
+  const raf = installRaf();
+  const sim = new Simulation(model, model.initialState());
+  renderHook(() => usePlayback(sim, true, () => {}));
+  raf.run(1000);
+  raf.run(9000); // an 8 s stall
+  for (let now = 9010; now <= 9500; now += 10) raf.run(now);
+  expect(sim.time).toBeCloseTo(MAX_FRAME_S + 0.5, 2);
+});
+
+test('A7 the clock stops while the view is not active (a hidden tab of the shell) and starts again with it', () => {
+  const raf = installRaf();
+  const sim = new Simulation(model, model.initialState());
+  let active = false;
+  const wrapper = ({ children }: { children: ReactNode }) => <ViewActive.Provider value={active}>{children}</ViewActive.Provider>;
+  const { rerender } = renderHook(() => usePlayback(sim, true, () => {}), { wrapper });
+  for (let now = 1000; now <= 1200; now += 20) raf.run(now);
+  expect(sim.time).toBe(0);
+  active = true;
+  rerender();
+  for (let now = 5000; now <= 5200; now += 20) raf.run(now);
+  expect(sim.time).toBeCloseTo(0.2, 6);
 });

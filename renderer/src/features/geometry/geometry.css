@@ -513,3 +513,24 @@ p.heat-story > .heat-story__icon { margin-top: .15rem; }
 /* S5: the "End tiles: coils off vs the loop" heading's provenance pill (a nowrap pill, heatfield's EventComparison) wraps
    in a narrow view instead of pushing the page sideways; it keeps its words, its border and its status colours. */
 .plasma-explorer .hf-details h3 .lab-pill { white-space: normal; height: auto; min-height: 20px; max-width: 100%; padding-block: 1px; }
+
+/* D-065: the control-panel scenario. The panel takes the full width and the first screen; the slice and the live cards sit
+   below it in two columns. */
+.geo-layout[data-guard] { grid-template-columns: minmax(0, 1fr); }
+.geo-layout[data-guard] .geo-layout__scene { background: none; border: 0; box-shadow: none; }
+.geo-layout[data-guard] .geo-layout__scene > .lab-panel__body { padding: 0; }
+@media (min-width: 900px) {
+  .geo-layout[data-guard] .geo-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+/* The layer buttons as one compact row under the 3D model. */
+.guard-scene .plasma-layers button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 32px; padding: var(--lab-space-1) var(--lab-space-2);
+}
+.guard-scene .plasma-layers__check { position: static; }
+.guard-detail { border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); background: var(--lab-color-surface); padding-inline: var(--lab-space-4); }
+.guard-detail > summary { min-height: 44px; padding-block: var(--lab-space-3); font-weight: var(--lab-font-weight-medium); cursor: pointer; }
+.guard-detail__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; padding-block-end: var(--lab-space-4); }
+/* The slice lens stays clear of the ring and its labels in the panel's smaller scene; expanded, it has its full size. */
+.guard-scene .hf-scene:not([data-expanded='true']) .plasma-lens { left: .25rem; bottom: .25rem; padding: .25rem; }
+.guard-scene .hf-scene:not([data-expanded='true']) .plasma-lens canvas { width: 4rem; }

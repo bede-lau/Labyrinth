@@ -560,6 +560,14 @@ export interface HoverPoint {
   y: number;
 }
 
+/** A target's own label: its text, warning state and, optionally, a change cue and the status it is named for (styled by CSS). */
+export interface PlateReading {
+  text: string;
+  hot: boolean;
+  cue?: 'less' | 'more' | null;
+  target?: string | null;
+}
+
 export interface HeatSceneProps {
   geom: HeatSceneGeometry;
   model: HeatModel;
@@ -589,7 +597,7 @@ export interface HeatSceneProps {
    * D-061 (optional, inspection view only): replaces target k's label text and its warning state, e.g. "D5 TM5h 741°C"
    * hot at or over TM5h's 650 °C. Absent (every other caller): the labels are the default targetReading.
    */
-  plateReadings?: (sim: Simulation) => readonly { text: string; hot: boolean }[] | undefined;
+  plateReadings?: (sim: Simulation) => readonly PlateReading[] | undefined;
 }
 
 interface Handle {
@@ -778,7 +786,7 @@ export function HeatScene(props: HeatSceneProps) {
       const own = custom?.[k];
       // A custom reading's warning adds to the main tiles' and the end tile's, never replaces them.
       const overheated = temperature >= model.params.tileLimit || Boolean(own?.hot);
-      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text};
+      return {temperature, share: shares?.[k], endRatio, overheated, hot: overheated || (endRatio ?? 0) > 1, text: own?.text, cue: own?.cue ?? '', target: own?.target ?? ''};
     }) : [];
     // W7(b): in a narrow scene the target labels go compact ("D1 194°C"); the MW share and end-tile ratio stay in the
     // status lines beside the view.
@@ -787,7 +795,7 @@ export function HeatScene(props: HeatSceneProps) {
     const labels = layoutSceneLabels(
       // A plate whose outer end is behind the bean but whose face is in view: the leader starts from its visible part.
       p.geom.plates.map((pl, k) => occ.ends[k] && occ.ends[k] !== pl.outerEnd ? { ...pl, outerEnd: occ.ends[k]! } : pl),
-      occ.plates.map((hidden,k) => hidden && !roles[k]?.overheated),
+      occ.plates.map((hidden,k) => hidden && !roles[k]?.overheated && !roles[k]?.target),
       sliceTargets.filter((_, i) => occ.slice[i]),
       project,
       { width: w, height: hh },
@@ -798,10 +806,12 @@ export function HeatScene(props: HeatSceneProps) {
       const style = labelBoxStyle(plateBox);
       labelRefs.current.forEach((el,k) => {
         if (!el) return;
-        const {temperature, share, endRatio, hot, text} = roles[k]!;
+        const {temperature, share, endRatio, hot, text, cue, target} = roles[k]!;
         for (const node of [el, leaderRefs.current[k]]) {
           if (!node) continue;
           node.dataset.hot = String(hot);
+          node.dataset.cue = cue;
+          node.dataset.target = target;
           node.dataset.followed = String(p.followed != null && k + 1 === p.followed);
         }
         const id = p.geom.plates[k]!.id;

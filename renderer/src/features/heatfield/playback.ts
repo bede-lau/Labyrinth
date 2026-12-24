@@ -9,6 +9,8 @@ export type Speed = number;
 
 /** At most this many model steps per animation frame (a slow frame never stalls the page). */
 export const MAX_STEPS_PER_FRAME = 60;
+/** A slow or stalled frame counts as at most this much real time (s): the rest is dropped, never fast-forwarded. */
+export const MAX_FRAME_S = 0.25;
 /** React refresh interval while playing (ms). */
 export const UI_INTERVAL_MS = 100;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -71,8 +73,8 @@ export function usePlayback(sim: Simulation, initiallyPlaying: boolean, onUiTick
     const frame = (now: number) => {
       if (!alive) return;
       if (last !== null && !document.hidden) {
-        const r = stepsForFrame(acc, (now - last) / 1000, speedRef.current, dt);
-        acc = r.acc;
+        const r = stepsForFrame(acc, Math.min(MAX_FRAME_S, (now - last) / 1000), speedRef.current, dt);
+        acc = Math.min(MAX_FRAME_S, r.acc);
         sim.advance(r.steps);
       }
       last = now;

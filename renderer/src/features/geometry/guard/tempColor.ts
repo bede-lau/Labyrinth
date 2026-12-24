@@ -1,9 +1,9 @@
-// The Demo's temperature colours, for lay viewers: blue/teal when cool, yellow and orange approaching the 650 °C limit,
+// The temperature colours of the thermometers and the 3D model's weak-spot tiles, for lay viewers: blue/teal when cool, yellow and orange approaching the 650 °C limit,
 // red at and above it. Every stop is a token (a subset of plasmaMaterials.temperature, Turbo) that skips Turbo's greens,
 // so no temperature reads as a reassuring green. Tiles and thermometer fills carry an outline (DESIGN §7: a fill ramp).
-import { plasmaMaterials } from '../../design';
-import { hexToRgb, rgbToHex } from '../../design/color';
-import { TM5H_LIMIT_C } from './demoSim';
+import { plasmaMaterials } from '../../../design';
+import { hexToRgb, rgbToHex } from '../../../design/color';
+import { TM5H_LIMIT_C } from '../middleTarget';
 
 const T = plasmaMaterials.temperature;
 /** [°C, colour]: blue → sky → teal, a short step (300–330 °C) to yellow, then amber → orange → red at the limit → dark red. */

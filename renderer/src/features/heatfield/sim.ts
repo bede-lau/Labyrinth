@@ -120,6 +120,11 @@ export class Simulation {
     this.changed();
   }
 
+  /** Tell the listeners that something drawn with this simulation changed, without a time step (also while paused). */
+  refresh(): void {
+    this.changed();
+  }
+
   /** Switch the field adjustment (control coil) of diverter k; takes effect at the current model time. */
   setCoil(k: number, on: boolean): void {
     if (Boolean(this.target.coils[k]) === on) return;

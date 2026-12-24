@@ -12,7 +12,6 @@ import type { LiveStatus } from '../lib/liveStatus';
 // rendering; the forecast marker also reads the shared live status to prove there is one poller for the shell and views.
 const boom = vi.hoisted(() => ({ spatial: false, locate: false }));
 vi.mock('../features/geometry/GeometryView', () => ({ GeometryView: () => { if (boom.locate) throw new Error('geometry unavailable'); return <p>view:locate</p>; } }));
-vi.mock('../features/demo/DemoView', () => ({ DemoView: () => <p>view:demo</p> }));
 vi.mock('../features/forecast/ForecastView', async () => {
   const { useLiveStatus } = await import('../lib/liveStatus');
   return {
@@ -79,19 +78,19 @@ afterEach(() => {
 
 // --------------------------------------------------------------------------------------------- A1 navigation
 
-test('an unknown route opens the Demo (the default view)', async () => {
+test('an unknown route opens the W7-X Model (the default view)', async () => {
   history.replaceState(null, '', '#/unknown');
   render(<App />);
-  await waitFor(() => expect(location.hash).toBe('#/demo'));
-  expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Demo');
+  await waitFor(() => expect(location.hash).toBe('#/locate'));
+  expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('W7-X Model');
   expect(screen.queryByRole('contentinfo')).toBeNull();
 });
 
-test('A1 five keyboard-accessible views, current page and route announcements', async () => {
+test('A1 four keyboard-accessible views, current page and route announcements', async () => {
   const user = userEvent.setup();
   render(<App />);
   const links = within(screen.getByRole('navigation', {name: 'Views'})).getAllByRole('link');
-  expect(navLabels()).toEqual(['Demo', 'W7-X Model', 'Advance plasma', 'Forecast replay', 'Spatial parallelism']);
+  expect(navLabels()).toEqual(['W7-X Model', 'Advance plasma', 'Forecast replay', 'Spatial parallelism']);
   for (const [i, route] of ROUTES.entries()) {
     links[i]!.focus();
     await user.keyboard('{Enter}');
@@ -107,27 +106,26 @@ test('A1 five keyboard-accessible views, current page and route announcements', 
 
 test('A6 every route declares its data source and the nav prints the non-replay ones', () => {
   expect(ROUTES.map((r) => [r.id, r.source])).toEqual([
-    ['demo', 'model'], ['locate', 'model'], ['advance', 'live'], ['forecast', 'replay'], ['spatial', 'replay'],
+    ['locate', 'model'], ['advance', 'live'], ['forecast', 'replay'], ['spatial', 'replay'],
   ]);
   render(<App />);
   const sources = navLinks().map((l) => l.querySelector('.shell-nav__source')?.textContent ?? null);
-  expect(sources).toEqual([sourceLabel('model'), sourceLabel('model'), sourceLabel('live'), null, null]);
+  expect(sources).toEqual([sourceLabel('model'), sourceLabel('live'), null, null]);
   expect(sources[0]).toBe('illustrative model');
-  expect(sources[1]).toBe('illustrative model');
-  expect(sources[2]).toBe('GX run · gated');
+  expect(sources[1]).toBe('GX run · gated');
   expect(screen.queryByText('replay', { selector: '.shell-nav__source' })).toBeNull();
 });
 
-test('A1 navigation reaches all five views by keyboard and the URL hash names the view', async () => {
+test('A1 navigation reaches all four views by keyboard and the URL hash names the view', async () => {
   const user = userEvent.setup();
   render(<App />);
 
-  // Empty hash is normalised to the default view: the Demo, first in the nav.
-  expect(location.hash).toBe('#/demo');
-  expect(screen.getByText('view:demo')).toBeInTheDocument();
+  // Empty hash is normalised to the default view: the W7-X Model, first in the nav.
+  expect(location.hash).toBe('#/locate');
+  expect(screen.getByText('view:locate')).toBeInTheDocument();
 
   const links = navLinks();
-  expect(links.map((l) => l.getAttribute('href'))).toEqual(['#/demo', '#/locate', '#/advance', '#/forecast', '#/spatial']);
+  expect(links.map((l) => l.getAttribute('href'))).toEqual(['#/locate', '#/advance', '#/forecast', '#/spatial']);
   expect(links.map((l) => l.getAttribute('href'))).toEqual(ROUTES.map((r) => `#/${r.id}`));
   expect(links[0]).toHaveAttribute('aria-current', 'page');
   // Keyboard: Tab past the skip link to the nav, then through each link + Enter.
@@ -159,8 +157,8 @@ test('A1 navigation reaches all five views by keyboard and the URL hash names th
   act(() => {
     location.hash = '#/nope';
   });
-  await waitFor(() => expect(screen.getByText('view:demo')).toBeInTheDocument());
-  expect(location.hash).toBe('#/demo');
+  await waitFor(() => expect(screen.getByText('view:locate')).toBeInTheDocument());
+  expect(location.hash).toBe('#/locate');
 });
 
 test('visited tabs retain their mounted view until the shell is reloaded', async () => {
@@ -189,7 +187,6 @@ test('visited tabs retain their mounted view until the shell is reloaded', async
   // The reload opens the last route visited (Spatial parallelism) and mounts nothing else.
   expect(screen.getByText('view:spatial')).not.toBe(markers.get('spatial'));
   expect(screen.queryByText('view:locate')).toBeNull();
-  expect(screen.queryByText('view:demo')).toBeNull();
   expect(screen.queryByText('view:forecast')).toBeNull();
   expect(screen.queryByText('view:advance')).toBeNull();
 });
@@ -215,11 +212,11 @@ test('A1 a route change is announced and moves focus to the view, unless the key
 
   // Keyboard on a nav link: the announcement is made and focus stays on the link (Tab continues along the nav).
   const links = navLinks();
-  links[4]!.focus();
+  links[3]!.focus();
   await user.keyboard('{Enter}');
   await waitFor(() => expect(announcer).toHaveTextContent('Spatial parallelism view'));
   expect(screen.getByText('view:spatial')).toBeInTheDocument();
-  expect(links[4]).toHaveFocus();
+  expect(links[3]).toHaveFocus();
 });
 
 test('DS-5 the active nav tab is centred inside the nav scroller (the page is never scrolled) and hidden edges are flagged', async () => {
@@ -229,9 +226,9 @@ test('DS-5 the active nav tab is centred inside the nav scroller (the page is ne
   const scroller = screen.getByRole('navigation', { name: 'Views' }).querySelector<HTMLElement>('.shell-nav__scroll')!;
   expect(scroller).not.toBeNull();
   const links = navLinks();
-  // Five 122 px tabs inside a 215 px scroller.
+  // Four 122 px tabs inside a 215 px scroller.
   Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 215 });
-  Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 610 });
+  Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 488 });
   scroller.getBoundingClientRect = () => ({ left: 0, width: 215 }) as DOMRect;
   links.forEach((l, i) => {
     l.getBoundingClientRect = () => ({ left: i * 122 - scroller.scrollLeft, width: 122 }) as DOMRect;
@@ -244,19 +241,16 @@ test('DS-5 the active nav tab is centred inside the nav scroller (the page is ne
     await waitFor(() => expect(screen.getByText(`view:${id}`)).toBeInTheDocument());
   };
   // The edge cue is state set from the scroll effect: it lands one render after the view (waited for, not raced).
-  await go('locate'); // 122 − (215 − 122) / 2 = 75.5, rounded
+  await go('advance'); // 122 − (215 − 122) / 2 = 75.5, rounded
   expect(scroller.scrollLeft).toBe(76);
   await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
-  await go('advance'); // 244 − (215 − 122) / 2 = 197.5, rounded
+  await go('forecast'); // 244 − (215 − 122) / 2 = 197.5, rounded
   expect(scroller.scrollLeft).toBe(198);
   await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
-  await go('forecast'); // 366 − (215 − 122) / 2 = 319.5, rounded
-  expect(scroller.scrollLeft).toBe(320);
-  await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'both'));
-  await go('spatial'); // 488 − (215 − 122) / 2, clamped to 610 − 215
-  expect(scroller.scrollLeft).toBe(395);
+  await go('spatial'); // 366 − (215 − 122) / 2, clamped to 488 − 215
+  expect(scroller.scrollLeft).toBe(273);
   await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'start'));
-  await go('demo'); // first tab: back at 0, only the end is hidden
+  await go('locate'); // first tab: back at 0, only the end is hidden
   expect(scroller.scrollLeft).toBe(0);
   await waitFor(() => expect(scroller).toHaveAttribute('data-fade', 'end'));
   // A manual swipe updates the edge cue as well.
@@ -520,7 +514,6 @@ test('A3 a view that throws shows the named error panel inside the shell, and na
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Could not load artifacts/spatial.json' })).toBeInTheDocument());
   // Every route names the file its view reads.
   expect(ROUTES.map((r) => [r.id, r.files])).toEqual([
-    ['demo', ['artifacts/heatfield.json']],
     ['locate', ['artifacts/geometry.json', 'artifacts/heatfield.json']],
     ['advance', ['/api/live/status', 'artifacts/transport.json']],
     ['forecast', ['artifacts/forecast.json']],
@@ -566,11 +559,11 @@ test('FE2-1 a view that fails to render during a billing risk leaves the Termina
   expect(sessionBar()).toBeNull();
 });
 
-test.each(['transport', 'validation', 'budget', 'heat', 'nope'])('retired or unknown route %s returns to the Demo', async (id) => {
+test.each(['transport', 'validation', 'budget', 'heat', 'nope'])('retired or unknown route %s returns to the W7-X Model', async (id) => {
   history.replaceState(null, '', '#/' + id);
   render(<App />);
-  await waitFor(() => expect(location.hash).toBe('#/demo'));
-  expect(screen.getByText('view:demo')).toBeInTheDocument();
+  await waitFor(() => expect(location.hash).toBe('#/locate'));
+  expect(screen.getByText('view:locate')).toBeInTheDocument();
 });
 
 test('the shared header strip and provenance legend are absent on each tab', async () => {
@@ -591,18 +584,21 @@ test('the shell mounts the live panel with shellAnnouncesDanger, so the billing 
   expect(screen.getByTestId('advance-props')).toHaveTextContent('shellAnnouncesDanger:true');
 });
 
-test('A7 the Demo is the default view and the first item in the nav (owner request: a simple demonstration first)', () => {
-  expect(DEFAULT_ROUTE).toBe('demo');
-  expect(ROUTES[0]).toMatchObject({ id: 'demo', label: 'Demo', source: 'model' });
+test('A7 the W7-X Model is the default view and the first item in the nav; the Demo tab is gone and its old link opens it (D-065)', async () => {
+  expect(DEFAULT_ROUTE).toBe('locate');
+  expect(ROUTES[0]).toMatchObject({ id: 'locate', label: 'W7-X Model', source: 'model' });
+  history.replaceState(null, '', '#/demo');
   render(<App pollMs={60_000} />);
-  expect(navLinks()[0]).toHaveAttribute('href', '#/demo');
+  expect(navLinks()[0]).toHaveAttribute('href', '#/locate');
   expect(navLinks()[0]).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByText('view:demo')).toBeInTheDocument();
+  expect(navLinks().map((l) => l.textContent).join()).not.toMatch(/Demo/);
+  await waitFor(() => expect(location.hash).toBe('#/locate'));
+  expect(screen.getByText('view:locate')).toBeInTheDocument();
 });
 
 // --------------------------------------------------------------------------------------------- QA pass (newcomer)
 
-test.each([['#/demo/', 'demo'], ['#/forecast/', 'forecast'], ['#/locate/', 'locate']] as const)(
+test.each([['#/forecast/', 'forecast'], ['#/locate/', 'locate']] as const)(
   'S7 a trailing slash (%s) opens that view and the hash is normalised',
   async (hash, id) => {
     history.replaceState(null, '', hash);
@@ -626,11 +622,11 @@ test('S10 each non-replay source label under a tab explains itself in plain word
   render(<App pollMs={60_000} />);
   // On the link itself, so the hint still shows on phones, where the source line is visually hidden.
   const links = navLinks();
-  expect(links.map((l) => l.getAttribute('title'))).toEqual([sourceHint('model'), sourceHint('model'), sourceHint('live'), null, null]);
+  expect(links.map((l) => l.getAttribute('title'))).toEqual([sourceHint('model'), sourceHint('live'), null, null]);
   expect(sourceHint('model')).toMatch(/not measured W7-X data/);
   expect(sourceHint('live')).toMatch(/Nothing starts without your confirmation/);
   // The tooltip does not change what the link is called.
-  expect(navLinks()[1]).toHaveAccessibleName('W7-X Model illustrative model');
+  expect(navLinks()[0]).toHaveAccessibleName('W7-X Model illustrative model');
 });
 
 test('S2-S4 the header layout bands never hide a tab: the tabs get their own row, then wrap, instead of scrolling', () => {

@@ -5,8 +5,9 @@ import { sampleRZ, toXYZ } from '../heatfield/scene';
 import { plasmaMaterials } from '../../design/tokens';
 import { EVENT_DIVERTORS } from '../heatfield/event';
 import { dcCoilCurrentsKA } from './fieldChange';
-import { tm5hLoopOf } from './tm5hLoop';
-import { TM5H_LIMIT_C } from './middleTarget';
+import { tm5hLoopOf } from './tm5hLoopSim';
+import { CC_ON_A } from './tm5hLoop';
+import { tempColor } from './guard/tempColor';
 
 // Sub-bin maximum of the parabola through the three hottest adjacent samples.
 export function peakOffset(values: ArrayLike<number>, peak: number) {
@@ -179,6 +180,9 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
     return marker;
   });
   const coilOn = new T.Color(plasmaMaterials.tracer);
+  // D-065: in the ECRH scenario a lit coil shows its current's direction, in the field-change layer's two colours.
+  const coilPlus = new T.Color(plasmaMaterials.fieldChange.at(-1)!), coilMinus = new T.Color(plasmaMaterials.fieldChange[0]!);
+  const weakSpot = new T.Color();
   return {
     group,
     /** The schematic control coil drawn behind each target, in the targets' order. */
@@ -195,12 +199,12 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
       // Only once the plasma is started: before it the sample is the run's coils-off starting state, not the plasma's.
       const ratio = sim.event?.started ? sim.event.sample.ratio : undefined;
       const margin = sim.event?.p.loopMargin ?? 0.9;
-      const cap = sim.event?.p.coilCurrentMax ?? TM5H_COIL_CAP_KA;
+      const cap = tm5h ? CC_ON_A / 1000 : sim.event?.p.coilCurrentMax ?? TM5H_COIL_CAP_KA;
       targets.forEach(({ bank, frameMat, tiles, loadsAtTiles, coil, coilMat, edgeTile }, k) => {
         bank.visible = visible?.[k] !== false;
         const glow = coilGlow(icc?.[k], cap);
         coil.userData.glow = glow;
-        coilMat.color.copy(steel).lerp(coilOn, glow);
+        coilMat.color.copy(steel).lerp(tm5h ? (icc![k]! > 0 ? coilPlus : coilMinus) : coilOn, glow);
         if (edgeTile) {
           const r = ratio?.[k]?.[0];
           edgeTile.mesh.visible = r !== undefined;
@@ -209,12 +213,13 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
           edgeTile.mesh.userData.ratio = r;
         }
         const peakTile = sim.peakTileC(k);
-        // The bank rim makes a narrow hot footprint visible from across the torus. D-061: in the ECRH scenario the rim
-        // shows the module's upper-unit TM5h instead (graphite → amber as it warms, the warning colour only near 650 °C).
-        // A main tile near or over its own limit still wins (the 1200 °C warning).
-        if (tm5hTemps && peakTile < 0.85 * tileLimit) {
-          const shade = tileWarmth(tm5hTemps[k]!, Tcool, TM5H_LIMIT_C);
-          frameMat.color.copy(steel).lerp(warm, shade.warm).lerp(hot, shade.hot);
+        // The bank rim makes a narrow hot footprint visible from across the torus. D-065: in the ECRH scenario the rim and
+        // the middle tiles show the module's upper-unit TM5h (the middle tile) in the thermometers' colours. A main tile
+        // near or over its own limit still wins (the 1200 °C warning).
+        const showTm5h = tm5hTemps !== undefined && peakTile < 0.85 * tileLimit;
+        if (showTm5h) {
+          weakSpot.set(tempColor(tm5hTemps[k]!));
+          frameMat.color.copy(weakSpot);
         } else frameMat.color.copy(steel).lerp(hot, T.MathUtils.smoothstep(peakTile, 0.85 * tileLimit, tileLimit));
         let peak = -Infinity,
           peakIndex = 0;
@@ -226,6 +231,7 @@ export function buildTargets(T: Three, art: HeatfieldArtifact) {
           const shade = tileWarmth(temp, Tcool, tileLimit);
           m.color.copy(dark).lerp(warm, shade.warm);
           m.color.lerp(hot, shade.hot);
+          if (showTm5h && Math.abs(i - (count - 1) / 2) <= 1) m.color.copy(weakSpot);
           if (load > peak) {
             peak = load;
             peakIndex = i;

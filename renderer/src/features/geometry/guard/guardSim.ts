@@ -1,13 +1,14 @@
-// The Demo view's simulation: a standalone TM5h controller (tm5hLoop.ts) on a plain clock, for a non-physicist audience.
-// No physics here: every equation is tm5hLoop.ts's (tm5hSteady, the exact relaxation, the loop's rule). This module only
-// pins the scenario (W7-X ECRH 3.6 MW), adds the two switches (heating on/off, control loop on/off) and keeps a trace.
-import { ECRH_HEATING_MW } from '../geometry/heatedEdge';
-import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_EMC3_UNIT_MW, TM5H_LIMIT_C, TM5H_RATING_MW_M2, W7X_DIVERTOR_UNITS } from '../geometry/middleTarget';
-import { CC_ON_A, CC_PATTERN, GAO_ECRH_MW, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, Tm5hController, UNIT_IDS, sharesAt, tm5hOnsetMW, tm5hSteady } from '../geometry/tm5hLoop';
+// The control panel's simulation in the W7-X ECRH 3.6 MW scenario (D-065; the former Demo's, unchanged physics): the TM5h
+// controller (tm5hLoop.ts) with the two switches (heating, control loop), the plain-word status, the countdown and a trace.
+// No physics here: every equation is tm5hLoop.ts's. In the view it rides on the 3D model's clock (tm5hLoopSim.ts), so the
+// switches, thermometers, chart and 3D scene all read this one state.
+import { ECRH_HEATING_MW } from '../heatedEdge';
+import { TM5H_EMC3_PEAK_MW_M2, TM5H_EMC3_PEAK_RANGE_MW_M2, TM5H_EMC3_UNIT_MW, TM5H_LIMIT_C, TM5H_RATING_MW_M2, W7X_DIVERTOR_UNITS } from '../middleTarget';
+import { CC_ON_A, CC_PATTERN, GAO_ECRH_MW, SHARES_TRIM, SHARES_TRIM_CC, TIME_ACCEL, TM5H_TAU_S, Tm5hController, UNIT_IDS, sharesAt, tm5hOnsetMW, tm5hSteady } from '../tm5hLoop';
 
 export { CC_ON_A, ECRH_HEATING_MW, GAO_ECRH_MW, TIME_ACCEL, TM5H_LIMIT_C, TM5H_RATING_MW_M2, TM5H_TAU_S, UNIT_IDS };
 
-export type DemoStatus = 'overheating' | 'recovering' | 'warning' | 'protected' | 'safe' | 'cooling';
+export type GuardStatus = 'overheating' | 'recovering' | 'warning' | 'protected' | 'safe' | 'cooling';
 
 export interface LoopEvent {
   /** Experiment time (s) of the switch. */
@@ -20,7 +21,16 @@ export interface TracePoint {
   t: number;
   /** Hottest divertor now, °C. */
   hottestC: number;
+  /** Its forecast settled value with the coil current in force, °C. */
+  forecastC: number;
+  /** Control-coil current, A. */
+  icc: number;
 }
+
+/** For a few seconds after a switch: does a divertor now get less or more heat (null: about the same)? */
+export type HeatChangeCue = 'less' | 'more' | null;
+/** The smallest change in a divertor's power, as a fraction of the largest, that earns a change cue. */
+const CUE_MIN_CHANGE = 0.08;
 
 /** "Divertor 5 (top)": the plain name of unit u (share order 1l..5l, 1u..5u). */
 export function unitName(u: number): string {
@@ -37,9 +47,14 @@ const argmax = (v: ArrayLike<number>) => {
 export const TRACE_STEP_S = 1;
 export const TRACE_MAX = 3600;
 
-export class DemoSim {
+export class GuardSim {
   readonly Tcool: number;
+  /** The intrinsic radiated fraction: the scenario's reference (the widest stream, the How it works numbers). */
   readonly fRad: number;
+  /** The radiated fraction now (the 3D model's live f, which seeding raises); fRad unless the view sets it. */
+  f: number;
+  /** Each unit's power (MW) just before the last switch, while its change cues show. */
+  private before: number[] | null = null;
   ctl: Tm5hController;
   heating = true;
   /** Experiment times (s) at which the user switched the control loop on. */
@@ -50,7 +65,7 @@ export class DemoSim {
 
   constructor(Tcool: number, fRad: number, opts: { heating?: boolean; loop?: boolean } = {}) {
     this.Tcool = Tcool;
-    this.fRad = fRad;
+    this.fRad = this.f = fRad;
     this.ctl = new Tm5hController(Tcool);
     this.restart(opts.heating ?? true, opts.loop ?? false);
   }
@@ -59,15 +74,17 @@ export class DemoSim {
   restart(heating: boolean = this.heating, loop: boolean = this.ctl.loop): void {
     this.ctl = new Tm5hController(this.Tcool);
     this.heating = heating;
+    this.f = this.fRad; // seeding ends with the run
     this.loopOnTimes = [];
     this.loopEvents = [];
-    this.trace = [{ t: 0, hottestC: this.Tcool }];
+    this.before = null;
+    this.trace = [this.sample()];
     if (loop) this.setLoop(true);
   }
 
   /** Power to the divertors (MW): P_SOL = P_heat (1 − f_rad) with heating on, 0 with it off. */
   get pSol(): number {
-    return this.heating ? ECRH_HEATING_MW * (1 - this.fRad) : 0;
+    return this.heating ? ECRH_HEATING_MW * (1 - this.f) : 0;
   }
 
   /** The largest power one divertor takes in this scenario (MW): heating on, loop off, the hottest unit's share. */
@@ -111,14 +128,18 @@ export class DemoSim {
     this.advance(wallS * TIME_ACCEL);
   }
 
+  private sample(): TracePoint {
+    return { t: this.ctl.t, hottestC: Math.max(...this.ctl.T), forecastC: Math.max(...this.forecast()), icc: this.ctl.icc };
+  }
+
   private record(): void {
-    this.trace.push({ t: this.ctl.t, hottestC: Math.max(...this.ctl.T) });
+    this.trace.push(this.sample());
     if (this.trace.length > TRACE_MAX) this.trace.splice(0, this.trace.length - TRACE_MAX);
   }
 
   /**
    * The control-loop switch: the loop decides at once and the coil current takes the command at once, also while paused
-   * (the coils' ≈ 25 ms ramp is shorter than a frame; D-061's Tm5hLoopSim.setLoop does the same for loop off).
+   * (the coils' ≈ 25 ms ramp is shorter than a frame; as Tm5hLoopSim).
    */
   setLoop(on: boolean): void {
     if (this.ctl.loop === on) return;
@@ -154,6 +175,24 @@ export class DemoSim {
     return this.shares().map((s) => (s * this.pSol) / UNIT_IDS.length);
   }
 
+  /** Remember the powers in force, just before a switch; cues() compares against them until clearCues(). */
+  markCues(): void {
+    this.before = this.unitPowersMW();
+  }
+
+  clearCues(): void {
+    this.before = null;
+  }
+
+  /** Which units now get less or more heat than before the last switch (undefined: no switch to compare with). */
+  cues(): HeatChangeCue[] | undefined {
+    const before = this.before;
+    return before ? this.unitPowersMW().map((p, u) => {
+      const d = (p - before[u]!) / this.maxUnitPowerMW;
+      return d <= -CUE_MIN_CHANGE ? 'less' : d >= CUE_MIN_CHANGE ? 'more' : null;
+    }) : undefined;
+  }
+
   /** Control-coil current per module (A): the n = 2 pattern times the current in force. */
   coilCurrentsA(): number[] {
     return CC_PATTERN.map((c) => c * this.ctl.icc);
@@ -165,7 +204,7 @@ export class DemoSim {
   }
 
   /** The plain-words state the banner shows. */
-  status(): DemoStatus {
+  status(): GuardStatus {
     if (this.hottest().tempC >= TM5H_LIMIT_C) {
       // Over the limit, but every unit is forecast to settle under it (coils on, or heating off): it is coming back down.
       return Math.max(...this.forecast()) < TM5H_LIMIT_C ? 'recovering' : 'overheating';
@@ -185,7 +224,7 @@ export class DemoSim {
    * The unit the banner names for a status (null when it names none): when warning, the unit that crosses 650 °C first (the
    * one the countdown and the chart's dot time), else the hottest now.
    */
-  bannerUnit(status: DemoStatus = this.status()): number | null {
+  bannerUnit(status: GuardStatus = this.status()): number | null {
     if (status === 'warning') return this.limitCrossing()?.unit ?? this.forecastHottestUnit();
     if (status === 'overheating' || status === 'recovering') return this.hottest().unit;
     return null;
@@ -233,7 +272,7 @@ function unitLoad(pSol: number, shares: ArrayLike<number>): number {
  * The numbers the "How it works" tab states, computed from the same functions the simulation runs (never typed in):
  * the settled hottest unit with the loop off and on, and across the 2.5–3.5 MW/m² reading of the tile load.
  */
-export function demoNumbers(Tcool: number, fRad: number) {
+export function guardNumbers(Tcool: number, fRad: number) {
   const pSol = ECRH_HEATING_MW * (1 - fRad);
   const hot = (shares: ArrayLike<number>, peak?: number) => Math.max(...tm5hSteady(pSol, shares, Tcool, peak));
   const band = (shares: ArrayLike<number>) => TM5H_EMC3_PEAK_RANGE_MW_M2.map((pk) => hot(shares, pk)) as [number, number];

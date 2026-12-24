@@ -1,7 +1,7 @@
 // Hash routes in rail order.
 import type { ArtifactId } from '../lib/artifacts';
 
-export type RouteId = 'demo' | 'locate' | 'advance' | 'forecast' | 'spatial';
+export type RouteId = 'locate' | 'advance' | 'forecast' | 'spatial';
 
 export interface RouteDef {
   id: RouteId;
@@ -19,8 +19,7 @@ export interface RouteDef {
 const artifactFile = (id: ArtifactId) => `artifacts/${id}.json`;
 
 export const ROUTES: readonly RouteDef[] = [
-  // The owner's demonstration for a non-physics audience: two switches, a schematic and thermometers (the default view).
-  { id: 'demo', label: 'Demo', source: 'model', files: [artifactFile('heatfield')] },
+  // First and default (D-065): the former Demo's controls and read-outs live on the W7-X model itself.
   { id: 'locate', label: 'W7-X Model', source: 'model', files: [artifactFile('geometry'), artifactFile('heatfield')] },
   // D-049: the live GX run (gated by the budget guard; nothing launches without confirmation), re-mounted.
   // D-050: Validation, Budget and Heat & field removed from the nav on the owner's decision.
@@ -43,7 +42,7 @@ export function sourceHint(source: RouteDef['source']): string {
       : 'Saved results from earlier runs, played back.';
 }
 
-export const DEFAULT_ROUTE: RouteId = 'demo';
+export const DEFAULT_ROUTE: RouteId = 'locate';
 
 export function hrefFor(id: RouteId): string {
   return `#/${id}`;

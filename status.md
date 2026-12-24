@@ -1,11 +1,18 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-22 on branch `control-loop-hysteresis` (`origin/control-loop-hysteresis` is behind the local branch; not merged into `main`).
+> Last updated 2026-12-24 on branch `control-loop-hysteresis` (not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-24: D-065 — the Demo tab merged into the W7-X Model
+- Owner: "remove that tab … everything merged onto the model of W7X. Make sure nothing is changed except for the model".
+- The W7-X Model tab is first and default and opens on the former Demo's control panel round the 3D model; `#/demo` opens it. The flat
+  schematic is gone, the other controls and sources are under "Model detail". Physics unchanged (tested against the stand-alone run).
+- New: `geometry/guard/` (panel, read-outs, simulation), `geometry/tm5hLoopSim.ts`; the heating switch drains and refills the 3D plasma.
+- Checks: see tasks 01, 09 and 10 VERIFY.md. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
 
 ### 2026-12-22: D-064 — unused code removed
 - Owner: "remove half the code but still make it possible to run; remove as much useless code as you can". 73,555 → about 64,550 lines

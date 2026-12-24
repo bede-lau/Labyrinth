@@ -26,6 +26,9 @@
 //    UNSEEDED split at the same moment (full error-field correction, e ≡ 1, the same coils, the intrinsic fRad), not
 //    against the largest plate now. So a plate that the uncorrected error field feeds more glows brighter, one that loses
 //    glows dimmer, and seeding and detachment dim every plate. Unseeded with full correction this is the old scaling.
+//  - W7-X ECRH scenario (D-065): the amounts (ions, their glow, the catchers) follow each drawn divertor's power from the
+//    MEASURED unit shares (Tm5hLoopSim.drawnPowers), not the model's own error field, so the streams agree with the
+//    thermometers; the paths and speeds stay the model's.
 // Simplified for the drawing: each leg is cut at the stagnation plane, which is only a few metres along the field
 // instead of the model's ~200 m connection length that winds round the island. φ is taken as linear in the parallel
 // distance along the leg. Only ions are drawn, without gyration or drifts.
@@ -35,6 +38,7 @@ import { liftedPoint } from '../heatfield/scene';
 import type { Simulation } from '../heatfield/sim';
 import type { HeatfieldArtifact } from '../heatfield/types';
 import { fieldLineAtlas, labelThrough } from './particleTracks';
+import { tm5hLoopOf } from './tm5hLoopSim';
 
 type Three = typeof import('three');
 
@@ -264,7 +268,8 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     slowdown = UNIT_SECONDS / (p.connectionLength / csRef);
 
     // Legs: both sides of every fed plate, out to the stagnation planes halfway to the neighbours.
-    const flux = Array.from({ length: n }, (_, k) => (edge.shares[k]! > MIN_MW && edge.Tt[k]! > 0 ? edge.Gamma[k]! : 0));
+    const measured = tm5hLoopOf(sim)?.drawnPowers();
+    const flux = measured ?? Array.from({ length: n }, (_, k) => (edge.shares[k]! > MIN_MW && edge.Tt[k]! > 0 ? edge.Gamma[k]! : 0));
     const most = Math.max(...flux);
     const stock = flux.map((g, k) => (g > 0 ? g / cs(edge.Tt[k]!) : 0)); // Γ·L/c_s, per unit L
     const refStock = Array.from(ref.Tt, (tt, k) => (ref.shares[k]! > MIN_MW && tt > 0 ? ref.Gamma[k]! / cs(tt) : 0));
@@ -283,9 +288,9 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
       const before = phi - wrap(phi - prev[0]) / 2; // stagnation behind the plate (−φ side)
       const after = phi + wrap(next[0] - phi) / 2; // stagnation ahead of it (+φ side)
       const w = flux[k]! / most;
-      const inventory = Math.min(1, stock[k]! / fullest);
+      const inventory = measured ? measured[k]! : Math.min(1, stock[k]! / fullest);
       const active = SLOTS * inventory;
-      const energy = Math.min(1, perIon(edge.Tt[k]!) / hottest);
+      const energy = measured ? 0.3 + 0.7 * measured[k]! : Math.min(1, perIon(edge.Tt[k]!) / hottest);
       const found = labelThrough(atlas!, strike[k]!, phi);
       const label = Number.isFinite(found) ? found : wrap(strike[k]! - model.iota * phi);
       legs.push({ name: `SOL to D${k + 1} (from D${prev[1] + 1} side)`, divertor: k, phiStagnation: before, phiPlate: phi, weight: w, energy, inventory, active });
@@ -350,7 +355,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     for (let k = 0; k < n; k++) {
       const v = liftedPoint(art, lcfs, strike[k]!, wrap(model.phiK[k]!), SOL_LIFT);
       pos.setXYZ(k, v[0], v[1], v[2]);
-      const b = share > MIN_MW && edge.shares[k]! > MIN_MW ? Math.min(1, 0.15 + 0.6 * (plate(edge, k) / share)) : 0;
+      const b = measured ? 0.7 * measured[k]! : share > MIN_MW && edge.shares[k]! > MIN_MW ? Math.min(1, 0.15 + 0.6 * (plate(edge, k) / share)) : 0;
       col.setXYZ(k, warm.r * b, warm.g * b, warm.b * b);
     }
     pos.needsUpdate = col.needsUpdate = true;
@@ -374,8 +379,10 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact) {
     },
     /** Display time over real time: how much the flow is slowed down (the 30 eV display reference, the model's L_c). */
     slowdown: () => slowdown,
-    update(sim: Simulation, visible: boolean) {
+    /** still: hide the moving ions (reduced motion); the paths and the catchers' glow stay. */
+    update(sim: Simulation, visible: boolean, still = false) {
       group.visible = visible;
+      comets.visible = !still;
       if (!visible) return; // the clocks keep their phase; they catch up on the next shown frame
       update(sim);
     },

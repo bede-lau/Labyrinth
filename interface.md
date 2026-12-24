@@ -169,10 +169,10 @@ Advance plasma also reads the geometry artifact to illustrate the two planned GX
   (a danger leads with `billing-risk` and drops "Replay · $0"), `playableSavedRunId` (needs `qualified === true` and a well-formed id), `fallbackCause`.
   `src/design/designDoc.test.ts` reads `LiveMode`, the `LiveState` statuses and the `LiveDanger` kinds from these files as text: a new one must also go into DESIGN.md §5.
 
-**Routes** (`renderer/src/shell/routes.ts`): hash routes `#/demo` (default), `#/locate`, `#/advance`, `#/forecast`, `#/spatial`.
+**Routes** (`renderer/src/shell/routes.ts`): hash routes `#/locate` (default), `#/advance`, `#/forecast`, `#/spatial`; any other hash, the retired `#/demo` included, opens the default (D-065).
 
 **Feature views** (one folder each under `renderer/src/features/`, export names fixed so the shell can wire them):
-`geometry/GeometryView`, `demo/DemoView`, `live-gx/LiveView`, `forecast/ForecastView`, `spatial/SpatialView`.
+`geometry/GeometryView` (its control panel is `geometry/guard/`, driven by `geometry/tm5hLoopSim.ts`), `live-gx/LiveView`, `forecast/ForecastView`, `spatial/SpatialView`.
 WebGL/Plotly sit behind thin adapters (`FluxScene.tsx`, `PlotlyChart.tsx`) that lazy-import `plotly.js-dist-min` / `three`; jsdom tests cover the data→props logic in each folder's `model.ts`.
 
 **Design system** — import only from `renderer/src/design` (`index.ts`): tokens (`tokens.ts` is the *only* place colour values are written; `tokens.css` and DESIGN.md §12 are **generated**:

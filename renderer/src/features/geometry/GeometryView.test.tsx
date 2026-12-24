@@ -152,7 +152,7 @@ test('G8 the header GPU assignments popup switches the scene and the inset by ke
   const g = geometryFixture();
   serve(g);
   const user = userEvent.setup();
-  history.replaceState(null, '', '#/locate'); // the default view is now the Demo
+  history.replaceState(null, '', '#/locate'); // the W7-X Model view
   render(<App />);
   const header = within(screen.getByRole('banner'));
   const trigger = await header.findByRole('button', { name: 'GPU assignments' });
@@ -643,47 +643,91 @@ test('G13 the Seeding (model) lever sits beside the error-field correction: enab
   expect(radio('Off')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('G14 W7-X ECRH 3.6 MW: the paragraph, the TM5h loop section instead of the lever table, the correction locked to the loop on Trim only, D1–D5 reading TM5h, and the Control loop switch driving the TM5h loop', async () => {
+test('G14 W7-X ECRH 3.6 MW: the control panel round the 3D model, running from cold by itself; its two switches drive the TM5h loop and the heating; everything else is under Model detail', async () => {
   serve(JSON.parse(readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8')));
-  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} />);
+  render(<GeometryContent g={geometryFixture()} assignmentsAnchor={null} initialScenario="ecrh" />);
   const user = userEvent.setup();
-  await user.click(within(await screen.findByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X ECRH 3.6 MW' }));
-  expect(screen.getByTestId('heating-scenario')).toHaveAttribute('data-scenario', 'ecrh');
+  const loop = await screen.findByRole('switch', { name: 'Control loop' });
+  const heating = screen.getByRole('switch', { name: 'Heating power' });
+  // One of each: the panel's switches are the view's only ones, and it needs no Start.
+  expect(screen.getAllByRole('switch', { name: /Control loop|Heating/ })).toEqual([heating, loop]);
+  expect(heating).toHaveAttribute('aria-checked', 'true');
+  expect(loop).toHaveAttribute('aria-checked', 'false');
+  expect(screen.queryByRole('button', { name: 'Start the plasma' })).toBeNull();
+  expect(screen.getByTestId('guard-banner')).toHaveAttribute('data-status', 'warning');
+  expect(screen.getAllByTestId(/^guard-thermo-/)).toHaveLength(10);
+  // The 3D model and its layer buttons are in the panel; the rest is collapsed under it.
+  const detail = document.querySelector<HTMLDetailsElement>('details.guard-detail')!;
+  expect(detail.open).toBe(false);
+  expect(screen.getByRole('tabpanel', { name: 'W7-X model' })).toContainElement(screen.getByRole('group', { name: 'Scene layers' }));
+  for (const id of ['ecrh-intro', 'tm5h-loop', 'heating-scenario', 'correction-locked-note']) expect(detail).toContainElement(screen.getByTestId(id));
   const intro = screen.getByTestId('ecrh-intro').textContent!.replace(/\s+/g, ' ');
   expect(intro).toContain("Heating scenario (model): W7-X ECRH, 3.6 MW steady (no modulation), 0.51× the model's Pheat of 7 MW, over 5 schematic divertors");
   expect(intro).toContain('the part at risk is the middle target TM5h (650 °C)');
   expect(screen.queryByTestId('full-heating-intro')).toBeNull();
   expect(screen.queryByTestId('middle-target')).toBeNull();
-  expect(screen.getByTestId('tm5h-loop')).toBeInTheDocument();
-  expect(screen.getByTestId('tm5h-loop-status')).toHaveAttribute('data-state', 'idle');
   const correction = screen.getByRole('radiogroup', { name: 'Error-field correction (model)' });
   expect(within(correction).getByRole('radio', { name: 'Trim only' })).toHaveAttribute('aria-checked', 'true');
   within(correction).getAllByRole('radio').forEach((r) => expect(r).toBeDisabled());
-  expect(screen.getByTestId('correction-locked-note')).toHaveTextContent("the control coils are the control loop's lever: trim coils 109 A throughout");
   expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')).toHaveAccessibleName('D5 TM5h temperature (upper unit)');
-  await user.click(screen.getByRole('button', { name: 'Start the plasma' }));
-  expect(screen.getByTestId('tm5h-loop-status')).not.toHaveAttribute('data-state', 'idle');
   expect(screen.getByRole('button', { name: 'D5' }).querySelector('output')!.value).toMatch(/^TM5h \d+ °C$/);
-  await user.click(screen.getByRole('switch', { name: 'Control loop' }));
+  // The loop: one switch for the panel, the TM5h section, the main tiles' correction and the end-tile event.
+  await user.click(loop);
+  expect(screen.getByTestId('guard-banner')).toHaveAttribute('data-status', 'protected');
+  expect(screen.getByTestId('guard-field-chip')).toHaveTextContent('corrected — control coils 480 A');
   expect(screen.getByTestId('tm5h-loop-state')).toHaveTextContent(/control loop on/);
-  // The loop's status beside the switch names TM5h and prints the DC coil currents in force (the TM5h loop's included).
-  expect(screen.getByTestId('loop-status')).toHaveTextContent(/^Watching the forecast settled TM5h temperature \(TM5h loop\) and the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force D1 \d\.\d\d · D2/);
-  // The end-tile event stays the artifact's 7 MW case, said in the story and the status line.
+  expect(within(correction).getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
+  // The end-tile event stays the artifact's 7 MW case, said in the story and the status line; its current is named as the
+  // event's, never as "control coils off"; the balance note says the loop switches the coils.
   expect(screen.getByTestId('story-event-heating')).toHaveTextContent("That event is computed at the artifact's 7 MW on four divertors, not at this run's 3.6 MW.");
   expect(screen.getByTestId('edge-tile-heating-note')).toHaveTextContent("not at this run's 3.6 MW");
-  // The end-tile event's current is named as the event's, never as "control coils off"; the balance note says the loop switches the coils.
   expect(screen.getByTestId('edge-tile-status')).toHaveTextContent(/end-tile event's correction current 0 kA \(idle in the event\) · end-tile loop on/);
   expect(screen.getByTestId('edge-tile-status')).not.toHaveTextContent(/control coils off/);
   expect(screen.getByTestId('balance-setting')).toHaveTextContent('In this scenario the control loop switches the control coils on from its TM5h forecast');
   expect(screen.getByTestId('balance-setting')).not.toHaveTextContent('not by the control loop');
-  await user.click(screen.getByRole('switch', { name: 'Control loop' }));
+  expect(screen.getByTestId('loop-status')).toHaveTextContent(/^Watching the forecast settled TM5h temperature \(TM5h loop\) and the forecast end-tile, top-end and main-area heat flux against rating · I_cc in force D1 \d\.\d\d · D2/);
+  expect(screen.queryByRole('radiogroup', { name: 'Simulation speed' })).toBeNull(); // one clock, ×20
+  // Restart with the loop on: a fresh run with it off everywhere, the end-tile event included.
+  await user.click(screen.getByRole('button', { name: 'Restart' }));
+  expect(loop).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByTestId('guard-banner')).toHaveAttribute('data-status', 'warning');
+  expect(screen.getByTestId('edge-tile-status')).toHaveTextContent(/end-tile loop off/);
+  expect(detail).not.toHaveTextContent('The loop ran from the pulse start');
+  await user.click(loop);
+  await user.click(loop);
   expect(screen.getByTestId('tm5h-loop-state')).toHaveTextContent(/control loop off/);
-  await user.click(screen.getByRole('button', { name: 'Power off' }));
-  // Back to W7-X today: the lever table returns and the correction is free again, at the default Full (the ECRH loop's
-  // Trim only is not carried into another discharge).
-  await user.click(within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X today' }));
+  expect(within(correction).getByRole('radio', { name: 'Trim only' })).toHaveAttribute('aria-checked', 'true');
+  // The other heating levels: locked while the heating is on, free once it is off. Back to W7-X today: the old controls and
+  // the lever table return and the correction is free, at the default Full (the loop's setting is not carried over).
+  const today = () => within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X today' });
+  expect(today()).toBeDisabled();
+  await user.click(heating);
+  expect(screen.getByTestId('guard-banner')).toHaveAttribute('data-status', 'cooling');
+  expect(document.querySelector('.geo-flow')).toHaveAttribute('data-preview', 'false'); // never a full split with the heating off
+  await user.click(today());
+  expect(document.querySelector('.guard')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start the plasma' })).toBeInTheDocument();
   expect(screen.getByTestId('middle-target')).toBeInTheDocument();
   const free = screen.getByRole('radiogroup', { name: 'Error-field correction (model)' });
   within(free).getAllByRole('radio').forEach((r) => expect(r).toBeEnabled());
   expect(within(free).getByRole('radio', { name: /^Full/ })).toHaveAttribute('aria-checked', 'true');
+  // And back again: a fresh run of the panel.
+  await user.click(within(screen.getByRole('radiogroup', { name: 'Heating (model)' })).getByRole('radio', { name: 'W7-X ECRH 3.6 MW' }));
+  expect(await screen.findByTestId('guard-banner')).toHaveAttribute('data-status', 'warning');
 });
+
+test('G14 the W7-X Model tab opens on the control panel (D-065)', async () => {
+  const heat = readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8');
+  vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => new Response(String(u).includes('heatfield') ? heat : JSON.stringify(geometryFixture()), { status: 200 })));
+  render(<GeometryView />);
+  expect(await screen.findByRole('switch', { name: 'Control loop' }, { timeout: 10_000 })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'W7-X model' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test.each([['missing', new Response('', { status: 404 })], ['invalid', new Response(JSON.stringify({ schemaVersion: 1 }), { status: 200 })]])(
+  'D-065 a heat model that is %s is named in an error, not silently left out with the control panel', async (_, bad) => {
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => (String(u).includes('heatfield') ? bad.clone() : new Response(JSON.stringify(geometryFixture()), { status: 200 }))));
+    render(<GeometryView />);
+    expect(await screen.findByText('Could not load artifacts/heatfield.json')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Control loop' })).toBeNull();
+  });

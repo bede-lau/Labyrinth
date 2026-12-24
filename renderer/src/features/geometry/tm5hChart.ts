@@ -8,7 +8,7 @@ export const OFF_WORDS = 'loop off (trim coils only)';
 export const ON_WORDS = 'loop on (control coils switched on by the forecast)';
 export const LIVE_WORDS = 'this run (live)';
 
-/** Every 4th recorded point of a run (80 ms apart in the 2 s start-up, 1 s apart after it) is enough for the chart. */
+/** Every 4th recorded point of a run (1 s apart) is enough for the chart. */
 const thin = (r: Tm5hRun) => ({ x: r.t.filter((_, i) => i % 4 === 0), y: r.hottestC.filter((_, i) => i % 4 === 0) });
 
 /** The chart's text equivalent, derived from the two runs (nothing is written as a literal conclusion). */

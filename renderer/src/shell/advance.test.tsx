@@ -10,7 +10,6 @@ import { ROUTES } from './routes';
 const plotly = vi.hoisted(() => ({ react: vi.fn(), purge: vi.fn() }));
 vi.mock('plotly.js-dist-min', () => ({ default: plotly }));
 vi.mock('../features/geometry/GeometryView', () => ({ GeometryView: () => <p>view:locate</p> }));
-vi.mock('../features/demo/DemoView', () => ({ DemoView: () => <p>view:demo</p> }));
 vi.mock('../features/forecast/ForecastView', () => ({ ForecastView: () => <p>view:forecast</p> }));
 vi.mock('../features/spatial/SpatialView', () => ({ SpatialView: () => <p>view:spatial</p> }));
 vi.mock('../features/live-gx/LiveView', () => ({ LiveView: () => <p>view:advance</p> }));
@@ -38,7 +37,7 @@ afterEach(() => {
 });
 
 test('the billing-alert cases cover every route in the nav', () => {
-  expect(ROUTES.map((r) => r.id)).toEqual(['demo', 'locate', 'advance', 'forecast', 'spatial']);
+  expect(ROUTES.map((r) => r.id)).toEqual(['locate', 'advance', 'forecast', 'spatial']);
 });
 
 test.each(ROUTES.map((r) => r.id))('existing billing alert offers Terminate on %s', async route => {
