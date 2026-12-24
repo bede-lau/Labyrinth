@@ -1580,3 +1580,25 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - **Kept.** The other heating levels, error field, seeding, end-tile event and sources sit under "Model detail". The heating level is locked
   while the heating is on. This scenario starts by itself; the others still wait for Start. Under reduced motion it runs without moving ions,
   as the Demo did.
+
+## D-066 · The app cut down for newcomers (maintainer, on the owner's request of 2026-12-24: "critique yourself from a test runner using this app … you barely know physics … remove everything unnecessary, make it less wordy and user friendly")
+- **Evidence.** Three first-time testers. The story (overheats, loop on, recovers) reads; around it: layout spills, view buttons that hide the
+  plasma, jargon, a closed fold about 9,000 px long, and controls that contradict the main screen.
+- **One screen.** Two switches, a status of one title and at most one short line, the 3D model, ten thermometers, one chart, one footnote (a model
+  from W7-X measurements, not live, ×20). A legend names the parts in plain words. How it works is a short story, a visible sentence that real
+  W7-X operation has not shown this yet, and the full small print under a closed "Sources and limits".
+- **Retired controls** (the model behind them and its tests stay): the other heating levels (they replaced the dashboard), error-field
+  correction (locked in the scenario shown), manual gas seeding (it turned the status to "safe" with the loop off), the main-target control
+  loop's panel (it reported "Hold" beside a protecting loop), calculation log, particle table and Follow, second pause, speed, second
+  slice slider, divertor and temperature-label toggles, slice lens and pin, zoom buttons and Inspect slice.
+- **One closed Details section** at the foot of the model holds the claimed-versus-computed cards, every stated mismatch and assumption, the
+  plasma slice, the field-change card and the GPU plan with its bean/triangular selector. Nothing is loose below it.
+- **Research menu.** Advance plasma, Forecast replay and Spatial parallelism keep their routes and move into one menu as Plasma simulations,
+  Forecast test and Two-GPU test, each opening on one plain sentence. Statistics fold away. The $2.65 against $12,288 comparison is
+  removed: the two are different jobs. The launch panel folds only while live runs are unavailable and nothing may be billing; launch logic,
+  cost confirmation, billing alert and Terminate are unchanged.
+- **3D view.** The ring is drawn 92 % closed (was 72 %), so it reads as a ring with a small bite showing the core. The two sampled field
+  lines show only with Field lines. Hardware draws W7-X parts only: the tokamak centre coil, which W7-X does not have, is no longer drawn
+  (its source files stay in `geometry/hardware/`). Tracers carry no numbers, which read as divertor numbers. Restart always runs again.
+- **Unchanged.** Physics, artifacts, contracts, and the temperatures (124 s, 741 °C, 576 °C). Not adopted from the testers: "Protection" for
+  Control loop (the owner's term), "extra magnets off" (untrue, the trim coils stay on), and removing the more/less heat cues (owner's request).

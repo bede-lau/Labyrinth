@@ -249,11 +249,11 @@ status…" where "Replay · $0" would be.
 
 **Where the Alert sits, and what it carries.**
 
-* **Header, every route** (`shell/ModeIndicator.tsx`). The header shows the decision question, mode indicator,
-  navigation and theme controls. An active or launching session adds "Modal session active" and a Terminate button.
+* **Header, every route** (`shell/ModeIndicator.tsx`). The header shows the name and tagline, the W7-X Model link, the
+  Research menu and theme controls (D-066). An active or launching session adds "Modal session active" and a Terminate button.
   A billing alert quotes the backend reason and adds "Check the Modal dashboard until both workers are confirmed stopped."
   Its Terminate button calls `sendTerminate()` and shows "Terminate confirmed: …" or "Terminate not confirmed: …".
-* **Advance plasma panel**: one full-size Alert per danger, worst first. The first carries the
+* **Plasma simulations' launch panel** (`#/advance`; folded only while live runs are unavailable and nothing may be billing, D-066): one full-size Alert per danger, worst first. The first carries the
   Terminate button: "Terminate", "Retry terminate" after a failed stop, "Terminating… (send again)"
   while a request is out. Besides the store's dangers it shows two that only this page knows:
 
@@ -264,9 +264,9 @@ status…" where "Replay · $0" would be.
 
 **The replay player and "$0".** The replay panel on `#/advance` always shows a plain
 `<StatusPill status="replay">Replay</StatusPill>`, so "Replay · $0" is printed once, by the mode pills
-(D-063: a newcomer test found it twice). Its subtitle says "at $0" only while the mode pills show
+(D-063: a newcomer test found it twice). Its subtitle says that nothing is running only while the mode pills show
 "Replay · $0"; whenever they do not (a danger, a panel-only Alert, a launch that may be running, a
-session that still lists workers, a status still being checked) the subtitle drops it: the replay
+session that still lists workers, a status still being checked) the subtitle leaves that out: the replay
 itself costs nothing, but "$0" is never printed next to a bill that may be running.
 
 **One danger, one announcement.** The header's copy announces (`role="alert"`). A copy of the same
@@ -306,7 +306,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
   and `tickfont`, and the `font` of `title`, `legend` and `hoverlabel` (`legend: { font: { size: 10 } }`
   keeps the themed colour and family). Everything else replaces.
   `seriesColorway(theme)` is the default trace order.
-* **No toolbar on the Advance and Forecast charts (D-063).** Their adapters pass
+* **No toolbar on the Plasma simulations and Forecast charts (D-063).** Their adapters pass
   `{ ...plotConfig(), displayModeBar: false }`: Plotly's eight toolbar buttons were tab stops between
   the replay controls and the rest of the page. Hover stays; the text summary or hidden caption
   carries every plotted value. With no toolbar there is no visible reset, so those charts also fix

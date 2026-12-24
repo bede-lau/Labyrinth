@@ -42,10 +42,10 @@ independent reference in one view. Replay costs $0; live GX is gated behind qual
 |---|---|---|---|---|---|
 | geometry | Locate the tubes · replay | `features/geometry` | `features/geometry` | `geometry.json` | 01 |
 | transport | Check transport | `features/transport` | `features/transport` | `transport.json` + live samples | 02 |
-| forecast | Forecast replay | `features/forecast` | `features/forecast` | `forecast.json` | 03 |
+| forecast | Forecast replay (menu: Forecast test) | `features/forecast` | `features/forecast` | `forecast.json` | 03 |
 | budget | Budget figures | `features/budget` | `features/budget` | `budget.json` (+ live guard estimate) | 04 |
-| spatial | Inspect spatial parallelism | `features/spatial` | `features/spatial` | `spatial.json` | 05 |
-| live-gx | Advance plasma · live | `features/live_gx` | `features/live-gx` | `/api/live/*` | 06 |
+| spatial | Inspect spatial parallelism (menu: Two-GPU test) | `features/spatial` | `features/spatial` | `spatial.json` | 05 |
+| live-gx | Advance plasma · live (menu: Plasma simulations) | `features/live_gx` | `features/live-gx` | `/api/live/*` | 06 |
 | server | — | `server/` | — | `/api/*`, `/artifacts/*` | 07 |
 | design system | — | — | `design/` | — | 08 |
 | shell | — | — | `shell/`, `lib/` | — | 09 |

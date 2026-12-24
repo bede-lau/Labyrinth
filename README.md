@@ -77,8 +77,8 @@ caveats: [`tasks/10-heat-field/MODEL.md`](tasks/10-heat-field/MODEL.md), decisio
 ## Other views
 
 - **Validation:** the evidence above, as described.
-- **Forecast replay:** persistence vs frozen forecasts of the heat-flux trace on 50-unit windows, with error statistics.
-- **Spatial parallelism:** how a replayed GENE-X run distributes work across ranks and GPUs (Dommaschk case).
+- **Forecast test:** persistence vs frozen forecasts of the heat-flux trace on 50-unit windows, with error statistics.
+- **Two-GPU test:** how a replayed GENE-X run distributes work across ranks and GPUs (Dommaschk case).
 - **Live GX (optional):** launching GX on Modal GPUs is off by default, needs a qualified rehearsal run, and every
   launch is gated by a budget guard against a $40 ceiling. Everything else is replay and costs nothing.
 

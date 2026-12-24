@@ -10,8 +10,8 @@ backend: backend-engineer (`main/labyrinth_main/features/spatial/`) · frontend:
 - S4. Independence note: the live W7-X tubes are independent (no exchange between GPU 0 and GPU 1).
 
 Frontend:
-- S5. Ring diagram of 6 toroidal planes coloured by rank, exchange arrows, CPU field-solve node; labelled "Dommaschk geometry — not W7-X".
-- S6. Timing comparison (CPU vs GPU mean, 1.27×) and run tally; provenance badge shows the recorded verification outcome.
+- S5. (Amended D-066.) The view opens on the measured exchange: ring diagram of 6 toroidal planes coloured by rank, exchange arrows, CPU field-solve node; labelled as Dommaschk geometry, not W7-X. The proposed control loop is a second choice, labelled "Sketch, not measured" at every stage. Play at the last stage starts again from the first.
+- S6. Timing comparison (CPU vs GPU mean, 1.27×) and run tally; provenance badge shows the recorded verification outcome. The cost comparison with a published W7-X run is removed (D-066): the two are different jobs.
 
 ## Tests
 | # | Test |
