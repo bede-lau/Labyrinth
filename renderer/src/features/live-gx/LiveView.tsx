@@ -336,7 +336,7 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
               ? 'A simulation is running now on two cloud GPUs. The chart shows its newest results.'
               : `${
                   rehearsal ? 'Saved results from an earlier test run' : 'Saved results from two simulation codes'
-                }, played back.${live.status === 'connecting' ? '' : zeroCost ? ' Nothing is running.' : ' This is not a live run.'}`}
+                }, played back.${live.status === 'connecting' ? '' : live.status === 'ready' && zeroCost ? ' Nothing is running.' : ' This is not a live run.'}`}
           </p>
         </div>
         <div className="lg-pills" data-testid="mode-pills">
@@ -350,6 +350,24 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
           )}
         </div>
       </header>
+
+      {/* Above the chart: an alert about money is the first thing to read (D-066). */}
+      {alerts.length > 0 && (
+        <div className="lg-alerts">
+          {alerts.map((a, i) => (
+            <Alert
+              key={a.kind}
+              className="lg-alert"
+              title={a.title}
+              reason={a.reason}
+              announce={!(shellAnnouncesDanger && danger?.kind === a.kind && danger.detail === a.reason)}
+              action={i === 0 ? terminateButton : undefined}
+            >
+              {a.body}
+            </Alert>
+          ))}
+        </div>
+      )}
 
       {/* FE2-1: the sections that read evidence sit in their own boundaries; a failure there never takes the controls with it. */}
       {isLiveNow && data ? (
@@ -365,29 +383,12 @@ export function LiveView({ pollMs = 2000, autoPlay, shellAnnouncesDanger = false
       {/* One element in both states, so a status change never remounts a control. Open, it has no visible summary: it cannot be closed. */}
       <details className="lg-launch" data-testid="launch-panel" data-folds={folds} open={!folds}>
         <summary hidden={!folds}>
-          <strong>Live runs: unavailable</strong> <span className="lab-num">{guardLine(live)}</span>
+          <strong>Live runs: {live.status === 'ready' ? 'unavailable' : 'status unknown'}</strong> <span className="lab-num">{guardLine(live)}</span>
         </summary>
         <Panel
           title="Nonlinear GX on two A100s"
           subtitle="Each GPU advances one local flux tube independently. Launch requires cost confirmation."
         >
-          {alerts.length > 0 && (
-            <div className="lg-alerts">
-              {alerts.map((a, i) => (
-                <Alert
-                  key={a.kind}
-                  className="lg-alert"
-                  title={a.title}
-                  reason={a.reason}
-                  announce={!(shellAnnouncesDanger && danger?.kind === a.kind && danger.detail === a.reason)}
-                  action={i === 0 ? terminateButton : undefined}
-                >
-                  {a.body}
-                </Alert>
-              ))}
-            </div>
-          )}
-
           <div className="lg-banner" data-tone={mv.tone} data-live={isLiveNow} data-testid="mode-banner">
             <Icon name={mv.icon} size={18} className="lg-banner__icon" />
             <div className="lg-banner__text">

@@ -1291,6 +1291,10 @@ test('D-066 the wheel is the page’s until the view is expanded; expanded it zo
   expect(gl.frames.length).toBe(frames);
   wheel(canvas, -40);
   expect(gl.frames.length).toBeGreaterThan(frames);
+  // At the zoom limit the wheel scrolls the page again: the expanded view is still in it.
+  for (let i = 0; i < 60; i++) wheel(canvas, -100);
+  expect(wheel(canvas, -100).defaultPrevented).toBe(false);
+  expect(wheel(canvas, 100).defaultPrevented).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
   expect(wheel(canvas, -100).defaultPrevented).toBe(false);
   vi.unstubAllGlobals();
@@ -1314,6 +1318,10 @@ test('D-066 Escape collapses the expanded view, but not while a dialog is shown 
   escape();
   window.removeEventListener('keydown', taken, true);
   expect(scene).toHaveAttribute('data-expanded', 'true');
+  scene.parentElement!.hidden = true; // another tab is open
+  escape();
+  expect(scene).toHaveAttribute('data-expanded', 'true');
+  scene.parentElement!.hidden = false;
   escape();
   expect(scene).toHaveAttribute('data-expanded', 'false');
   dialog.remove();

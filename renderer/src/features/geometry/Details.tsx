@@ -37,10 +37,11 @@ export function Details({ g, selected, onSelect, heat, run = 0 }: { g: GeometryA
   const theme = useResolvedTheme();
   const loop = heat && tm5hLoopOf(heat.sim);
   const bad = heat ? mismatchCount(heat.art) : 0;
-  return <Fold title="Details for experts" className="geo-details" testId="geo-details">
+  const count = bad > 0 && <span className="geo-fold__count"> {formatNumber(bad, 0)} {bad === 1 ? 'mismatch' : 'mismatches'}</span>;
+  return <Fold title={<>Details for experts{count}</>} className="geo-details" testId="geo-details">
     {heat && <>
       <Fold title="Assumptions and mismatches"><Assumptions sim={heat.sim} art={heat.art} /></Fold>
-      <Fold title={<>Checked against published W7-X results{bad > 0 && <span className="geo-fold__count"> {formatNumber(bad, 0)} {bad === 1 ? 'mismatch' : 'mismatches'}</span>}</>}>
+      <Fold title={<>Checked against published W7-X results{count}</>}>
         <FixtureChecks art={heat.art} />
       </Fold>
       <Fold title="End-tile study">

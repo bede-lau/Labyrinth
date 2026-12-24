@@ -149,7 +149,7 @@ once the session thread has ended the API is back at the gate's `idle`/`unavaila
 
 ## 4. Renderer-side interfaces
 
-Advance plasma also reads the geometry artifact to illustrate the two planned GX assignments. Both outlines use the same orthographic projection of the saved surface and tube samples. The worker labels remain available if the illustration cannot load.
+Plasma simulations (`#/advance`) also reads the geometry artifact to illustrate the two planned GX assignments. Both outlines use the same orthographic projection of the saved surface and tube samples. The worker labels remain available if the illustration cannot load.
 
 **Data access (only `renderer/src/lib/`):**
 - `artifacts.ts` — `useArtifact<T>(id)` → `{status:'loading'} | {status:'error',file,message} | {status:'ready',data}` (never blank), `fetchArtifact` (non-2xx or `schemaVersion !== 1` → error), `artifactUrl(id)` = `/artifacts/<id>.json`.

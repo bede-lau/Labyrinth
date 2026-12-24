@@ -57,7 +57,7 @@ function ResearchMenu({ route, live, onPhoto }: { route: RouteId; live: LiveStat
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeToButton();
+      if (e.key === 'Escape' && !e.defaultPrevented) closeToButton();
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);

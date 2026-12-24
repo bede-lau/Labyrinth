@@ -9,8 +9,8 @@
 
 ### 2026-12-24: D-066 — cut down for newcomers
 - Owner: "critique yourself from a test runner … you barely know physics … remove everything unnecessary, less wordy and user friendly".
-- Three first-time testers, then a fourth on the result: they explained the app correctly in two sentences without opening How it works
-  (they had seen the project notes, so not fully blind). Their findings were fixed, except the two listed below.
+- Three first-time testers, then a fourth on the result: this tester explained the app correctly in two sentences without opening How it works
+  (having seen the project notes, so not fully blind). Their findings were fixed, except the two listed below.
 - One screen, a Research menu, one closed "Details for experts". Retired controls and reasons: `decision.md` D-066. Physics unchanged.
 - verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
 - Left as is: small claimed-vs-computed mismatches stay visible on the Forecast test (honesty rule); a hard drag can push the ring's edge

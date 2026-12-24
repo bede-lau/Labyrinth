@@ -36,7 +36,7 @@ const scored = (rows: [number, number, number][]) => {
 
 test('D-066 the result sentence on the saved data', () => {
   expect(resultSentence(accuracy(art.steps, completeState(art.steps.length))!)).toBe(
-    'Two simple guesses both miss by about 2%, no more than the signal’s own wobble. 8 tests are too few to pick a winner.',
+    'Two simple guesses both miss by about 2%, no more than the signal’s own wobble. No clear winner in 8 tests.',
   );
 });
 

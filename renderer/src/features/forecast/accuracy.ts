@@ -157,7 +157,7 @@ export function resultSentence(a: Accuracy): string {
   const verdict =
     best ? `“${FORECASTER_LABEL[best]}” did better over these ${tests}.`
     : a.paired.p === null ? `No winner can be named from ${tests}.`
-    : `${tests} are too few to pick a winner.`;
+    : `No clear winner in ${tests}.`;
   return `${misses}${compared} ${verdict}`;
 }
 

@@ -144,7 +144,7 @@ test('G7 scene: gray closed surface (seam wrapped), selected tube coloured by |B
   render(<GeometryView />);
   await waitFor(() => expect(screen.getByTestId('scene')).toBeInTheDocument());
   expect(last<{ model: SceneModel }>(rec.scene).model.selected).toBe('bean');
-  await openFold('Details for experts');
+  await openFold(/^Details for experts/);
   await openFold(/^GPU plan/);
   const bar = screen.getByRole('img', { name: /Colour bar: .*\|B\| \/ B_ref/ });
   expect(bar).toHaveTextContent('|B| / Bref');
@@ -163,7 +163,7 @@ test('G8 the GPU plan (experts’ details, nothing running) switches the scene a
   const user = userEvent.setup();
   render(<GeometryView />);
   await screen.findByTestId('scene');
-  await openFold('Details for experts');
+  await openFold(/^Details for experts/);
   await openFold('Slice through the plasma');
   await openFold('GPU plan (nothing is running)');
   const group = screen.getByRole('group', { name: 'W7-X GPU assignments' });
@@ -251,7 +251,7 @@ test('G9 cross-section inset (solid sampled surface, dashed boundary) with units
   serve(g);
   render(<GeometryView />);
   await screen.findByTestId('scene');
-  await openFold('Details for experts');
+  await openFold(/^Details for experts/);
   await openFold('Slice through the plasma');
   const inset = await screen.findByRole('img', { name: /Slice at φ = 0°.*R and Z in metres/ });
   expect(within(inset).getByTestId('inset-boundary')).toHaveAttribute('stroke-dasharray', '4 3');
@@ -310,7 +310,7 @@ test('G14 the W7-X Model tab is one dashboard: two switches and the 3D model, ru
   const details = screen.getByTestId('geo-details');
   expect(details).not.toHaveAttribute('open');
   expect(details.children).toHaveLength(1);
-  expect(details).toHaveTextContent(/^Details for experts$/);
+  expect(details).toHaveTextContent(/^Details for experts 6 mismatches$/);
   // How it works shows neither the model nor the details.
   await user.click(screen.getByRole('tab', { name: 'How it works' }));
   expect(details).not.toBeVisible();
@@ -344,7 +344,7 @@ test('D-066 Heat and Field change are one choice, so the plasma never vanishes: 
 
 test('D-066 Details for experts: seven closed parts, each built only when opened, the mismatches counted on the closed title', async () => {
   await renderModel();
-  await openFold('Details for experts');
+  await openFold(/^Details for experts/);
   const folds = [...document.querySelectorAll('.geo-details .geo-fold')];
   expect(folds.map((f) => f.querySelector('summary')!.textContent)).toEqual([
     'Assumptions and mismatches', 'Checked against published W7-X results 6 mismatches', 'End-tile study', 'Loop on vs off over time',
@@ -369,7 +369,7 @@ test('D-066 Details for experts: seven closed parts, each built only when opened
 
 test('D-066 the slice: one slider and D1 to D5 move it; the last stop is 355° (360° is 0° again)', async () => {
   await renderModel();
-  await openFold('Details for experts');
+  await openFold(/^Details for experts/);
   await openFold('Slice through the plasma');
   const slider = screen.getByRole('slider', { name: /Angle round the ring/ });
   expect(screen.getAllByRole('slider')).toEqual([slider]);

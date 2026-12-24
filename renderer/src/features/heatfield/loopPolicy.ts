@@ -1,5 +1,5 @@
-// The control loop's decision, as one pure function of a snapshot of the running model. The React component, the
-// forecast worker and the headless run all call it, so they cannot disagree.
+// The control loop's decision, as one pure function of a snapshot of the running model. Since D-066 only the
+// tests call it (the headless run and the policy's own).
 //
 // What it does, every decision (the cadence is the caller's; since D-066 only the tests run it):
 //  1. Forecast the tiles ahead with the controls the model has NOW (each coil in its present state, the cross-fade

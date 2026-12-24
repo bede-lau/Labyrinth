@@ -128,7 +128,7 @@ const postsTo = (url: string) => server.posts.filter((p) => p.url === url);
 const settle = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 /** A "GPUs may still be billing" alert: the design system's Alert, found by its spoken name. */
 const dangerAlert = (title: string | RegExp) =>
-  screen.findByRole('alert', { name: typeof title === 'string' ? `Danger: ${title}` : new RegExp(`^Danger: ${title.source}`) });
+  screen.findByRole('alert', { name: typeof title === 'string' ? `Danger: ${title}` : new RegExp(`^Danger: ${title.source}`) }, { timeout: 5_000 }); // several polls and a request under load take longer than the default second
 /** It is the design system's danger primitive (DESIGN.md §5), not ad-hoc markup, and quotes the reason verbatim. */
 function expectDangerPrimitive(alert: HTMLElement, reason: string) {
   expect(alert).toHaveClass('lab-alert');
@@ -624,6 +624,7 @@ const foldSummary = () => fold().querySelector('summary')!;
 const PRECEDES = Node.DOCUMENT_POSITION_FOLLOWING;
 
 test('D-066 the page opens on its title, one plain sentence and the chart; the launch panel comes after', async () => {
+  server.status = status('unavailable');
   render(<LiveView pollMs={60_000} autoPlay={false} />);
   await screen.findByTestId('playback-label');
   const title = screen.getByRole('heading', { level: 2, name: 'Plasma simulations' });
@@ -654,6 +655,20 @@ test('D-066 the sentence is true in every mode: a live run, a possible bill, and
   await waitFor(() => expect(sentence()).toBe('Saved results from an earlier test run, played back. Nothing is running.'));
 });
 
+test('D-066 with no answer from the API the page never says that nothing is running: a run may be billing unseen', async () => {
+  server.status = null;
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(sentence()).toBe('Saved results from two simulation codes, played back. This is not a live run.'));
+  expect(foldSummary()).toHaveTextContent('Live runs: status unknown');
+});
+
+test('D-066 an alert about a possible bill stands above the chart, not under it', async () => {
+  server.status = status('fallback', { reason: `${FAILED}: GPU 0 (bean).`, fallback: { active: true, label: 'Worker failed.', savedRunId: null } });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  const alert = await dangerAlert('TERMINATE FAILED — GPUs may still be billing');
+  expect(alert.compareDocumentPosition(screen.getByTestId('playback-label')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test('D-066 before the first status arrives the page does not claim that nothing is running', async () => {
   const answer = deferred<LiveStatus | null>();
   server.status = () => answer.promise;
@@ -678,7 +693,7 @@ test.each([
   server.status = s;
   render(<LiveView pollMs={60_000} autoPlay={false} />);
   await waitFor(() => expect(fold()).not.toHaveAttribute('open'));
-  await waitFor(() => expect(foldSummary()).toHaveTextContent(`Live runs: unavailable ${guard}`));
+  await waitFor(() => expect(foldSummary()).toHaveTextContent(`Live runs: ${s ? 'unavailable' : 'status unknown'} ${guard}`));
   expect(foldSummary()).toBeVisible();
   for (const hidden of [screen.getByTestId('mode-banner'), screen.getByText('Launch live slot…'), screen.getByText('Terminate')]) expect(hidden).not.toBeVisible();
   // One click opens it; the raw API text is still one level deeper.

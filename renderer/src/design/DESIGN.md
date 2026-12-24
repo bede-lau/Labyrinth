@@ -262,11 +262,11 @@ status…" where "Replay · $0" would be.
 | A failed Terminate answer: a Terminate sent from this page was answered with anything but a confirmation (not a 2xx `ok: true`, or its reason names a termination marker or a requested stop, or no answer came). It shows even while the status poll does not carry a marker. | `<StatusPill status="billing-risk">TERMINATE FAILED</StatusPill>` (or the marker the answer names) when the store shows no danger, then the mode's pills that are not replay | `<Alert title="TERMINATE FAILED — GPUs may still be billing" reason={answer}>` (TERMINATION PENDING when the answer says so); with no answer, the reason ends "termination is unconfirmed." |
 | A launch request from this page got no usable answer (neither 202 nor 409) and the connection is not lost | the mode's pills; no billing-risk pill | `<Alert title="LAUNCH NOT CONFIRMED — a session may have started" reason={outcome}>`, with Terminate |
 
-**The replay player and "$0".** The replay panel on `#/advance` always shows a plain
-`<StatusPill status="replay">Replay</StatusPill>`, so "Replay · $0" is printed once, by the mode pills
-(D-063: a newcomer test found it twice). Its subtitle says that nothing is running only while the mode pills show
+**The replay player and "$0".** The replay panel on `#/advance` shows a plain
+`<StatusPill status="replay">Replay</StatusPill>` only when the page head has no replay pill, so "Replay · $0" is printed once, by the mode pills
+(D-063: a newcomer test found it twice). The page sentence says that nothing is running only while the API answers and the mode pills show
 "Replay · $0"; whenever they do not (a danger, a panel-only Alert, a launch that may be running, a
-session that still lists workers, a status still being checked) the subtitle leaves that out: the replay
+session that still lists workers, a status still being checked) the sentence leaves that out: the replay
 itself costs nothing, but "$0" is never printed next to a bill that may be running.
 
 **One danger, one announcement.** The header's copy announces (`role="alert"`). A copy of the same

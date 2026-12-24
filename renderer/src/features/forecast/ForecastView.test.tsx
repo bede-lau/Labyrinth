@@ -112,7 +112,7 @@ test('F4 the step button in Details reveals one observation at a time and says w
   expect(values(1)).toEqual([]);
   // The result, which needs every window, is not given away during a replay.
   expect(screen.getByText(REPLAYING)).toBeVisible();
-  expect(screen.queryByText(/pick a winner/)).toBeNull();
+  expect(screen.queryByText(/clear winner/)).toBeNull();
   await user.click(next);
   await waitFor(() => expect(values(1)).toEqual([artifact.steps[0]!.observed]));
   expect(next).toHaveAccessibleDescription(STEP_HELP.update);
@@ -151,7 +151,7 @@ test('F4 Play plots every guess before its actual value at distinct times, can p
     await tick(100);
   }
   expect(values(0)).toEqual(artifact.steps.map(step => step.persistence));
-  expect(screen.getByText(/pick a winner/)).toBeVisible();
+  expect(screen.getByText(/clear winner/)).toBeVisible();
   expect(button('Play again')).toHaveFocus();
   fireEvent.click(button('Play again'));
   await tick(0);

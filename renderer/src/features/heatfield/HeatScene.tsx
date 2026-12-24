@@ -928,20 +928,22 @@ export function HeatScene(props: HeatSceneProps) {
 
   // Expanded, the wheel zooms (one step per notch; small trackpad deltas add up). Otherwise the wheel is the page's: a view
   // that fits in the page must never trap its scrolling, so there is no listener at all.
-  const zoom = useRef((_key: '+' | '-') => {});
-  zoom.current = (key) => setOrbit(orbitForKey(orbit.current, key)!);
+  const move = useRef(setOrbit);
+  move.current = setOrbit;
   useEffect(() => {
     const el = hostRef.current;
     if (!expanded || !el) return;
     let acc = 0;
     const onWheel = (e: WheelEvent) => {
       const delta = e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      const next = orbitForKey(orbit.current, delta < 0 ? '+' : '-')!;
+      if (JSON.stringify(next) === JSON.stringify(orbit.current)) return; // at the zoom limit the wheel is the page's again
       e.preventDefault();
       if (Math.sign(acc) !== Math.sign(delta)) acc = 0;
       acc += delta;
       if (Math.abs(acc) < WHEEL_STEP) return;
       acc = 0;
-      zoom.current(delta < 0 ? '+' : '-');
+      move.current(next);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -951,7 +953,7 @@ export function HeatScene(props: HeatSceneProps) {
   useEffect(() => {
     if (!expanded) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || !rootRef.current || !isShown(rootRef.current)) return; // a hidden tab takes no keys
       if ([...document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]')].some(isShown)) return;
       e.preventDefault();
       setExpanded(false);
