@@ -2147,3 +2147,57 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 4. G7, renderer/src/features/geometry/plasmaLayers.ts:209 with RING_DRAWN 0.92: the sampled tubes are drawn only with More, Field lines, and then sit inside the plasma surface; they and the markers show mainly through the 29 degree cut (default and one rotated screenshot; a marker also shows on the inner side away from the cut), and start, centre and end could not be told apart by eye. The GPU plan says to turn on Field lines to see the tube. D-066 records both choices but G7 was not amended.
 
 Verdict: FAIL — G14 no longer shows the control-coil current; main:lint reports 20 ruff errors
+
+## Run 32 — whole task at ff18221 (live current on the chip, wider cut with Field lines; native Windows, no WSL)
+Verifier run: 2026-12-24, commit ff18221
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G2 | Straight-field-line tracer | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G3 | Tracer reproduces stella geometry to 4 significant figures | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G4 | Bean and triangular tubes, 129 samples | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G5 | Gray surface and boundary; bean outboard midplane R | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G6 | acceptance129 reported | run today: test_geometry.py, 18 passed | test_geometry.py run again, 18 passed; backend, artifact and contract unchanged since 80cacf3; rests on the Run 31 probe | PASS |
+| G7 | Scene: surface, tube coloured by abs(B), other muted, markers; with Field lines on, through a wider cut (amended) | GeometryView.test.tsx G7, plasmaLayers.test.ts | Edge: with Field lines the cut opens and both sampled lines are plain to see; magenta rewrite of the tube and markers: 0 pixels off, 1142 (bean) and 801 (triangular) on, 0 off again; mutation (cut does not open) caught | PASS (markers are small, see Finding 2) |
+| G8 | Selector in Details switches scene and slice | GeometryView.test.tsx G8 | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS |
+| G9 | Cross-section in Details, units, one slider, five divertor buttons | GeometryView.test.tsx G9 and the D-066 slice test | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS |
+| G10 | Validation panel | none | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS (retired: validation panel removed by D-064) |
+| G11 | Opens on W7-X ECRH, running; the 4 to 5 MW mismatch is stated in Details | GeometryView.test.tsx (G14 view test), Tm5hLoopPanel.test.tsx D-066 Assumptions, scenarioRegime.test.ts | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS |
+| G12 | TM5h share and temperature; three statements | middleTarget.test.ts, Tm5hLoopPanel.test.tsx | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS |
+| G13 | Manual seeding lever | none in the view | geometry view files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 31, tests run again | PASS (retired: D-066) |
+| G14 | Loop off crosses 650 and settles near 741; loop on settles near 576; field change visible by coil glow, current, chip, Field change view; statements | GuardPanel.test.tsx A7 field chip, tm5hLoop, tm5hLoopSim, Tm5hLoopPanel, flowArrows tests | Edge: 741 then 576; chip reads uneven, then evened out by the control coils (480 A), stays while paused, goes when the loop is switched off; mutation (current dropped) caught; glow, Field change and statements rest on Run 31 | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=2: design apart, 37 files of geometry, guard, heatfield view and shell tests
+ Test Files  37 passed (37)
+      Tests  347 passed (347)
+mutations (copy, removed afterwards)
+current dropped from the field chip        GuardPanel.test.tsx: 1 failed, 37 passed
+cut does not open with Field lines         plasmaLayers.test.ts: 1 failed
+Edge (playwright, SwiftShader, port 5191)
+loop off 741, chip "uneven" ; loop on "evened out by the control coils (480 A)" ; settled 576 ; 390 px wide: overflow 0
+paused, loop off: chip "uneven" ; Restart from that pause runs again ; page errors: none
+```
+verify.sh NOT run as a whole: native Windows without WSL. Stages run one by one at this commit:
+```
+$ git rev-parse --short HEAD -> ff18221 ; git status --short -> empty at the start
+$ ruff 0.16.9 check main scripts -> All checks passed! exit 0
+$ python scripts/check_boundaries.py --self-test -> OK ; scan -> boundary: OK (265 files scanned)
+$ python scripts/validate_artifacts.py -> schema-valid, exit 0 ; --check-fresh -> fresh (byte-identical rebuild), exit 0
+$ git diff --stat 80cacf3 ff18221 -- artifacts contracts scripts data -> (no output)
+$ AST of 80cacf3 against ff18221: heatfield/artifact.py equal, heatfield/model.py equal (no string or number changed);
+  test_heatfield.py differs only by one line wrap and def B(i, j=j)
+$ cd main; pytest tests/test_geometry.py -> 18 passed ; tests/test_heatfield.py -> 58 passed
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> exit 0
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. G14 is answered: guard/SceneFrame.tsx shows the live current on the field chip and the test asserts it.
+2. G7 is answered and amended. In the default camera the start, centre and end markers are small and could not all be told apart by eye; their positions and shapes are asserted by the G7 test.
+3. The lint gate is clean.
+
+Verdict: PASS

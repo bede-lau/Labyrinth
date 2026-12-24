@@ -12,7 +12,11 @@
 - Three first-time testers, then a fourth on the result: this tester explained the app correctly in two sentences without opening How it works
   (having seen the project notes, so not fully blind). Their findings were fixed, except the two listed below.
 - One screen, a Research menu, one closed "Details for experts". Retired controls and reasons: `decision.md` D-066. Physics unchanged.
-- verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- Checks (native Windows): the faster renderer tests in full, the eight slow physics files, tsc, build, boundaries, ruff (20 older errors in
+  the heat-field backend fixed), heatfield 58 and geometry 18 pytest, artifacts byte-identical. verify.sh not run (no WSL): **run it on Linux
+  before merging to `main`.**
+- Reviewed: APPROVE at `ff18221`. Verified `Verdict: PASS`: 01, 08, 10 at `ff18221`; 03, 06, 09 at `ee02e9f`; 02, 05 at `80cacf3`.
+- Small test gaps: the cost half of the second launch check, and Statistics opened during a forecast replay.
 - Left as is: small claimed-vs-computed mismatches stay visible on the Forecast test (honesty rule); a hard drag can push the ring's edge
   out of view (Reset view brings it back).
 - Not used any more, kept on disk: `geometry/hardware/solenoid.json` and `build_solenoid.py`. Open, owner's call: W11 (photo licence).

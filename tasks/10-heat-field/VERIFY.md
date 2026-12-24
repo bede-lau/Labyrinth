@@ -1639,3 +1639,67 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 5. Rows whose probe is the byte-identical rebuild (H2, H4, H5, H21, H22, H25 and the like) rest on today's pytest run for the physics: the rebuild shows determinism and freshness, and no separate physics probe was made this time.
 
 Verdict: FAIL — main:lint reports 20 ruff errors, 17 of them in this task's owned files
+
+## Run 24 — whole task at ff18221 (lint fixed, H9 amended; native Windows, no WSL)
+Verifier run: 2026-12-24, commit ff18221
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, grid and abs(B) | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H2 | Eight field lines on the LCFS | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H3 | Four schematic diverters | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H4 | Reference model implements MODEL.md | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H5 | Golden checkpoints and regime checks | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H6 | Provenance, determinism, schema, manifest | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H7 | Artifact gate with a validator | types.test.ts, GeometryView.test.tsx (missing or invalid heat model), shell tests | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H8 | Port reads the artifact and reproduces goldens | heatfield/model.test.ts, run today | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H9 | 3D scene, colours, plates, field lines, colour bars with units; where the scale sits (amended D-066) | HeatScene.test.tsx, GeometryView.test.tsx | Edge: temperature surface, plates and field lines at this commit; labels and thermometers in deg C; slice scale in MK and the key wording rest on Run 23 (files unchanged) | PASS |
+| H10 | Hover read-out panel | none for the panel | shell unchanged for these routes except App.test.tsx; rests on the Run 23 browser check, shell tests run again | PASS (retired: removed by D-064) |
+| H11 | Cross-section panel | none for the panel | shell unchanged for these routes except App.test.tsx; rests on the Run 23 browser check, shell tests run again | PASS (retired: removed by D-064) |
+| H12 | Diverter table | none for the panel | shell unchanged for these routes except App.test.tsx; rests on the Run 23 browser check, shell tests run again | PASS (retired: removed by D-064) |
+| H13 | Playback; Pause and Restart only; runs by itself | playback.test.tsx, GeometryView.test.tsx H13, GuardPanel.test.tsx | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H14 | Moving field chart | none for the panel | shell unchanged for these routes except App.test.tsx; rests on the Run 23 browser check, shell tests run again | PASS (retired: removed by D-064) |
+| H15 | Main-target control loop panel | loopPolicy.test.ts, loopHeadless.test.ts (model only) | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS (retired: panel removed by D-066, model stays tested) |
+| H16 | Equation and parameter table | none for the panel | shell unchanged for these routes except App.test.tsx; rests on the Run 23 browser check, shell tests run again | PASS (retired: removed by D-064) |
+| H17 | Radiative edge actuator (model; read-out retired) | test_H4 and test_H5 seeding tests, loopPolicy, scenarioRegime, loopHeadless, all run today | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H18 | Error field; three Rstd fixtures with Mismatch (control retired) | backend H4 and H5 tests, FixtureChecks D-051, model, types, flowArrows, loopPolicy | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H19 | Detachment closure; fixtures; drop in temperature not density (live marks retired) | backend H4 and H5 tests, model, types, FixtureChecks D-052, flowArrows | owned renderer files unchanged except SceneFrame.tsx and plasmaLayers.ts; rests on Run 23, tests run again (loopHeadless not rerun, sources unchanged) | PASS |
+| H20 | Measured wetted area and its consequences | test_H20, model, scenarioRegime, loopHeadless, FixtureChecks | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H21 | Version-14 parameters sourced or labelled estimates | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H22 | Target coordinate and footprint power | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H23 | Toroidal current and strike line | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H24 | Coils off: no zone over rating | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H25 | Loop action and seeding backup | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H26 | Build stops only if the event cannot be computed | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H27 | Band corners reported | run today: test_heatfield.py, 58 passed | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H28 | Event fixtures claimed vs computed | test_H28, FixtureChecks D-057 | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+| H29 | Limitations and prior fixtures stated | test_H29, EdgeTileEvent.test.tsx event notes | test_heatfield.py run again, 58 passed; heatfield Python has the same AST apart from its test, artifacts byte-identical; rests on the Run 23 probe | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=2: design apart, 37 files of geometry, guard, heatfield view and shell tests
+ Test Files  37 passed (37)
+      Tests  347 passed (347)   (includes heatfield/model.test.ts and flowArrows)
+not rerun: loopHeadless, loopPolicy, scenarioRegime, tm5hLoopSim, heatedEdge (sources unchanged; passed in Run 23)
+Edge: 741 loop off, 576 loop on, field chip with 480 A, Restart from a pause runs again
+```
+verify.sh NOT run as a whole: native Windows without WSL. Stages run one by one at this commit:
+```
+$ git rev-parse --short HEAD -> ff18221 ; git status --short -> empty at the start
+$ ruff 0.16.9 check main scripts -> All checks passed! exit 0
+$ python scripts/check_boundaries.py --self-test -> OK ; scan -> boundary: OK (265 files scanned)
+$ python scripts/validate_artifacts.py -> schema-valid, exit 0 ; --check-fresh -> fresh (byte-identical rebuild), exit 0
+$ git diff --stat 80cacf3 ff18221 -- artifacts contracts scripts data -> (no output)
+$ AST of 80cacf3 against ff18221: heatfield/artifact.py equal, heatfield/model.py equal (no string or number changed);
+  test_heatfield.py differs only by one line wrap and def B(i, j=j)
+$ cd main; pytest tests/test_geometry.py -> 18 passed ; tests/test_heatfield.py -> 58 passed
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> exit 0
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. The lint gate that failed Run 23 is clean; the AST of artifact.py and model.py is unchanged and the artifact rebuild is byte-identical.
+2. H9 is answered by the amendment in TASK.md and D-066.
+
+Verdict: PASS

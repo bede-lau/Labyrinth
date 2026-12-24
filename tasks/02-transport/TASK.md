@@ -26,6 +26,6 @@ Frontend:
 | T13 | `renderer/src/features/transport/LiveComparison.test.tsx` |
 
 ## Status
-DONE — verified at 6d929c0 (D-064)
+DONE — verified at 80cacf3 (D-066)
 
 Verified at commit 8a85c67 (D-025: τ_int floored at ½ sample in `transport/stats.py`, so N_eff never exceeds the samples in a window; 06 verifier finding F4-1): tasks/02-transport/VERIFY.md run 6, `Verdict: PASS` (external verifier, 2026-11-21). Reviewer APPROVE of D-025 (2026-11-21, after one fix round). Previously DONE at 77fd8b6 (D-024) and 3faed3a.

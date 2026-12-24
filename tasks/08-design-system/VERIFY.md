@@ -1169,3 +1169,41 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 2. 1358 design tests in the previous run, 1351 now: the per-file hard-coded-colour scan covers fewer source files (D-066 removed more than it added). Inferred from git diff --name-status, not counted test by test.
 
 Verdict: FAIL — main:lint reports 20 ruff errors (none in this task's files), so the gates do not exit 0
+
+## Run 14 — whole task at ff18221 (lint fixed; native Windows, no WSL)
+Verifier run: 2026-12-24, commit ff18221
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, type, spacing, status, charts, components | designDoc.test.ts | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts, tokens.test.ts | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+| D3 | Colour-blind-safe series palette | palette.test.ts | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+| D5 | Primitives with tests | component tests under design/ | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | renderer/src/design unchanged since 80cacf3; rests on the Run 13 probe, design tests run again | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=2 src/design
+ Test Files  11 passed (11)
+      Tests  1351 passed (1351)
+```
+verify.sh NOT run as a whole: native Windows without WSL. Stages run one by one at this commit:
+```
+$ git rev-parse --short HEAD -> ff18221 ; git status --short -> empty at the start
+$ ruff 0.16.9 check main scripts -> All checks passed! exit 0
+$ python scripts/check_boundaries.py --self-test -> OK ; scan -> boundary: OK (265 files scanned)
+$ python scripts/validate_artifacts.py -> schema-valid, exit 0 ; --check-fresh -> fresh (byte-identical rebuild), exit 0
+$ git diff --stat 80cacf3 ff18221 -- artifacts contracts scripts data -> (no output)
+$ AST of 80cacf3 against ff18221: heatfield/artifact.py equal, heatfield/model.py equal (no string or number changed);
+  test_heatfield.py differs only by one line wrap and def B(i, j=j)
+$ cd main; pytest tests/test_geometry.py -> 18 passed ; tests/test_heatfield.py -> 58 passed
+$ cd renderer; npx tsc --noEmit -p . -> exit 0 ; npx vite build --outDir <scratch> -> exit 0
+```
+Not run here: scripts:tests, the other tasks' backend tests, the whole renderer suite in one go, CI (no status available).
+
+### Findings
+1. The previous run failed only on the lint gate; ruff is clean at this commit.
+
+Verdict: PASS

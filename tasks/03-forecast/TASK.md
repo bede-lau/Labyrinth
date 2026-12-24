@@ -26,7 +26,7 @@ Frontend:
 | F4–F5, F7 | `renderer/src/features/forecast/*.test.ts(x)` (tests named `F4 …`, `F5 …`, `F7 …`) |
 
 ## Status
-DONE — verified at 6d929c0 (D-064)
+DONE — verified at ee02e9f (D-066)
 
 Independent verification passed at `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

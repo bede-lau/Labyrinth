@@ -19,7 +19,7 @@ frontend-engineer (`renderer/src/shell/`, `renderer/src/lib/`)
 | A1–A6 | `renderer/src/shell/*.test.tsx`, `renderer/src/lib/*.test.ts`; A4 `renderer/src/design/designDoc.test.ts` |
 
 ## Status
-DONE — verified at 058f8f1 (D-065)
+DONE — verified at ee02e9f (D-066)
 
 Independent verification passed on the working tree on 237e535 on 2026-12-19 (Run 15: A7 visual cues; the maintainer commits). Before that: `6ac6cea` on 2026-12-19 (A7 added and A1 amended by D-062). Earlier: `9e017b6` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

@@ -27,7 +27,7 @@ Frontend:
 | L9–L10 | `renderer/src/features/live-gx/*.test.tsx` |
 
 ## Status
-DONE — verified at 6d929c0 (D-064)
+DONE — verified at ee02e9f (D-066)
 
 Independent verification passed at `a9b12b2` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 
