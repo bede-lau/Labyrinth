@@ -60,7 +60,8 @@ test('A7 the streams show on the light scene too: painted with the brightness as
     flow.update(sim, true);
     const heads = flow.group.getObjectByName('heat comets') as THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
     const c = heads.geometry.getAttribute('color');
-    return { blending: heads.material.blending, rows: Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getW(i)] as const) };
+    const spots = (flow.group.getObjectByName('catchers') as THREE.Points).geometry.getAttribute('color');
+    return { blending: heads.material.blending, spots: Array.from({ length: spots.count }, (_, k) => spots.getW(k)), rows: Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getW(i)] as const) };
   };
   const light = drawn('light'), dark = drawn('dark');
   expect(dark.blending).toBe(THREE.AdditiveBlending);
@@ -68,6 +69,8 @@ test('A7 the streams show on the light scene too: painted with the brightness as
   const on = light.rows.filter(([, a]) => a > 0);
   expect(on.length).toBeGreaterThan(10);
   expect(new Set(on.map(([r]) => r)).size).toBe(1); // one colour; the strength is the opacity
+  // The spot over a tile stays faint, so the tile's temperature colour shows through.
+  light.spots.forEach((a) => expect(a).toBeLessThanOrEqual(0.25));
   // The same ions, equally strong, in both themes.
   const top = new THREE.Color(plasmaMaterials.heatGlowCore).r;
   light.rows.forEach(([, a], i) => expect(a).toBeCloseTo(dark.rows[i]![0] / top, 5));

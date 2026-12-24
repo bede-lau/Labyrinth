@@ -166,6 +166,9 @@ function glowTexture(three: Three) {
   return tex;
 }
 
+/** The painted catcher spot's share of its strength (light scene): faint, so the tile's temperature colour shows through. */
+const CATCHER_PAINT = 0.25;
+
 export function buildFlowArrows(three: Three, art: HeatfieldArtifact, theme: ThemeName = 'dark') {
   const light = theme === 'light';
   const lcfs = art.surfaces[art.surfaces.length - 1]!;
@@ -363,7 +366,7 @@ export function buildFlowArrows(three: Three, art: HeatfieldArtifact, theme: The
       const v = liftedPoint(art, lcfs, strike[k]!, wrap(model.phiK[k]!), SOL_LIFT);
       pos.setXYZ(k, v[0], v[1], v[2]);
       const b = measured ? 0.7 * measured[k]! : share > MIN_MW && edge.shares[k]! > MIN_MW ? Math.min(1, 0.15 + 0.6 * (plate(edge, k) / share)) : 0;
-      paint(col, k, warm, b);
+      paint(col, k, warm, light ? CATCHER_PAINT * b : b);
     }
     pos.needsUpdate = col.needsUpdate = true;
   };

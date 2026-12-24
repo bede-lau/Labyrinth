@@ -34,3 +34,11 @@ test('A7 cool is blue/teal, 330–649 °C is yellow to orange (red channel leads
   }
   expect(tempColor(-10)).toBe(plasmaMaterials.temperature[1]);
 });
+
+test('A7 the painted stream colours stay well away from every tile colour and the coil colours, so a stream is never read as a temperature', () => {
+  const far = (a: readonly number[], b: readonly number[]) => 255 * Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+  for (const c of [plasmaMaterials.heatPaint, plasmaMaterials.heatPaintCore]) {
+    for (let T = 30; T <= 800; T += 1) expect(far(hexToRgb(c), rgb(T)), `${c} against ${T} °C`).toBeGreaterThan(60);
+    for (const coil of plasmaMaterials.fieldChange) expect(far(hexToRgb(c), hexToRgb(coil)), `${c} against ${coil}`).toBeGreaterThan(60);
+  }
+});

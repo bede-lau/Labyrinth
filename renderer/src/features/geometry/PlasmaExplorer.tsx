@@ -128,14 +128,17 @@ function Scale({ label, range, gradient }: { label: string; range: readonly numb
 
 /** The heat story's icons, drawn in the scene's own colours (tokens): the ramp's ends, and the heat comets' glow. */
 const T = plasmaMaterials.temperature;
-const storyIcons = {
+const storyIconsFor = (theme: ThemeName) => {
+  const [glow, core] = theme === 'light' ? [plasmaMaterials.heatPaint, plasmaMaterials.heatPaintCore] : [plasmaMaterials.heatGlow, plasmaMaterials.heatGlowCore];
+  return {
   core: { background: `radial-gradient(circle, ${T[T.length - 2]} 30%, ${T[Math.round(0.6 * (T.length - 1))]} 60%, ${T[1]} 100%)` },
-  comet: { background: `linear-gradient(to right, transparent, ${plasmaMaterials.heatGlow} 70%, ${plasmaMaterials.heatGlowCore})` },
-  catcher: { background: `radial-gradient(circle, ${plasmaMaterials.heatGlowCore} 0%, ${plasmaMaterials.heatGlow} 35%, transparent 70%)` },
-  push: { background: plasmaMaterials.heatGlow },
+  comet: { background: `linear-gradient(to right, transparent, ${glow} 70%, ${core})` },
+  catcher: { background: `radial-gradient(circle, ${core} 0%, ${glow} 35%, transparent 70%)` },
+  push: { background: glow },
   /** Seeding: the edge glows (radiates) before the heat reaches a catcher. */
-  glow: { background: `radial-gradient(circle, ${plasmaMaterials.heatGlowCore} 0%, ${plasmaMaterials.heatGlow} 45%, transparent 75%)` },
+  glow: { background: `radial-gradient(circle, ${core} 0%, ${glow} 45%, transparent 75%)` },
   field: { background: `linear-gradient(to right, ${plasmaMaterials.fieldChange.join(', ')})` },
+  };
 };
 
 /** The field-change colour bar: ΔB/B_VMEC from −ε (weaker, purple) through 0 (grey) to +ε (stronger, orange), in percent. */
@@ -255,6 +258,7 @@ export function PlasmaExplorer({ onPowerOff, tracks, followed, feedback, onFeedb
   const ranges = useMemo(() => heatedRanges(art, sim, scenario), [art, sim, scenario]);
   const store = useMemo(() => tm5h && { subscribe: (fn: () => void) => tm5h.subscribe(fn), version: () => tm5h.version }, [tm5h]);
   const reduced = usePrefersReducedMotion();
+  const storyIcons = storyIconsFor(theme);
   // D-065: under reduced motion the control-panel scenario still runs (its read-outs change slowly) without the moving ions.
   const stillRef = useRef(false);
   stillRef.current = reduced && tm5h !== undefined;
