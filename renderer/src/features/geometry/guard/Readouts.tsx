@@ -3,7 +3,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { formatNumber } from '../../../design';
 import { MODULE_CENTRES_DEG } from '../tm5hLoop';
-import { TM5H_LIMIT_C, UNIT_IDS, type LoopEvent, type TracePoint } from './guardSim';
+import { HALO_BORDER, HALO_COLOR } from './SceneFrame';
+import { TM5H_LIMIT_C, UNIT_IDS, type HeatChangeCue, type LoopEvent, type TracePoint } from './guardSim';
 import { tempColor } from './tempColor';
 
 const whole = (v: number) => formatNumber(v, 0);
@@ -21,8 +22,12 @@ export function hottestUnit(temps: readonly number[]): number | null {
   return shown.filter((T) => T === top).length === 1 ? shown.indexOf(top) : null;
 }
 
-/** target: the unit the banner names, ringed in the banner's colour like its label on the 3D model (none when null). */
-export function Thermometers({ temps, target = null }: { temps: readonly number[]; target?: { unit: number; tone: string } | null }) {
+/**
+ * target: the unit the banner names, ringed in the banner's colour like its label on the 3D model (none when null).
+ * cues: for a few seconds after a switch, the tube of each unit that now gets more (solid) or less (dashed) heat is ringed:
+ * all ten, since the 3D model draws the five top divertors only.
+ */
+export function Thermometers({ temps, cues, target = null }: { temps: readonly number[]; cues?: readonly HeatChangeCue[]; target?: { unit: number; tone: string } | null }) {
   const hottest = hottestUnit(temps);
   const bar = (u: number) => {
     const T = temps[u]!;
@@ -30,13 +35,15 @@ export function Thermometers({ temps, target = null }: { temps: readonly number[
     const where = u >= 5 ? 'top' : 'bottom';
     const name = `Divertor ${(u % 5) + 1} ${where}`;
     // The hover title names the divertor.
+    const cue = cues?.[u];
     const hover = `${name}: ${whole(T)} °C`;
     return (
       <li key={u} className={`guard-thermo${u === hottest ? ' is-hottest' : ''}${over ? ' is-over' : ''}${target?.unit === u ? ` is-target guard-thermo--${target.tone}` : ''}`} data-testid={`guard-thermo-${UNIT_IDS[u]}`}
         aria-label={`${name}: ${whole(T)} °C${over ? ', over the 650 °C limit' : ''}${u === hottest ? ' (hottest)' : ''}`}>
         {/* The titles sit on the hidden visuals, so the hover text is not read a second time as a description. */}
         <span className="guard-thermo__value lab-num" aria-hidden="true" title={hover}><span className="guard-thermo__where">{u >= 5 ? '▲' : '▼'}</span>{whole(T)}°{over ? '!' : ''}</span>
-        <span className="guard-thermo__tube" aria-hidden="true" title={hover}>
+        <span className="guard-thermo__tube" aria-hidden="true" title={hover} data-cue={cue ?? undefined}
+          style={cue ? { outline: `3px ${HALO_BORDER[cue]} ${HALO_COLOR[cue]}` } : undefined}>
           <span className="guard-thermo__fill" style={{ height: pct(T), background: tempColor(T) }} />
           <span className="guard-thermo__limit" style={{ bottom: pct(TM5H_LIMIT_C) }} />
         </span>

@@ -1568,11 +1568,14 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   current and countdown agree. The older TM5h clock (2 s in model time, then ×20) is removed, so there is one clock.
 - **The 3D scene shows that state.** Labels D1–D5 read each module's top divertor (▲), middle tiles take its temperature colour, the heat
   streams follow the measured unit shares, and the coils show their current's direction. Solid and dashed rings mark more and less heat
-  after a switch; a pulsing ring marks the divertor the banner names. The scene draws the five top divertors; the thermometers show all ten.
+  after a switch; a pulsing ring marks the divertor the banner names. The scene draws the five top divertors; the thermometers show all ten,
+  with the same rings for more and less heat. Lost with the drawing: the bottom divertors' streams, the outline of a stream's old width and the
+  plasma's "heating on" label. The "Plasma particles" layer starts off here, and the speed choice is hidden (the panel states one clock, ×20).
 - **Mismatch, stated in the view.** The model's own error field with trim coils only sends the most power to D4; the measured shares (Gao et
   al. 2026) make 5 top the hottest, on D5. The streams follow the measurement here. The main tiles and power panel keep the model's.
 - **Heating switch on the 3D plasma.** Off stops the divertor heat at once in the TM5h layer, as in the Demo. The plasma's stored energy then
   drains by its own balance, dW/dt = −W/τ_E, with ISS04 τ_E at the power still leaking out; on again uses the normal 0.3 s ramp
   (until it passes the leak, the leak still sets τ_E, so the loss never jumps).
 - **Kept.** The other heating levels, error field, seeding, end-tile event and sources sit under "Model detail". The heating level is locked
-  while the heating is on. This scenario starts by itself; the others still wait for Start. Under reduced motion it runs without moving ions.
+  while the heating is on. This scenario starts by itself; the others still wait for Start. Under reduced motion it runs without moving ions,
+  as the Demo did.

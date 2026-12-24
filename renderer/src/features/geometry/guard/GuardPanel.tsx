@@ -216,7 +216,7 @@ export function GuardPanel({ sim, subscribe, version, onHeating, onLoop, onResta
         <div className="guard-main">
           <SceneFrame sim={sim}>{children}</SceneFrame>
           <div className="guard-side">
-            <Thermometers temps={sim.temps} target={target} />
+            <Thermometers temps={sim.temps} cues={sim.cues()} target={target} />
             <HottestChart trace={sim.trace} events={sim.loopEvents} nowS={sim.t} forecast={{ predict: (dt) => sim.predictHottest(dt), crossS: toLimitS, tone: status === 'recovering' ? 'recovering' : 'warning' }} />
           </div>
         </div>

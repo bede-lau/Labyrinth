@@ -1,5 +1,5 @@
 import { fiveTargetScenario, FULL_HEATING_PEAKS_C, HEATING_CAPABILITY_MW, OVERLOAD_PHEAT_MW, SCENARIO_PEAKS_C, scenarioHeating } from './heatedEdge';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { bmagColor, normalizeBmag, sceneTheme, themes } from '../../design';
 import { App } from '../../shell/App';
@@ -722,6 +722,17 @@ test('G14 the W7-X Model tab opens on the control panel (D-065)', async () => {
   render(<GeometryView />);
   expect(await screen.findByRole('switch', { name: 'Control loop' }, { timeout: 10_000 })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'W7-X model' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('H13 under reduced motion the control panel still runs by itself, without moving ions, and Pause stops it', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }));
+  const heat = readFileSync(resolve(__dirname, '../../../../artifacts/heatfield.json'), 'utf8');
+  vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => new Response(String(u).includes('heatfield') ? heat : JSON.stringify(geometryFixture()), { status: 200 })));
+  render(<GeometryView />);
+  const pause = await screen.findByRole('button', { name: 'Pause' }, { timeout: 10_000 });
+  expect(screen.getByRole('button', { name: 'Plasma particles' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(pause);
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
 });
 
 test.each([['missing', new Response('', { status: 404 })], ['invalid', new Response(JSON.stringify({ schemaVersion: 1 }), { status: 200 })]])(

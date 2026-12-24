@@ -152,10 +152,16 @@ test('A7 the field chip reads the live coil current and the change cues show whe
   expect(screen.getByTestId('guard-coil-signs')).toHaveTextContent('coils now: D1 + · D2 off · D3 − · D4 + · D5 −');
   expect(label(5)).toHaveAttribute('data-cue', 'less');
   expect([1, 2, 3, 4].some((k) => label(k).dataset.cue === 'more')).toBe(true);
+  // The thermometers ring all ten, the bottom divertors (not drawn on the model) included: exactly the units that changed.
+  const tubes = () => ['1l', '2l', '3l', '4l', '5l', '1u', '2u', '3u', '4u', '5u'].map((id) => screen.getByTestId(`guard-thermo-${id}`).querySelector<HTMLElement>('.guard-thermo__tube')!);
+  expect(tubes().map((t) => t.dataset.cue ?? null)).toEqual(clock.loop.guard.cues());
+  expect(tubes().slice(0, 5).some((t) => t.dataset.cue)).toBe(true);
+  expect(tubes()[9]!.style.outline).toContain('dashed');
   // The label shows the divertor's temperature.
   expect(label(5)).toHaveTextContent(/^D5 ▲ \d+°C$/);
   clock.tick(250, 17); // past 4 s of wall time
   expect(label(5)).toHaveAttribute('data-cue', '');
+  expect(tubes().every((t) => t.dataset.cue === undefined && !t.style.outline)).toBe(true);
   await user.click(loop());
   clock.tick(100);
   expect(chip).toHaveTextContent('partly corrected');

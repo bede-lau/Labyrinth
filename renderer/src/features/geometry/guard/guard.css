@@ -467,6 +467,7 @@
   border: 1.5px solid var(--lab-scene-boundary);
   border-radius: var(--lab-radius-pill);
   overflow: hidden;
+  outline-offset: 2px; /* the more/less-heat ring after a switch */
 }
 .guard-thermo__fill { position: absolute; left: 0; right: 0; bottom: 0; }
 .guard-thermo__limit {
