@@ -1,7 +1,7 @@
 // Forecast accuracy in percent, computed here from the archived window means of the revealed windows (never
 // from PRD numbers). Small, plain statistics: mean absolute percentage error with a 95% confidence interval,
 // bias, a paired t-test between the two forecasters, and the flux's own window-to-window variability.
-import { FORECASTERS, visibility, type ForecastStep, type Forecaster, type ReplayState } from './model';
+import { FORECASTERS, FORECASTER_LABEL, visibility, type ForecastStep, type Forecaster, type ReplayState } from './model';
 
 export interface PercentWindow {
   window: [number, number];
@@ -121,35 +121,73 @@ export function accuracy(steps: readonly ForecastStep[], s: ReplayState): Accura
 
 const pct = (v: number) => v.toFixed(2) + '%';
 const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : 'p = ' + p.toFixed(2));
+const about = (v: number) => (v < 0.1 ? 'under 0.1%' : `about ${v.toFixed(v < 1 ? 1 : 0)}%`);
+const SIGNIFICANT = 0.05;
+
+/** How the misses compare with the signal's own window-to-window variability; null with fewer than 2 windows. */
+export function againstWobble(a: Accuracy): 'within' | 'larger' | 'one-larger' | null {
+  if (a.variability === null) return null;
+  const misses = FORECASTERS.map((f) => a.forecasters[f].mape);
+  if (Math.max(...misses) <= a.variability) return 'within';
+  return Math.min(...misses) > a.variability ? 'larger' : 'one-larger';
+}
+
+/** The forecaster that is ahead by more than chance would explain, or null. */
+function winner(a: Accuracy): Forecaster | null {
+  if (a.paired.p === null || a.paired.p >= SIGNIFICANT) return null;
+  return a.paired.diff > 0 ? 'frozen' : 'persistence';
+}
+
+/** The result in plain words (D-066). Every claim is read from the statistics the Statistics fold shows. */
+export function resultSentence(a: Accuracy): string {
+  const { persistence: P, frozen: F } = a.forecasters;
+  const [p, f] = [about(P.mape), about(F.mape)];
+  const misses =
+    p === f
+      ? `Two simple guesses both miss by ${p}`
+      : `Guessing “same as last” misses by ${p}, “same as start” by ${f}`;
+  const wobble = againstWobble(a);
+  const compared =
+    wobble === 'within' ? ', no more than the signal’s own wobble.'
+    : wobble === 'larger' ? ', more than the signal’s own wobble.'
+    : wobble === 'one-larger' ? '. The larger miss is more than the signal’s own wobble.'
+    : '.';
+  const best = winner(a);
+  const tests = `${a.n} ${a.n === 1 ? 'test' : 'tests'}`;
+  const verdict =
+    best ? `“${FORECASTER_LABEL[best]}” did better over these ${tests}.`
+    : a.paired.p === null ? `No winner can be named from ${tests}.`
+    : `${tests} are too few to pick a winner.`;
+  return `${misses}${compared} ${verdict}`;
+}
 
 /** What the numbers mean, in plain sentences. */
 export function significance(a: Accuracy): string[] {
   const { persistence: P, frozen: F } = a.forecasters;
+  const last = `“${FORECASTER_LABEL.persistence}”`;
+  const start = `“${FORECASTER_LABEL.frozen}”`;
   const out = [
-    `Persistence misses by ${pct(P.mape)} on average and frozen by ${pct(F.mape)}` +
-      (P.ci && F.ci ? ` (95% confidence: ${pct(P.ci[0])}–${pct(P.ci[1])} and ${pct(F.ci[0])}–${pct(F.ci[1])}).` : '.'),
+    `${last} misses by ${pct(P.mape)} on average and ${start} by ${pct(F.mape)}.`,
   ];
-  if (a.variability !== null) {
-    const typical = Math.max(P.mape, F.mape);
+  const wobble = againstWobble(a);
+  if (a.variability !== null && wobble) {
     out.push(
-      `The flux itself varies by ${pct(a.variability)} from window to window, so errors of about ${pct(typical)} are ` +
-        (typical <= a.variability * 1.2 ? 'no larger than the flux’s own natural wiggle.' : 'larger than the flux’s own natural wiggle.'),
+      `The signal itself varies by ${pct(a.variability)} from window to window, ` +
+        { within: 'at least as much as either guess misses.', larger: 'less than either guess misses.', 'one-larger': 'less than the larger miss.' }[wobble],
     );
   }
   if (a.paired.p !== null) {
-    const better = a.paired.diff > 0 ? 'Frozen' : 'Persistence';
     out.push(
-      `${better} is ahead by ${Math.abs(a.paired.diff).toFixed(2)} percentage points; with ${a.n} windows that difference is ` +
-        (a.paired.p < 0.05 ? `statistically significant (${pText(a.paired.p)}).` : `not statistically significant (${pText(a.paired.p)}): the two forecasters cannot be told apart.`),
+      `${a.paired.diff > 0 ? start : last} is ahead by ${Math.abs(a.paired.diff).toFixed(2)} percentage points. That is ` +
+        (winner(a) ? `statistically significant (${pText(a.paired.p)}).` : `not statistically significant (${pText(a.paired.p)}): it could be chance.`),
     );
   }
   if (P.biasP !== null) {
     out.push(
-      P.biasP < 0.05
-        ? `Persistence is biased: it ${P.bias > 0 ? 'over' : 'under'}-forecasts by ${pct(Math.abs(P.bias))} on average (${pText(P.biasP)}).`
-        : `Neither direction dominates for persistence: its mean signed error ${P.bias >= 0 ? '+' : '−'}${pct(Math.abs(P.bias))} is consistent with zero (${pText(P.biasP)}).`,
+      P.biasP < SIGNIFICANT
+        ? `${last} guesses too ${P.bias > 0 ? 'high' : 'low'} by ${pct(Math.abs(P.bias))} on average (${pText(P.biasP)}).`
+        : `${last} shows no clear lean towards high or low guesses (${pText(P.biasP)}).`,
     );
   }
-  if (a.n < 10) out.push(`Only ${a.n} windows are scored, so the confidence intervals are wide; treat these as indicative.`);
   return out;
 }

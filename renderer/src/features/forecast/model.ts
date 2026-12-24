@@ -52,10 +52,11 @@ export interface ForecastArtifact {
   provenance: Provenance;
 }
 
-/** The two forecasters; the chart draws the selected one as its Predicted line (D-026). */
+/** The two forecasters; the main chart draws persistence as its guess, the statistics score both. */
 export const FORECASTERS = ['persistence', 'frozen'] as const;
 export type Forecaster = (typeof FORECASTERS)[number];
-export const FORECASTER_LABEL: Record<Forecaster, string> = { persistence: 'Persistence', frozen: 'Frozen' };
+/** Plain names (D-066): what each guess assumes the next window will be. */
+export const FORECASTER_LABEL: Record<Forecaster, string> = { persistence: 'Same as last', frozen: 'Same as start' };
 
 /**
  * `index` = the step being worked on; `phase` = what has been shown for it.
@@ -102,13 +103,6 @@ export function visibility(s: ReplayState, i: number): StepVisibility {
   if (i > s.index) return { forecasts: false, observed: false };
   return { forecasts: s.phase !== 'ready', observed: s.phase === 'revealed' };
 }
-
-/* ---- D-026: predicted vs actual -------------------------------------------------------------------- */
-
-/* ---- printing the statistics ------------------------------------------------------------------------ */
-
-
-/* ---- comparing with errorStats ---------------------------------------------------------------------- */
 
 /** One window's value as the chart draws it. */
 export interface PlottedWindow {

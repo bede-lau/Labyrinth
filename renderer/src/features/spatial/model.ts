@@ -46,3 +46,35 @@ export function spatialBacking(a: SpatialArtifact): { timing: Backing; runs: Bac
     runs: backing([fixtureById(a, SPATIAL_FIXTURE.runs)]),
   };
 }
+
+/** How many GPUs the test used, from the ranks' devices. */
+export const gpuCount = (a: SpatialArtifact): number => new Set(a.ranks.map((r) => r.device)).size;
+
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four'];
+const gpus = (a: SpatialArtifact) => {
+  const n = gpuCount(a);
+  return `${COUNT_WORDS[n] ?? n} ${n === 1 ? 'GPU' : 'GPUs'}`;
+};
+
+export function spatialTitle(a: SpatialArtifact): string {
+  const s = gpus(a);
+  return `${s.charAt(0).toUpperCase()}${s.slice(1)}, one simulation`;
+}
+
+const TEST_KIND: Record<Backing['status'], string> = {
+  derived: 'A recorded test',
+  'prd-reported': 'A reported test',
+  mismatch: 'A test whose timings differ from the reference',
+  unverified: 'An unverified test',
+};
+
+/** The result in one plain sentence (D-066): direction and size from the two mean times, its standing from their backing. */
+export function resultSentence(a: SpatialArtifact): string {
+  const ratio = a.timing.cpuMeanS / a.timing.gpuMeanS;
+  const times = (v: number) => `${v.toFixed(2)}×`;
+  const effect =
+    times(ratio) === times(1) ? 'made no clear difference to this simulation'
+    : ratio > 1 ? `made this simulation ${times(ratio)} faster`
+    : `made this simulation ${times(1 / ratio)} slower`;
+  return `${TEST_KIND[spatialBacking(a).timing.status]} (not W7-X): adding ${gpus(a)} ${effect}.`;
+}

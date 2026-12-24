@@ -1,40 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useViewActive } from '../../lib/viewActive';
 import { Callout, Panel, formatWindow } from '../../design';
 import { useArtifact } from '../../lib/artifacts';
 import { Glossary, type GlossaryEntry } from '../../design/help/Glossary';
-import { AccuracyPanel, TIPS } from './AccuracyPanel';
+import { accuracy, resultSentence } from './accuracy';
+import { Statistics, TIPS } from './AccuracyPanel';
+import { ClaimedVsRecomputed, fixtureNotes } from './ClaimedVsRecomputed';
 import { ForecastChart } from './ForecastChart';
-import { INITIAL, advance, nextAction, type ForecastArtifact, type ReplayState } from './model';
+import { INITIAL, advance, completeState, nextAction, visibility, type ForecastArtifact, type ReplayState } from './model';
 import './forecast.css';
 
-/** V2 (D-063): what the view is for, in one line. */
-export const FORECAST_INTRO =
-  'Can the next stretch of heat flux be predicted from the last one? Each step predicts a 50-unit window of the saved stella simulation, then reveals what it really was.';
+const FORECAST_TITLE = 'Can we predict the next stretch?';
+/** What the signal is and that it is not live. */
+const FORECAST_SOURCE = 'The signal is the heat leaking out of a plasma in a saved simulation (stella), not live.';
+/** Shown instead of the result while a replay is under way, so it never gives away values still hidden. */
+export const REPLAYING = 'For each stretch: first the guess, then what really happened.';
 
-/** V7 (D-063): what each step button does, on hover. */
-export const STEP_TIPS = {
-  predict: 'Show both forecasts for the next window; its real value stays hidden.',
-  reveal: 'Show the real (saved) value for this window.',
-  update: 'Score this window and move on; persistence now forecasts from it.',
-  done: 'Start again from the first window, one step at a time.',
+/** What the step button does next, shown beside it. */
+export const STEP_HELP = {
+  predict: 'Shows the guess for the next stretch.',
+  reveal: 'Shows what really happened.',
+  update: 'Scores this stretch and moves on.',
+  done: 'Starts again from the first stretch.',
 } as const;
 
-/** V2 (D-063): the words this view uses, in plain language. */
-export const forecastGlossary = (initWindow: readonly [number, number]): readonly GlossaryEntry[] => [
-  { term: 'Persistence', meaning: 'Forecast: the next window will look like the last one.' },
-  { term: 'Frozen', meaning: `Forecast: every window will look like the stretch just before the replay (${formatWindow(initWindow)}). Never updated.` },
-  { term: 'Window', meaning: 'A 50-unit stretch of simulation time; each point is that stretch’s average heat flux.' },
-  { term: 'MAPE', meaning: 'Mean absolute percentage error: how far off a forecast is on average, in percent. Lower is better.' },
-  { term: '95% CI', meaning: 'Confidence interval: the range the true average error very likely lies in. Few windows make it wide.' },
+/** The words this view uses, in plain language. */
+const forecastGlossary = (a: ForecastArtifact): readonly GlossaryEntry[] => [
+  { term: 'Heat flux', meaning: 'How much heat leaks out of the plasma. Shown in the simulation’s own units, as is time: not watts or seconds.' },
+  { term: 'Stretch (window)', meaning: `${a.windowWidth} units of simulation time. Each point is the average heat flux over one stretch.` },
+  { term: 'Same as last', meaning: 'A guess that the next stretch will equal the one before it. Also called persistence.' },
+  { term: 'Same as start', meaning: `A guess that every stretch will equal the one just before the test (${formatWindow(a.initWindow)}). Also called frozen.` },
+  { term: 'MAE', meaning: 'Mean absolute error: the average size of the miss, in heat-flux units.' },
+  { term: 'MAPE', meaning: TIPS.mape },
+  { term: '95% CI', meaning: TIPS.ci },
   { term: 'p (paired t-test)', meaning: TIPS.ttest },
-  { term: 'PRD', meaning: 'The project’s requirements document. Its printed numbers are checked here: claimed beside recomputed.' },
-  { term: 'Mismatch', meaning: TIPS.mismatch },
-  // D-063 review: the step buttons' hover help, also here for keyboard and touch.
-  { term: 'Predict', meaning: STEP_TIPS.predict },
-  { term: 'Reveal observed', meaning: STEP_TIPS.reveal },
-  { term: 'Update', meaning: STEP_TIPS.update },
-  { term: 'Start replay', meaning: STEP_TIPS.done },
+  { term: 'Wobble', meaning: TIPS.variability },
+  { term: 'PRD', meaning: 'The project’s requirements document. Its printed numbers are checked here.' },
+  { term: 'Mismatch', meaning: 'The document’s printed number was not reproduced. The known cause is under Details.' },
 ];
 
 export function ForecastView() {
@@ -51,59 +53,74 @@ export function ForecastView() {
 }
 
 function Replay({ artifact }: { artifact: ForecastArtifact }) {
-  const [state, setState] = useState<ReplayState | null>(null);
+  const windows = artifact.steps.length;
+  const complete = useMemo(() => completeState(windows), [windows]);
+  // null until the first Play or step: the view opens on every window.
+  const [replay, setReplay] = useState<ReplayState | null>(null);
   const active = useViewActive();
   const [playing, setPlaying] = useState(false);
-  const windows = artifact.steps.length;
-  const action = state ? nextAction(state, windows) : 'done';
+  const helpId = useId();
+  const state = replay ?? complete;
+  const action = nextAction(state, windows);
+  const done = action === 'done';
+  const overall = useMemo(() => accuracy(artifact.steps, complete), [artifact, complete]);
 
   useEffect(() => {
-    if (!active || !playing || !state || action === 'done') return;
-    // Let the predicted point stand on its own before revealing the observation.
+    if (!active || !playing || done) return;
+    // Let the guess stand on its own before revealing what happened.
     const delay = action === 'reveal' ? 420 : action === 'update' ? 280 : 100;
     const timer = window.setTimeout(() => {
       const next = advance(state, windows);
-      setState(next);
+      setReplay(next);
       if (nextAction(next, windows) === 'done') setPlaying(false);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [active, action, playing, state, windows]);
+  }, [active, action, done, playing, state, windows]);
 
-  const restart = action === 'done';
-  const stepLabel = { predict: 'Predict', reveal: 'Reveal observed', update: 'Update', done: 'Start replay' }[action];
-  // V7 (D-063): at the end (and on opening, on every window) the run starts over, and its label says so.
-  const runLabel = playing ? 'Pause' : restart ? 'Play from start' : 'Run to end';
-  const step = () => setState(current => advance(!current || restart ? INITIAL : current, windows));
+  const step = () => setReplay(advance(done ? INITIAL : state, windows));
   const togglePlayback = () => {
-    if (playing) {
-      setPlaying(false);
-    } else {
-      // In percentage-error mode the first point appears after the first Reveal.
-      if (restart) step();
-      setPlaying(true);
-    }
+    if (!playing && done) step();
+    setPlaying(!playing);
   };
 
+  if (!overall) {
+    return (
+      <Panel title={FORECAST_TITLE}>
+        <p>No saved windows</p>
+        <ClaimedVsRecomputed artifact={artifact} />
+      </Panel>
+    );
+  }
+  const revealed = artifact.steps.filter((_, i) => visibility(state, i).observed).length;
+  const notes = fixtureNotes(artifact);
   return (
-    <Panel title="Mean heat flux" subtitle={FORECAST_INTRO}>
-      {windows === 0 ? <p>No saved windows</p> : (
-        <>
-          <div className="fc-tools">
-            <div className="fc-buttons">
-              <button type="button" className="fc-btn fc-btn--primary" onClick={togglePlayback}>
-                {runLabel}
-              </button>
-              <button type="button" className="fc-btn" disabled={playing} onClick={step} title={STEP_TIPS[action]}>{stepLabel}</button>
-            </div>
-            <span role="status" aria-label="Windows revealed" className="fc-progress">
-              {state ? state.index + Number(state.phase === 'revealed') : windows} / {windows}
-            </span>
+    <Panel title={FORECAST_TITLE} subtitle={<span className="fc-result">{done ? resultSentence(overall) : REPLAYING}</span>}>
+      <p className="fc-muted">{FORECAST_SOURCE}</p>
+      <div className="fc-tools">
+        <button type="button" className="fc-btn fc-btn--primary" onClick={togglePlayback}>
+          {playing ? 'Pause' : done && replay ? 'Play again' : 'Play'}
+        </button>
+        <span role="status" className="fc-progress">{revealed} of {windows} tests shown</span>
+      </div>
+      <ForecastChart artifact={artifact} state={state} />
+      <ClaimedVsRecomputed artifact={artifact} />
+      <Statistics artifact={artifact} state={state} />
+      <details className="fc-fold" data-testid="details">
+        <summary>Details</summary>
+        <div className="fc-fold__body">
+          <div className="fc-step">
+            <button type="button" className="fc-btn" disabled={playing} onClick={step} aria-describedby={helpId}>Next step</button>
+            <span id={helpId} className="fc-muted">{STEP_HELP[action]}</span>
           </div>
-          <ForecastChart artifact={artifact} replay={state} />
-          <AccuracyPanel artifact={artifact} replay={state} />
-          <Glossary entries={forecastGlossary(artifact.initWindow)} />
-        </>
-      )}
+          {notes.length > 0 && (
+            <>
+              <h3>Why claimed and recomputed can differ</h3>
+              {notes.map((note) => <p key={note} className="fc-muted fc-note">{note}</p>)}
+            </>
+          )}
+        </div>
+      </details>
+      <Glossary entries={forecastGlossary(artifact)} summary="Words used" />
     </Panel>
   );
 }

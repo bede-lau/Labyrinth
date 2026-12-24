@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 test('F7 the Plotly adapter draws the spec in a named figure (not role="img"), described by its summary, and purges on unmount', async () => {
-  const spec = forecastChartSpec(ARTIFACT, INITIAL, 'persistence', 'light');
+  const spec = forecastChartSpec(ARTIFACT, INITIAL, 'light');
   const chart = (sp: typeof spec) => <PlotlyChart data={sp.data} layout={sp.layout} label={sp.label} caption={sp.caption} />;
   const view = render(chart(spec));
   const figure = screen.getByRole('figure', { name: spec.label });
@@ -38,7 +38,7 @@ test('F7 the Plotly adapter draws the spec in a named figure (not role="img"), d
 
   // The same spec does not redraw; the next state's spec does.
   view.rerender(chart(spec));
-  const next = forecastChartSpec(ARTIFACT, advance(INITIAL, ARTIFACT.steps.length), 'persistence', 'light');
+  const next = forecastChartSpec(ARTIFACT, advance(INITIAL, ARTIFACT.steps.length), 'light');
   view.rerender(chart(next));
   await waitFor(() => expect(plotly.react).toHaveBeenCalledTimes(2));
   expect(calls()[1]![1]).toBe(next.data);
@@ -49,7 +49,7 @@ test('F7 the Plotly adapter draws the spec in a named figure (not role="img"), d
 });
 
 test('F7 (DZ3-8) a unit in the hidden caption is spoken as words in the figureâ€™s description', async () => {
-  const spec = forecastChartSpec(ARTIFACT, advance(INITIAL, ARTIFACT.steps.length), 'persistence', 'light');
+  const spec = forecastChartSpec(ARTIFACT, advance(INITIAL, ARTIFACT.steps.length), 'light');
   expect(spec.summary).toMatch(/ Heat flux in Q gB,i\.$/);
   render(<PlotlyChart data={spec.data} layout={spec.layout} label={spec.label} caption={spec.caption} />);
   const figure = screen.getByRole('figure', { name: spec.label });
@@ -71,7 +71,7 @@ test('F7 (DZ3-8) a unit in the hidden caption is spoken as words in the figureâ€
 
 test('F7 a chart that cannot be drawn says so beside its text summary instead of leaving an empty box', async () => {
   plotly.react.mockRejectedValueOnce(new Error('Plotly refused the layout'));
-  const spec = forecastChartSpec(ARTIFACT, INITIAL, 'frozen', 'dark');
+  const spec = forecastChartSpec(ARTIFACT, INITIAL, 'dark');
   render(<PlotlyChart data={spec.data} layout={spec.layout} label={spec.label} caption={spec.caption} />);
   const note = await screen.findByRole('note', { name: /Chart could not be drawn/ });
   expect(note).toHaveTextContent('Plotly refused the layout');

@@ -1,5 +1,5 @@
-// The forecast chart (D-026, F7), in its two metrics (the owner's toggle): heat flux against time, Predicted and
-// Actual, and the absolute error |predicted − actual| of both forecasters. Markers represent the means of each
+// The forecast charts (D-026, F7): heat flux against time, guess and actual, and (in the Statistics fold) the percentage
+// error of both guesses. Markers represent the means of each
 // 50-unit window. Pure: state in, Plotly spec out (tested without Plotly or the DOM).
 import {
   FORECAST_LABEL,
@@ -15,7 +15,6 @@ import {
   windowShape,
   type ForecastLine,
   type PlotLayout,
-  type SeriesStyle,
   type ThemeName,
 } from '../../design';
 import { percentErrors } from './accuracy';
@@ -33,9 +32,6 @@ import {
 } from './model';
 
 export type PlotTrace = Record<string, unknown>;
-
-/** The chart's two views (the owner's "Comparison metric" toggle). */
-export type ChartMetric = 'flux' | 'error';
 
 /** A run of the chart's visible caption: plain text, or a unit the adapter typesets with `Unit` (DZ3-8). */
 export type CaptionPart = string | { unit: string };
@@ -61,10 +57,6 @@ export interface ForecastChartSpec {
 
 const MEAN_DP = 3;
 
-/** What each line is, in words (hover text, summary, accessible name). */
-export function lineMeaning(line: ForecastLine, f: Forecaster): string {
-  return line === 'predicted' ? `${f} forecast` : 'archived observed window mean';
-}
 
 /**
  * A line with nothing drawn yet is one null point: Plotly leaves a trace without points out of the legend,
@@ -108,13 +100,14 @@ export function windowSegments(ws: readonly PlottedWindow[]) {
   return { x, y, window, marked };
 }
 
-/** One window series as a Plotly trace: a flat segment per window at its mean, one marker at its centre, hover text. */
-function windowTrace(style: SeriesStyle, ws: readonly PlottedWindow[], hover: string, dp: number): PlotTrace {
+/** One line as a Plotly trace: a flat segment per window at its mean, one marker at its centre, hover text. */
+function trace(line: ForecastLine, ws: readonly PlottedWindow[], theme: ThemeName): PlotTrace {
+  const style = forecastStyle(line, theme);
   const pts = ws.length > 0 ? windowSegments(ws) : { ...NOTHING_YET, marked: [true] };
   return {
     type: 'scatter',
     mode: 'lines+markers',
-    name: style.name,
+    name: FORECAST_LABEL[line],
     x: pts.x,
     y: pts.y,
     connectgaps: false,
@@ -129,14 +122,9 @@ function windowTrace(style: SeriesStyle, ws: readonly PlottedWindow[], hover: st
       line: { ...style.marker.line, width: pts.marked.map((m) => (m ? style.marker.line.width : 0)) },
     },
     customdata: pts.window,
-    hovertemplate: `${hover}, t %{customdata}: %{y:.${dp}f}<extra></extra>`,
+    hovertemplate: `${FORECAST_LABEL[line]}, time %{customdata}: %{y:.${MEAN_DP}f}<extra></extra>`,
     showlegend: true,
   };
-}
-
-function trace(line: ForecastLine, ws: readonly PlottedWindow[], f: Forecaster, theme: ThemeName): PlotTrace {
-  const style = forecastStyle(line, theme);
-  return windowTrace(style, ws, `${style.name} (${lineMeaning(line, f)})`, MEAN_DP);
 }
 
 const list = (ws: readonly PlottedWindow[], dp: number) =>
@@ -168,14 +156,14 @@ function layoutFor(
     // Each window's value is a step (three points): the closest point, not every point at one time.
     hovermode: 'closest',
     // D-063: no toolbar, so no drag-zoom either (it would have no visible reset): both axes are fixed.
-    xaxis: { title: { text: axisTitle('Time t', TIME_UNIT) }, range: [t0, t1], fixedrange: true },
+    xaxis: { title: { text: axisTitle('Simulation time', TIME_UNIT) }, range: [t0, t1], fixedrange: true },
     yaxis: {
-      title: { text: axisTitle(yTitle, FLUX_UNIT) },
+      title: { text: yTitle },
       range: yRange,
       fixedrange: true,
       ...(emptyNote ? { showticklabels: false } : { tickformat }),
     },
-    shapes: current ? [windowShape(current.window, theme, 'current window')] : [],
+    shapes: current ? [windowShape(current.window, theme, 'this stretch')] : [],
     annotations: emptyNote
       ? [
           {
@@ -193,52 +181,46 @@ function layoutFor(
 }
 
 /**
- * Heat flux for replay state `s` with forecaster `f` as Predicted. Both traces are always present (so the
- * legend names both lines), but each holds only the windows `plottedWindows` allows: nothing (one null point) before Predict,
- * the forecast after Predict, the observed mean only after Reveal. The time axis spans the replay's windows
+ * Heat flux for replay state `s`: the "same as last" guess and the actual means. Both traces are always present (so the
+ * legend names both lines), but each holds only the windows `plottedWindows` allows: nothing (one null point) before the
+ * guess, the guess once made, the actual mean only once revealed. The time axis spans the replay's windows
  * (known in advance); the flux axis is set from the plotted values only (`fluxRange`), so it never hints at a hidden one.
- * The overview (every saved window) is the complete state (`completeState`).
  */
-export function forecastChartSpec(a: ForecastArtifact, s: ReplayState, f: Forecaster, theme: ThemeName): ForecastChartSpec {
+export function forecastChartSpec(a: ForecastArtifact, s: ReplayState, theme: ThemeName): ForecastChartSpec {
   const { n, span } = frame(a, s);
-  const { predicted, actual } = plottedWindows(a.steps, s, f);
+  const { predicted, actual } = plottedWindows(a.steps, s, 'persistence');
   const empty = predicted.length === 0 && actual.length === 0;
 
   const layout = layoutFor(
     a,
     s,
     theme,
-    'Ion heat flux Q_i',
+    axisTitle('Heat flux', FLUX_UNIT),
     fluxRange([...predicted, ...actual].map((w) => w.value)),
     '.2f',
     empty ? 'No points yet' : null,
   );
 
-  // The accessible name and description speak units as words (spokenUnit: "Q gB,i"), as the statistics' names
-  // do; the screen-reader caption typesets them (DZ3-8). Never raw "_" markup in either (FC-R5).
+  // The accessible name and description speak units as words (spokenUnit: "Q gB,i"); the screen-reader caption
+  // typesets them (DZ3-8). Never raw "_" markup in either (FC-R5).
   const label =
-    `Chart: ion heat flux ${spokenUnit('Q_i')} in ${spokenUnit(FLUX_UNIT)} against time t in ${spokenUnit(TIME_UNIT)}, ${span}, ` +
-    `${FORECAST_LABEL.predicted} (${lineMeaning('predicted', f)}) ` +
-    `and ${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}) for the stella bean trace, each ${formatNumber(a.windowWidth, 0)}-unit window's mean drawn as a flat segment across that window, marked at its centre`;
+    `Chart: heat flux in ${spokenUnit(FLUX_UNIT)} against simulation time in ${spokenUnit(TIME_UNIT)}, ${span}: ` +
+    `${FORECAST_LABEL.predicted} and ${FORECAST_LABEL.actual}, each ${formatNumber(a.windowWidth, 0)}-unit window's mean drawn flat across that window`;
 
   const caption: CaptionPart[] = empty
-    ? [
-        `Nothing plotted yet. ${FORECAST_LABEL.predicted} (${lineMeaning('predicted', f)}) appears for a window after Predict, ` +
-          `${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}) after Reveal; Run to end does both for all ${n} windows from ${span}, in that order.`,
-      ]
+    ? [`Nothing plotted yet. For each of the ${n} windows the guess appears first, then the actual value.`]
     : [
-        `${FORECAST_LABEL.predicted} (${lineMeaning('predicted', f)}), ${predicted.length} of ${n} windows: ${list(predicted, MEAN_DP)}. ` +
+        `${FORECAST_LABEL.predicted}, ${predicted.length} of ${n} windows: ${list(predicted, MEAN_DP)}. ` +
           (actual.length > 0
-            ? `${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}), ${actual.length} of ${n} windows: ${list(actual, MEAN_DP)}. `
-            : `${FORECAST_LABEL.actual} (${lineMeaning('actual', f)}): none revealed yet. `) +
-          (actual.length < n ? 'Later windows are not plotted until they are predicted or revealed. ' : '') +
+            ? `${FORECAST_LABEL.actual}, ${actual.length} of ${n} windows: ${list(actual, MEAN_DP)}. `
+            : `${FORECAST_LABEL.actual}: none revealed yet. `) +
           'Heat flux in ',
         { unit: FLUX_UNIT },
         '.',
       ];
 
   return {
-    data: [trace('predicted', predicted, f, theme), trace('actual', actual, f, theme)],
+    data: [trace('predicted', predicted, theme), trace('actual', actual, theme)],
     layout,
     label,
     summary: spokenCaption(caption),
@@ -255,14 +237,14 @@ export function forecasterColor(f: Forecaster, theme: ThemeName): string {
  * Percentage error per revealed window, 100·|predicted − actual| / actual, both forecasters as grouped bars at the
  * window midpoints, each with a dashed line at its mean (MAPE). Computed here from the archived window means.
  */
-export function errorChartSpec(a: ForecastArtifact, s: ReplayState, _f: Forecaster, theme: ThemeName): ForecastChartSpec {
+export function errorChartSpec(a: ForecastArtifact, s: ReplayState, theme: ThemeName): ForecastChartSpec {
   const { n, span, t0, t1 } = frame(a, s);
   const pct = percentErrors(a.steps, s);
   const shown = pct.persistence.length;
   const empty = shown === 0;
   const top = empty ? 1 : Math.max(...FORECASTERS.flatMap((fc) => pct[fc].map((w) => w.abs)), 0.5) * 1.25;
-  const layout = layoutFor(a, s, theme, 'Percentage error |predicted − actual| / actual', [0, top], '.1f', empty ? 'No points yet' : null);
-  layout.yaxis = { ...layout.yaxis, title: { ...layout.yaxis.title, text: 'Percentage error (%)' }, ticksuffix: '%' };
+  const layout = layoutFor(a, s, theme, 'Percentage error (%)', [0, top], '.1f', empty ? 'No points yet' : null);
+  layout.yaxis = { ...layout.yaxis, ticksuffix: '%' };
   layout.barmode = 'group';
   layout.bargap = 0.35;
   // V4 (D-063): one bar at a time, labelled with its window ("1550–1600"), never the bare midpoint "1575".
@@ -278,27 +260,21 @@ export function errorChartSpec(a: ForecastArtifact, s: ReplayState, _f: Forecast
   }
   const data = FORECASTERS.map((fc) => ({
     type: 'bar',
-    name: `${FORECASTER_LABEL[fc]}`,
+    name: FORECASTER_LABEL[fc],
     x: pct[fc].length ? pct[fc].map((w) => (w.window[0] + w.window[1]) / 2) : [null],
     y: pct[fc].length ? pct[fc].map((w) => w.abs) : [null],
     customdata: pct[fc].map((w) => formatWindow(w.window)),
     marker: { color: forecasterColor(fc, theme), line: { width: 0 } },
-    hovertemplate: `${FORECASTER_LABEL[fc]}, t %{customdata}: %{y:.2f}%<extra></extra>`,
+    hovertemplate: `${FORECASTER_LABEL[fc]}, time %{customdata}: %{y:.2f}%<extra></extra>`,
   }));
   const label =
-    `Chart: percentage error of the persistence and frozen forecasts against time t in ${spokenUnit(TIME_UNIT)}, ${span}, ` +
+    `Chart: percentage error of both guesses against simulation time in ${spokenUnit(TIME_UNIT)}, ${span}, ` +
     'one pair of bars per revealed window, dashed lines at each mean';
   const caption: CaptionPart[] = empty
-    ? [`Nothing plotted yet. A window's percentage errors appear after its Reveal; Run to end does all ${n} windows from ${span}, in order.`]
+    ? ['Nothing plotted yet. A window is scored once its actual value is shown.']
     : [
         `Percentage error per window, ${shown} of ${n} windows. ` +
-          FORECASTERS.map((fc) => `${FORECASTER_LABEL[fc]}: ${pct[fc].map((w) => `${formatWindow(w.window)} ${w.abs.toFixed(2)}%`).join(', ')}.`).join(' ') +
-          (shown < n ? ' Later windows are not plotted until they are revealed.' : ''),
+          FORECASTERS.map((fc) => `${FORECASTER_LABEL[fc]}: ${pct[fc].map((w) => `${formatWindow(w.window)} ${w.abs.toFixed(2)}%`).join(', ')}.`).join(' '),
       ];
   return { data, layout, label, summary: spokenCaption(caption), caption };
-}
-
-/** The spec of `metric` (the owner's toggle) for state `s`. */
-export function chartSpec(metric: ChartMetric, a: ForecastArtifact, s: ReplayState, f: Forecaster, theme: ThemeName): ForecastChartSpec {
-  return metric === 'flux' ? forecastChartSpec(a, s, f, theme) : errorChartSpec(a, s, f, theme);
 }

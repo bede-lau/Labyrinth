@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { FixtureCheckData } from '../../design';
-import { backing, spatialBacking } from './model';
+import { backing, resultSentence, spatialBacking, spatialTitle } from './model';
 import { planeAngle, planeRange, ringLayout, shortestDelta } from './ring';
 import { SpatialReplay } from './SpatialReplay';
 import { SpatialView } from './SpatialView';
@@ -27,7 +27,7 @@ function serve(body: unknown, status = 200) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, CPU field-solve node, "Dommaschk geometry — not W7-X"', async () => {
+test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, CPU field-solve node, "Dommaschk geometry, not W7-X"', async () => {
   expect(checkSpatial(artifact)).toBeNull();
   // Layout logic: plane ownership, one rank per half, arrows take the short way round.
   const L = ringLayout(artifact);
@@ -44,24 +44,22 @@ test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, 
 
   serve(artifact);
   render(<SpatialView />);
-  // The owner's redesign (6c4b092) opens on the proposed control loop; D-063 tells the two scenes apart on their buttons.
-  const proposed = await screen.findByRole('button', { name: 'Proposed control loop sketch' });
-  expect(proposed).toHaveAttribute('aria-pressed', 'true');
-  expect(proposed).toHaveAttribute('title', expect.stringMatching(/^Illustrative sketch, not measured/));
-  expect(screen.getByRole('status')).toHaveTextContent('Predict where heat will reach the wall');
-  const exchange = screen.getByRole('button', { name: 'GPU exchange measured' });
-  expect(exchange).toHaveAttribute('title', expect.stringMatching(/^Schematic of the measured setup/));
+  // D-066: opens on the measured exchange; the sketch is the second choice and always says so.
+  const exchange = await screen.findByRole('button', { name: 'GPU exchange measured' });
+  expect(exchange).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Proposed control loop sketch' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('status')).toHaveTextContent('1 / 3Each GPU works on its own slices');
   expect(screen.getByRole('region', { name: 'Runtime comparison' })).toHaveTextContent(/^GPU exchange · measured/);
-  // V2 (D-063): a closed glossary explains the view's words, the scene help included (keyboard and touch).
+  expect(screen.getByRole('heading', { name: 'Two GPUs, one simulation' })).toBeVisible();
   const glossary = screen.getByTestId('glossary');
-  for (const term of ['GENE-X', 'Dommaschk geometry', 'MPI rank', 'MMS values', 'GPU exchange (measured)', 'Proposed control loop (sketch)']) {
-    expect(within(glossary).getByText(term)).toBeInTheDocument();
-  }
-  expect(glossary).toHaveTextContent(`here it runs on the ${artifact.fieldSolve.device}.`);
-  await userEvent.click(exchange);
-  const ring = await screen.findByRole('img', { name: /Ring of 6 toroidal planes on the Dommaschk geometry, coloured by MPI rank/ });
+  expect(glossary).not.toHaveAttribute('open');
+  expect(within(glossary).getByText('Words used')).toBeVisible();
+  for (const term of ['GENE-X', 'Dommaschk geometry', 'Slice (plane)', 'MMS values']) expect(within(glossary).getByText(term)).toBeInTheDocument();
+  expect(glossary).toHaveTextContent(artifact.independenceNote); // S4
+  const ring = screen.getByRole('img', { name: /Ring of 6 plasma slices on the Dommaschk geometry, marked by GPU/ });
+  expect(ring).toHaveAccessibleDescription(/GPU 0 works on slices 1–3\..*GPU 0 sends data of slice 3 to GPU 1 \(slice 4\)/);
   // D-048: the Dommaschk ring sits in a W7-X app, so it says on screen that it is not W7-X.
-  expect(screen.getByText('GENE-X · Dommaschk geometry — not W7-X')).toBeVisible();
+  expect(screen.getByText('GENE-X · Dommaschk geometry, not W7-X')).toBeVisible();
   expect(screen.getByRole('button', { name: /Provenance of Dommaschk benchmark timings/ })).toBeInTheDocument(); // D-048
   const planes = ring.querySelectorAll('[data-plane]');
   expect(planes).toHaveLength(6);
@@ -79,8 +77,8 @@ test('S5 ring of 6 toroidal planes coloured by rank, exchange arrows both ways, 
   const arrows = [...ring.querySelectorAll('[data-exchange]')];
   expect(arrows.map((a) => a.getAttribute('data-exchange'))).toEqual(['3->4', '4->3', '6->1', '1->6']);
   expect(arrows.every((a) => a.getAttribute('marker-end')?.startsWith('url(#'))).toBe(true);
-  expect(ring).toHaveTextContent('planes 3 ↔ 4');
-  expect(ring).toHaveTextContent('planes 6 ↔ 1');
+  expect(ring).toHaveTextContent('slices 3 ↔ 4');
+  expect(ring).toHaveTextContent('slices 6 ↔ 1');
   expect(within(ring).getByTestId('cpu-node')).toHaveTextContent('Shared fieldCPU');
 });
 
@@ -103,7 +101,7 @@ test('S6 recorded checkpoints and timings, with their source, a run tally and a 
   const section = await screen.findByRole('region', {name: 'Runtime comparison'});
   for (const value of ['1.27×','184.69 s','145.44 s','39.25 s']) expect(section).toHaveTextContent(value);
   // D-048: the timings say where they come from: recorded (derived) means, the runs that matched, and a provenance badge.
-  expect(section).toHaveTextContent(/Recorded means · \d+\/\d+ runs matched the reference/);
+  expect(section).toHaveTextContent(/Recorded averages · \d+\/\d+ runs matched the reference/);
   expect(within(section).getByRole('button', { name: /Provenance/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^Proposed control loop/ })).toBeInTheDocument();
   // The recorded outcome is on the badge (its accessible name), not only that a badge exists.
@@ -114,66 +112,90 @@ test('S6 recorded checkpoints and timings, with their source, a run tally and a 
   expect(section).toHaveTextContent(recorded.provenance.verification.details);
 });
 
-test('S6 the PRD-reported artifact says Reported means, its tally as reported, and the blocked verification on the badge', async () => {
+test('S6 the PRD-reported artifact says Reported averages, its tally as reported, and the blocked verification on the badge', async () => {
   serve(artifact);
   render(<SpatialView />);
   const section = await screen.findByRole('region', {name: 'Runtime comparison'});
-  expect(section).toHaveTextContent(/Reported means · \d+\/\d+ runs matched the reference \(tally as reported, not recomputed\)/);
-  expect(section).not.toHaveTextContent('Recorded means');
+  expect(section).toHaveTextContent(/Reported averages · \d+\/\d+ runs matched the reference \(tally as reported, not recomputed\)/);
+  expect(section).not.toHaveTextContent('Recorded averages');
   const badge = within(section).getByRole('button', { name: /Provenance/ });
   expect(badge).toHaveAccessibleName(/blocked/i);
   await userEvent.click(badge);
   expect(section).toHaveTextContent('Saved GENE-X checkpoints and timing logs are not in this repo.');
 });
 
-test('replay pauses within a stage, moves from the recorded layout to the proposed loop, and can restart offline', () => {
+test('D-066 the result sentence follows the timings and their backing', () => {
+  const timed = (cpuMeanS: number, gpuMeanS: number): SpatialArtifact => ({ ...recorded, timing: { ...recorded.timing, cpuMeanS, gpuMeanS } });
+  expect(spatialTitle(recorded)).toBe('Two GPUs, one simulation');
+  expect(resultSentence(recorded)).toBe('A recorded test (not W7-X): adding two GPUs made this simulation 1.27× faster.');
+  expect(resultSentence(artifact)).toBe('A reported test (not W7-X): adding two GPUs made this simulation 1.27× faster.');
+  expect(resultSentence(timed(100, 125))).toContain('made this simulation 1.25× slower.');
+  expect(resultSentence(timed(100, 100.1))).toContain('made no clear difference');
+  expect(resultSentence({ ...recorded, fixtures: [] })).toMatch(/^An unverified test/);
+});
+
+test('D-066 the GPU rental comparison is gone', async () => {
+  serve(recorded);
+  render(<SpatialView />);
+  expect(await screen.findByText(resultSentence(recorded))).toBeVisible();
+  expect(screen.queryByText(/How much compute|\$/)).toBeNull();
+});
+
+test('the measured scene pauses within a stage, stops at its last stage, and Play starts it again from the first', () => {
   vi.useFakeTimers();
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   try {
     render(<SpatialReplay>{phase => <span>{phase}</span>}</SpatialReplay>);
     const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name: name === 'GPU exchange' ? 'GPU exchange measured' : name }));
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
-    click('GPU exchange');
-    click('Play replay');
+    click('Play');
     advance(1000);
     click('Pause');
     advance(9000);
     expect(screen.getByText('compute')).toBeInTheDocument();
-    click('Play replay');
+    click('Play');
     advance(1710);
     expect(screen.getByText('exchange')).toBeInTheDocument();
     advance(2700);
     expect(screen.getByText('field')).toBeInTheDocument();
+    // It stops there and never runs on into the sketch.
     advance(2700);
-    expect(screen.getByRole('status')).toHaveTextContent('Predict where heat');
-    click('Next stage');
-    expect(screen.getByRole('status')).toHaveTextContent('Test a change');
-    click('Previous stage');
-    expect(screen.getByRole('status')).toHaveTextContent('Predict where heat');
-    click('Play replay');
-    for (let i = 0; i < 4; i++) advance(2700);
-    expect(screen.getByRole('status')).toHaveTextContent('next prediction');
-    click('Replay again');
+    advance(2700);
+    expect(screen.getByText('field')).toBeInTheDocument();
+    click('Play again');
     expect(screen.getByText('compute')).toBeInTheDocument();
+    advance(2700);
+    expect(screen.getByText('exchange')).toBeInTheDocument();
+
+    // Fixed bug: reaching the last stage with the arrow must also restart from the first, with a full first stage.
+    click('Next stage');
+    expect(screen.getByText('field')).toBeInTheDocument();
+    click('Play again');
+    expect(screen.getByText('compute')).toBeInTheDocument();
+    advance(2600);
+    expect(screen.getByText('compute')).toBeInTheDocument();
+    advance(200);
+    expect(screen.getByText('exchange')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 
-test('the assumed hourly rate menu selects one rate and updates the rental estimate', async () => {
-  serve(recorded);
-  const user = userEvent.setup();
-  render(<SpatialView />);
-  const trigger = await screen.findByRole('button', { name: 'Assumed $/GPU-hour $2.00' });
-  expect(screen.getByText('$12,288')).toBeInTheDocument();
-  expect(screen.queryByText('Cost assumptions and sources')).toBeNull();
-  expect(screen.queryByText(/Whole-reactor control/)).toBeNull();
-  await user.click(trigger);
-  expect(await screen.findByRole('menuitemradio', { name: '$2.00' })).toHaveAttribute('aria-checked', 'true');
-  await user.click(screen.getByRole('menuitemradio', { name: '$4.00' }));
-  expect(screen.getByText('$24,576')).toBeInTheDocument();
-  expect(trigger).toHaveAccessibleName('Assumed $/GPU-hour $4.00');
+test('the proposed control loop says it is a sketch at every stage and restarts from its own first stage', () => {
+  render(<SpatialReplay>{phase => <span>{phase}</span>}</SpatialReplay>);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Proposed control loop sketch');
+  for (const cue of ['Predict where heat', 'Test a change', 'Read the new wall', 'next prediction']) {
+    expect(screen.getByRole('status')).toHaveTextContent(cue);
+    expect(screen.getByText('Sketch, not measured')).toBeVisible();
+    if (cue !== 'next prediction') click('Next stage');
+  }
+  click('Play again');
+  expect(screen.getByRole('status')).toHaveTextContent('1 / 4Predict where heat');
+  click('GPU exchange measured');
+  expect(screen.queryByText('Sketch, not measured')).toBeNull();
+  expect(screen.getByText('compute')).toBeInTheDocument();
 });
