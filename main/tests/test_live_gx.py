@@ -2668,6 +2668,53 @@ def test_L6_rehearse_cli_last_line_is_worded_over_every_phase(tmp_path, monkeypa
     assert service.load_qualification(tmp_path) is None
 
 
+def test_L1_the_ledger_is_saved_while_a_status_poll_is_reading_it(tmp_path):
+    """D-069: Windows refuses to replace a file that is open; the save waits for the reader instead of failing."""
+    store = service.LedgerStore(tmp_path / "ledger.json")
+    store.save(guard.Ledger(8.10, 0.0, True))
+    reader = store.path.open(encoding="utf-8")
+    closing = threading.Timer(0.2, reader.close)
+    closing.start()
+    try:
+        store.save(guard.Ledger(8.10, 2.65, False))
+    finally:
+        closing.join(5)
+    assert store.load() == guard.Ledger(8.10, 2.65, False)
+    assert [p.name for p in tmp_path.iterdir()] == ["ledger.json"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace an open file")
+@pytest.mark.parametrize("owner, name", [(os, "replace"), (os, "open"), (Path, "read_text"), (Path, "unlink")])
+def test_L1_each_ledger_step_is_tried_again_when_windows_says_the_file_is_in_use(owner, name, tmp_path, monkeypatch):
+    store = service.LedgerStore(tmp_path / "ledger.json")
+    store.save(guard.Ledger(8.10, 0.0, True))
+    real, calls = getattr(owner, name), []
+
+    def busy_once(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            raise PermissionError(13, "in use")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, busy_once)
+    with store.locked():
+        store.save(store.load().reserve(2.65))
+    monkeypatch.undo()
+    assert len(calls) >= 2 and store.load().pending == 2.65
+    assert [p.name for p in tmp_path.iterdir()] == ["ledger.json"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to replace an open file")
+def test_L1_a_ledger_that_stays_in_use_is_an_error_and_is_left_as_it_was(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "BUSY_RETRY_S", 0.1)
+    store = service.LedgerStore(tmp_path / "ledger.json")
+    store.save(guard.Ledger(8.10, 0.0, True))
+    with store.path.open(encoding="utf-8"), pytest.raises(PermissionError):
+        store.save(guard.Ledger(8.10, 2.65, False))
+    assert store.load() == guard.Ledger(8.10, 0.0, True)
+    assert [p.name for p in tmp_path.iterdir()] == ["ledger.json"]
+
+
 @pytest.mark.parametrize("entrypoint", ["live", "rehearsal"])
 def test_L1_a_reservation_in_progress_in_another_process_is_waited_for_and_seen(entrypoint, qualified_template, tmp_path):
     """Verifier R2-4 (mutants R14, S02). Read-check-reserve runs under the O_EXCL lock file every Labyrinth

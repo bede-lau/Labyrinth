@@ -1,6 +1,4 @@
 # Tests that fail on the owner's Windows PC, by name (D-068). A failing test that is not here is a new failure.
-# One exception: a test in main/tests/test_live_gx.py whose error is PermissionError on .ledger.json. Which tests hit it
-# changes from run to run (an open fault in live_gx/service.py atomic_write); the output must show that error.
 # Remove a line when its test passes. Add one only with the cause and the owner's knowledge.
 
 # scripts/tests: no symlinks, or the hooks start with python3

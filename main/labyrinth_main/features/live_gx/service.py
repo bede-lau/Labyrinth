@@ -66,6 +66,7 @@ from .orchestrator import NO_REHEARSAL_LABEL, TERMINATE_BACKOFF_S, TUBES, Orches
 BackendFactory = Callable[[str, int], WorkerBackend]  # (run_id, hard_timeout_s) -> backend
 RUN_ID = re.compile(r"^(rehearsal|live)-[0-9a-f]{12}$")
 LOCK_TIMEOUT_S = 5.0
+BUSY_RETRY_S = 1.0  # Windows only: see _while_busy
 POLL_INTERVAL_S = 2.0
 # Upper bound for a session to notice a stop and finish terminating when every Modal call takes its full
 # client-side bound: the step in flight when the stop is requested — one launch, or a poll of both workers
@@ -127,13 +128,27 @@ class LedgerLocked(RuntimeError):
     pass
 
 
+def _while_busy(op: Callable):
+    """op(), retried for up to BUSY_RETRY_S while Windows says the file is in use: there a file cannot be replaced
+    while another thread or process has it open, nor opened while it is being replaced or deleted. Any other error,
+    and a file that stays busy, raises as before."""
+    deadline = time.monotonic() + BUSY_RETRY_S
+    while True:
+        try:
+            return op()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.005)
+
+
 def atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp, path)
+        _while_busy(lambda: os.replace(tmp, path))
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -146,7 +161,7 @@ class LedgerStore:
 
     def load(self) -> guard.Ledger:
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(_while_busy(lambda: self.path.read_text(encoding="utf-8")))
             # `pendingSource` (optional, wording only): "reserved" while pending holds Labyrinth's own reservations
             billed, pending, reconciled = raw["billedUsd"], raw["pendingUsd"], raw["reconciled"] is True  # TypeError if not a dict
             source = guard.SOURCE_RESERVED if raw.get("pendingSource") == guard.SOURCE_RESERVED else guard.SOURCE_RECORDED
@@ -166,13 +181,13 @@ class LedgerStore:
     @contextmanager
     def locked(self, timeout_s: float | None = None) -> Iterator[None]:
         """Cross-process exclusive section (O_CREAT|O_EXCL lock file), waiting up to `timeout_s` (default
-        LOCK_TIMEOUT_S) for another holder. A stale lock is never broken automatically: refusing to spend is the
+        LOCK_TIMEOUT_S; on Windows up to BUSY_RETRY_S more) for another holder. A stale lock is never broken automatically: refusing to spend is the
         safe failure."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         deadline = time.monotonic() + (LOCK_TIMEOUT_S if timeout_s is None else timeout_s)
         while True:
             try:
-                fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                fd = _while_busy(lambda: os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
                 break
             except FileExistsError:
                 if time.monotonic() >= deadline:
@@ -184,7 +199,7 @@ class LedgerStore:
             os.close(fd)
             yield
         finally:
-            self.lock_path.unlink(missing_ok=True)
+            _while_busy(lambda: self.lock_path.unlink(missing_ok=True))
 
 
 @lru_cache(maxsize=1)

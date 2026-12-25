@@ -876,6 +876,30 @@ test('D-067 the X closes the confirmation without sending anything; Tab goes rou
   expect(server.posts).toHaveLength(0);
 });
 
+test('D-069 a click on the confirmation text or beside the dialog keeps Tab and Escape working', async () => {
+  const user = userEvent.setup();
+  server.status = status('idle', { qualified: true, reason: 'Qualified.' });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(launchButton()).toBeEnabled());
+  await user.click(launchButton());
+  const dialog = screen.getByRole('dialog');
+  const button = (name: RegExp) => within(dialog).getByRole('button', { name });
+  await user.click(screen.getByTestId('confirm-cost'));
+  expect(dialog).toHaveFocus();
+  await user.tab();
+  expect(button(/^Cancel$/)).toHaveFocus();
+  await user.click(screen.getByTestId('confirm-cost'));
+  await user.tab({ shift: true });
+  expect(button(/^Close$/)).toHaveFocus();
+  await user.click(dialog.parentElement!);
+  expect(button(/^Close$/)).toHaveFocus();
+  await user.click(screen.getByTestId('confirm-cost'));
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(launchButton()).toHaveFocus();
+  expect(server.posts).toHaveLength(0);
+});
+
 test('L10 the confirmation shows the exact number it sends, even when the estimate is not a whole cent', async () => {
   const user = userEvent.setup();
   const idle = status('idle', { qualified: true });

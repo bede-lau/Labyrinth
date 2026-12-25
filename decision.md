@@ -1638,3 +1638,12 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - **Cost.** No automatic gate is left: no CI, and the hooks do not run on this PC (`.claude/settings.json` starts them with `python3`). The tests
   that send Unix stop signals run nowhere; they stay in `main/tests/`. Saving the spend ledger sometimes fails on Windows (`PermissionError`,
   `service.py`), found by these tests and open. No paid live run until both are settled.
+
+## D-069 · Saving the spend ledger waits for its readers on Windows; the launch dialog keeps its keys (owner, 2026-12-25: "just keep working")
+- **Context.** Windows refuses to replace a file that another thread or process has open. The status route reads `ledger.json` at every poll, so a
+  save could fail with `PermissionError` (reproduced: a reader open for 0.2 s). A failed save refused a launch or raised; it never under-counted.
+- **Decision.** `live_gx/service.py` retries for up to 1 s, on Windows and for `PermissionError` only: replacing any file `atomic_write` saves,
+  reading the ledger, and creating or removing its lock file. After that the error is raised as before: nothing is launched on an unsaved reservation.
+- **Launch dialog.** A click on its text or beside it no longer loses Tab and Escape.
+- **Evidence.** `test_live_gx.py` three times: 11 failed each time, no `PermissionError` (before: 15 to 21 failed). The 11 need Unix signals or programs.
+- **Still closed.** No paid live run from this PC: the tests that stop a run by signal cannot pass here (D-068).

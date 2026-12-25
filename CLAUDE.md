@@ -37,7 +37,7 @@ cd main && python -m pytest -q tests/test_heatfield.py -k golden
 - **Known failures on this PC** are listed by name in `scripts/known-failures-windows.txt`, so `verify.sh main`, `boundary` and `all` exit 2 here.
   Compare by name, not by count: any other failing test is new. Never report a listed one as passed.
   - The hooks in `.claude/settings.json` start with `python3`, which this PC does not have, so they do not run: run the checks yourself.
-  - The list includes tests that protect paid live runs (stopping a run, saving the spend ledger): no live run until they pass.
+  - The list includes tests that protect paid live runs (stopping a run): no live run until they pass.
 - Eight renderer test files integrate the physics and take minutes (`loopHeadless.test.ts` alone about 10): `flowArrows`, `heatedEdge`,
   `particleTracks`, `scenarioRegime`, `tm5hLoopSim` in `features/geometry/`; `loopHeadless`, `loopPolicy`, `model` in `features/heatfield/`.
   Run them apart from the rest with `--testTimeout=60000`. The PC has little free memory: at most 2 vitest workers, no browser run alongside.

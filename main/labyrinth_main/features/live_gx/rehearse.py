@@ -1,6 +1,6 @@
 """Qualification rehearsal (UNREHEARSED until a human runs it with Modal credentials).
 
-    cd main && python3 -m labyrinth_main.features.live_gx.rehearse --confirm-cost-usd <estimate>
+    cd main && python -m labyrinth_main.features.live_gx.rehearse --confirm-cost-usd <estimate>
 
 One guarded allocation of REHEARSAL_H plus two setups: phase 1 runs both tubes from initialization
 and writes checkpoints; phase 2 resumes both from those checkpoints. Qualification requires both

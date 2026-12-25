@@ -565,17 +565,20 @@ function ConfirmLaunch({ budget: b, onCancel, onConfirm }: { budget: Budget; onC
       const order = [cancelRef.current, confirmRef.current, closeRef.current];
       const i = order.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
-      order[(i + (e.shiftKey ? order.length - 1 : 1)) % order.length]?.focus();
+      const next = i < 0 ? (e.shiftKey ? order.length - 1 : 0) : (i + (e.shiftKey ? order.length - 1 : 1)) % order.length;
+      order[next]?.focus();
     }
   };
   return (
-    <div className="lg-dialog-backdrop">
+    // A click beside the dialog keeps the focus, and one on its text focuses the dialog (tabIndex -1): Tab and Escape keep working.
+    <div className="lg-dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <div
         className="lg-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-desc`}
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <h3 id={`${id}-title`} className="lg-dialog__title">

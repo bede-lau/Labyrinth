@@ -13,7 +13,7 @@ Your only write access is `tasks/<NN-feature>/VERIFY.md`.
 ## Procedure
 1. Read `tasks/<NN-feature>/TASK.md`. List every expected outcome.
 2. Run `bash scripts/verify.sh all` and capture the real exit code and output. Exit 2 = FAIL, unless every failing
-   test is named in `scripts/known-failures-windows.txt` (or fits its one stated exception, with that error in the output); copy those into Findings.
+   test is named in `scripts/known-failures-windows.txt`; copy those into Findings.
    A failed stage that names no test (lint, typecheck, build, artifacts), or a test file that does not load, is always a new failure.
    `docs:handoff` may also fail, but only because the record of the task you are verifying is out of date: run `check_docs.py` again once you
    have written it. An outcome whose own test is on that list is `NOT CHECKED`, not `PASS`, unless another passing test covers it.

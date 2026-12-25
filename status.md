@@ -7,12 +7,17 @@
 
 ## Current state
 
+### 2026-12-25: D-069 — the spend ledger saves reliably on Windows
+- The save failed whenever the status page was reading the file; it now waits up to 1 s. The launch dialog keeps Tab and Escape after a click on it.
+- `test_live_gx.py`: 228 passed, 11 failed, all 11 on the known list; `renderer/src/features/live-gx`: 90 passed.
+- **Open:** the tests that stop a run by signal cannot pass on this PC, so no paid live run from here.
+
 ### 2026-12-25: D-068 — no Linux
 - Owner: "i dont need linux check, im not running this on linux, remove everything abt linux". What went, what stays and why: `decision.md` D-068.
 - Gate tests here: 57 passed, 8 failed, 2 skipped (before: 16 failed). `test_live_gx.py` 212 passed, 21 failed; `test_server.py` 20 passed, 16 failed
   (before: neither loaded). The other 145 backend tests pass. A second run gave 15 failures in
   `test_live_gx.py`: the ledger fault comes and goes. Names: `scripts/known-failures-windows.txt`. The full `verify.sh all` was not run.
-- **Open, before any paid live run:** saving `.ledger.json` sometimes fails on Windows with `PermissionError` (`live_gx/service.py`).
+- The ledger fault is fixed in D-069.
 - Left for later, since finished tasks own the files: `python3` and `dev.sh` in comments and messages under `renderer/` and `main/labyrinth_main/`.
 - Task 00 is reopened: the two hooks do not run on this PC (`python3`). Next: the owner decides whether to start them with `python`, then verify again.
 
@@ -22,7 +27,7 @@
   dialog has an X and a red action, a skeleton shows while data loads. Physics and artifacts unchanged.
 - Found by clicking through and fixed: with the 3D view expanded, Escape shrank the view instead of closing the open Research menu.
 - Reviewed (approved) and verified at d73974c: tasks 01, 06, 08, 09, 10 PASS; the eight slow physics files pass too (70 tests).
-- Minor, open: clicking the launch dialog's text loses its Tab trap and Escape (older; it cannot launch anything); browser Back from a Research
+- Minor, open: (the launch dialog's lost keys: fixed in D-069) browser Back from a Research
   item drops focus to the page; `DESIGN.md` gives radius 6 for panels, the model cards use 10; the label tests copy the camera's start values.
 - verify.sh not run.
 
