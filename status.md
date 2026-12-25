@@ -12,6 +12,9 @@
 - The plasma ring reads as a solid, the 3D view is larger, only the switch to press pulses, cards follow a 4 px grid with depth, the launch
   dialog has an X and a red action, a skeleton shows while data loads. Physics and artifacts unchanged.
 - Found by clicking through and fixed: with the 3D view expanded, Escape shrank the view instead of closing the open Research menu.
+- Reviewed (approved) and verified at d73974c: tasks 01, 06, 08, 09, 10 PASS; the eight slow physics files pass too (70 tests).
+- Minor, open: clicking the launch dialog's text loses its Tab trap and Escape (older; it cannot launch anything); browser Back from a Research
+  item drops focus to the page; `DESIGN.md` gives radius 6 for panels, the model cards use 10; the label tests copy the camera's start values.
 - verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
 
 ### 2026-12-24: D-066 — cut down for newcomers

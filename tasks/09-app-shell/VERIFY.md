@@ -1598,3 +1598,42 @@ Mutation N6 (session alert moved below the view), scratch copy -> 12 failed, 122
 2. The word-count note on A7 and the Status line in TASK.md are as in run 21.
 
 Verdict: PASS
+
+## Run 23 — whole task at d73974c (D-067 polish)
+Verifier run: 2026-12-25, commit d73974c
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| A1 | W7-X Model first and default, Research menu, keyboard, hash, retired routes | App.test.tsx, including the D-067 Escape and page-change test | Edge: with the 3D view expanded the first Escape closes the menu and focuses Research, the second shrinks the view; the photo dialog takes its own Escape; #/heat, #/transport, #/validation, #/budget, #/demo open the Model | PASS |
+| A2 | Session alert above every view with Terminate; replay without backend | App.test.tsx, liveStatusStore.test.ts, run today | Edge with the API aborted: the model runs, nothing marked live; alert code unchanged by the diff | PASS |
+| A3 | Loading, error and data states; file named | lib tests, ArtifactGate.test.tsx | Edge with artifacts held: a 480 px skeleton under the loading line; still under reduced motion (one iteration, full opacity) | PASS |
+| A4 | User decision at the top of DESIGN.md | designDoc.test.ts | the DESIGN.md diff does not touch the top of the file | PASS |
+| A5 | Static build contains dist/artifacts | build.test.ts, in the run below | build configuration unchanged; no separate build made | PASS (unchanged files plus the green rerun) |
+| A6 | Route declares source; nav names it | App.test.tsx | Edge screenshots: nav says W7-X Model, interactive model | PASS |
+| A7 | Control panel on the 3D model, story, caveat, one closed Details, visual cues | guard, GeometryView and shell tests run today; tm5hLoopSim.test.ts not run here | Edge in both themes: steady target ring in the banner colour (4 px, 9 px outside the change cue), only the Control loop switch animates, "Not live. 20× faster than real" and the W7-X caveat present at 390, 768, 1024 and 1440, pause and reduced motion behave | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/shell src/lib -> 10 files, 135 tests passed
+Edge (port 5191): 390, 768, 1024 wide, both themes, routes locate, advance, forecast, spatial (390 with reduced motion) -> sideways scroll 0 on all 24; also 0 on the four routes at 1440 (light)
+  locate at 390, 768, 1024, 1440, both themes: not-live line, "A plan, not a live run", W7-X caveat all present; 12 "mismatch" words each
+  animations with infinite iterations while overheating: guard-nudge on the Control loop switch only
+mutations in a scratch copy, App.test.tsx (67 tests)
+  preventDefault removed from the menu's Escape        1 failed (caught)
+  close on route change removed                        1 failed (caught)
+  capture listener moved back to document bubbling     2 failed (caught)
+```
+verify.sh NOT run: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> d73974c ; git status --short -> empty at the start
+$ git diff --stat 9ea0400 d73974c -- main contracts artifacts scripts data -> (no output)
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+```
+Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backend tests, CI, and the eight slow renderer files (flowArrows, heatedEdge, particleTracks, scenarioRegime, tm5hLoopSim, loopHeadless, loopPolicy, heatfield/model), which the orchestrator is running separately; their sources are unchanged since 9ea0400. No live or Modal run; in the browser every /api/** request was answered or aborted by the probe; the probes that counted non-GET requests saw none, the others aborted or refused them without a count.
+
+### Findings
+1. Low, new with this change: renderer/src/shell/Nav.tsx closes the menu on every route change; after browser Back while a menu item has focus, focus falls to the document body (seen in Edge).
+
+Verdict: PASS

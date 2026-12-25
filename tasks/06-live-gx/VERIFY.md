@@ -1719,3 +1719,46 @@ Mutations in a scratch copy, LiveView.test.tsx (87 tests)
 2. Findings 2 to 4 of run 12 are unchanged.
 
 Verdict: PASS
+
+## Run 14 — whole task at d73974c (launch dialog gained an X and a red action)
+Verifier run: 2026-12-25, commit d73974c
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| L1 | Budget guard rules | `test_L1_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L2 | Concurrent workers, overlap, units | `test_L2_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L3 | Failure gives labelled fallback | `test_L3_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L4 | No credentials gives unavailable | `test_L4_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L5 | Checkpoint continuation | `test_L5_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L6 | Termination after retrieval | `test_L6_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L7 | Snapshots validate against schema | `test_L7_*`, run today | backend and artifacts unchanged by the diff | PASS (unchanged files plus the green rerun) |
+| L8 | modal_app isolation, gating | `test_L8_*`; server, rehearse-CLI and worker tests deselected | backend unchanged | PASS (unchanged files; deselected tests not run) |
+| L9 | Live panel states, fold, alerts, replay chart first | LiveView.test.tsx, live-gx tests, run today | Edge at 390, 768, 1024 in both themes: no sideways scroll; dialog and budget line seen | PASS |
+| L10 | Launch needs a fresh idle or qualified fallback, budget fit, no unresolved request and a confirmed cost | LiveView.test.tsx, including the D-067 X and Tab test | Edge with a faked API: Cancel focused first, cost text "$2.65", Cancel, X and Escape close with no POST, a changed cost closes the dialog; mutations below | PASS |
+| L11 | Live comparison | `test_L11_*`, live-gx comparison tests, run today | comparison files unchanged by the diff | PASS (unchanged files plus the green rerun) |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/live-gx -> 2 files, 89 tests passed
+$ cd main; pytest -q -p winsig tests/test_live_gx.py -k "not server and not rehearse_cli and not worker_" -> 196 passed, 37 deselected
+Edge (port 5191, 1440 and 390, both themes): red button contrast 7.92 dark, 6.54 light, same on hover; X 32x32, not over the title
+mutations in a scratch copy, LiveView.test.tsx (88 tests)
+  X dropped from the Tab order                    1 failed (caught)
+  X confirms instead of cancels                   1 failed (caught)
+  initial focus on Confirm instead of Cancel      2 failed (caught)
+```
+verify.sh NOT run: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> d73974c ; git status --short -> empty at the start
+$ git diff --stat 9ea0400 d73974c -- main contracts artifacts scripts data -> (no output)
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+```
+Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backend tests, CI, and the eight slow renderer files (flowArrows, heatedEdge, particleTracks, scenarioRegime, tm5hLoopSim, loopHeadless, loopPolicy, heatfield/model), which the orchestrator is running separately; their sources are unchanged since 9ea0400. No live or Modal run; in the browser every /api/** request was answered or aborted by the probe; the probes that counted non-GET requests saw none, the others aborted or refused them without a count.
+
+### Findings
+1. Low, older than this change (the dialog's key handling differs only by the third Tab stop): renderer/src/features/live-gx/LiveView.tsx ConfirmLaunch handles Escape and Tab on the dialog element only. After a click on the dialog's text, focus goes to the page's main element; Shift+Tab or Tab then reaches controls behind the backdrop and Escape does not close the dialog. Seen in Edge at both widths and themes. It cannot launch anything: a launch still needs Confirm to be activated.
+2. The diff changes no launch condition and no sent value; the confirm button's handler is as before, only its class differs.
+
+Verdict: PASS

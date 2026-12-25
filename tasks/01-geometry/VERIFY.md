@@ -2251,3 +2251,50 @@ Not rerun since the previous run: ruff, pytest and artifact checks (main, contra
 2. Test gap, renderer/src/features/geometry/GeometryView.test.tsx: nothing asserts the plan sentence (Details.tsx:60) or either form of the 3D view name (PlasmaExplorer.tsx:91); both mutations above pass. The behaviour itself was probed here.
 
 Verdict: PASS
+
+## Run 34 — whole task at d73974c (D-067 polish; native Windows, no WSL)
+Verifier run: 2026-12-25, commit d73974c
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| G1 | VMEC reader, nfp 5, ns 99 | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G2 | Straight-field-line tracer | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G3 | Tracer reproduces stella geometry to 4 significant figures | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G4 | Bean and triangular tubes, 129 samples | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G5 | Surface and boundary; bean outboard midplane R | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G6 | acceptance129 reported | test_geometry.py, run today | 18 passed today; backend, artifact and contract unchanged | PASS |
+| G7 | Scene: surface, tube coloured by abs(B), other muted, markers, through a wider cut with Field lines on | GeometryView.test.tsx, plasmaLayers.test.ts, run today | Edge: Field lines on shows the sampled lines through the wider cut; 3D view name gains the Bean line; screenshot looked at | PASS |
+| G8 | Selector in Details switches scene and slice, labelled as a plan | GeometryView.test.tsx, run today | Edge: the Triangular button works by keyboard (Enter), aria-pressed true, 3D view name follows; the text "A plan, not a live run" is present at 390, 768, 1024 and 1440 in both themes | PASS |
+| G9 | Cross-section in Details with units, one slider, five divertor buttons | GeometryView.test.tsx, run today | Edge: one range slider in the opened folds; component unchanged by the diff | PASS |
+| G10 | Validation panel | none | Edge: #/validation opens the W7-X Model | PASS (retired: validation panel removed by D-064) |
+| G11 | Opens on W7-X ECRH, running; the 4 to 5 MW mismatch is stated in Details | GeometryView.test.tsx, Tm5hLoopPanel.test.tsx, run today; scenarioRegime.test.ts not run here | Edge: runs by itself from cold; the 4 to 5 MW text is in the opened page; rests also on unchanged sources and the earlier run | PASS |
+| G12 | TM5h share and temperature; three statements | middleTarget.test.ts, Tm5hLoopPanel.test.tsx, run today | Edge: the 2.5 to 3.5 reading is stated; sources unchanged by the diff | PASS |
+| G13 | Manual seeding lever | none in the view | the view has two switches, Heating power and Control loop, and no seeding lever | PASS (retired: D-066) |
+| G14 | Loop off crosses 650 and settles near 741; loop on settles near 576; field change visible; statements | GuardPanel, tm5hLoop, Tm5hLoopPanel tests run today; tm5hLoopSim.test.ts not run here | Edge: loop off 740 (still settling), loop on 576, chip 480 A, Field change view and coil outline seen; 4.1 MW statement present | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 <geometry and heatfield files except the eight slow ones>
+ Test Files  28 passed (28)
+      Tests  230 passed (230)
+$ cd main; pytest -q -p winsig tests/test_geometry.py -> 18 passed
+Edge (port 5191): loop off settled  1 331 / 2 627 / 3 566 / 4 449 / 5 740 °C, banner overheating
+                  loop on settled   1 472 / 2 570 / 3 557 / 4 550 / 5 576 °C, "evened out by the control coils (480 A)"
+mutations in a scratch copy, plasmaLayers.test.ts (2 tests): shading line removed, only red shaded, field map shaded too,
+vertex normals removed -> 1 failed each (all caught)
+```
+verify.sh NOT run: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> d73974c ; git status --short -> empty at the start
+$ git diff --stat 9ea0400 d73974c -- main contracts artifacts scripts data -> (no output)
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+```
+Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backend tests, CI, and the eight slow renderer files (flowArrows, heatedEdge, particleTracks, scenarioRegime, tm5hLoopSim, loopHeadless, loopPolicy, heatfield/model), which the orchestrator is running separately; their sources are unchanged since 9ea0400. No live or Modal run; in the browser every /api/** request was answered or aborted by the probe; the probes that counted non-GET requests saw none, the others aborted or refused them without a count.
+
+### Findings
+1. The ring shading multiplies all three channels by one factor, so the hue angle is unchanged; its brightness does change. A node probe of the ramp, assuming a 0 to 40 MK scale and the darkest factor 0.42: from 0 to 3 MK the nearest unshaded ramp colour of the shaded one is still the cold end (0 MK), while near 35 MK it would be the 40 MK dark red. In the browser the ring is a uniform blue at the cold end, so nothing on it reads as hotter. Low, only relevant if an edge temperature ever approached the hot end.
+2. Low, cosmetic: in the expanded view, zoomed, two small darker triangles show left of divertor 5, where the see-through ring overlaps itself (renderer/src/features/geometry/plasmaLayers.ts, depthWrite false). They do not look like a temperature feature.
+
+Verdict: PASS

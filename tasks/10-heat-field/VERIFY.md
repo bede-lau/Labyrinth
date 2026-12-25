@@ -1703,3 +1703,62 @@ Not run here: scripts:tests, the other tasks' backend tests, the whole renderer 
 2. H9 is answered by the amendment in TASK.md and D-066.
 
 Verdict: PASS
+
+## Run 25 — whole task at d73974c (ring shading, camera; native Windows, no WSL)
+Verifier run: 2026-12-25, commit d73974c
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Surfaces, grid and abs(B) | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H2 | Eight field lines on the LCFS | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H3 | Four schematic diverters | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H4 | Reference model implements MODEL.md | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H5 | Golden checkpoints and regime checks | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H6 | Provenance, determinism, schema, manifest | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H7 | Artifact gate with a validator | types.test.ts, GeometryView.test.tsx, run today | sources unchanged by the diff | PASS |
+| H8 | Port reads the artifact and reproduces goldens | heatfield/model.test.ts, not run here | sources unchanged by the diff; rests on the earlier recorded run | PASS (unchanged files plus the earlier run) |
+| H9 | 3D scene, temperature and field colours, plates, field lines, colour bars with units | HeatScene.test.tsx, plasmaLayers.test.ts, GeometryView.test.tsx, run today | Edge: shaded ring keeps its hue, field-change map flat grey with its two colours, labels and plates seen at the new camera, key present | PASS |
+| H10 | Hover read-out panel | none for the panel | Edge: #/heat opens the W7-X Model | PASS (retired: removed by D-064) |
+| H11 | Cross-section panel | none for the panel | Edge: #/heat opens the W7-X Model | PASS (retired: removed by D-064) |
+| H12 | Diverter table | none for the panel | Edge: #/heat opens the W7-X Model | PASS (retired: removed by D-064) |
+| H13 | Playback; Pause and Restart only; runs by itself | playback.test.tsx, GeometryView.test.tsx, GuardPanel.test.tsx, run today | Edge under reduced motion: runs by itself, Pause freezes the labels, Resume continues | PASS |
+| H14 | Moving field chart | none for the panel | Edge: #/heat opens the W7-X Model | PASS (retired: removed by D-064) |
+| H15 | Main-target control loop panel | loopPolicy and loopHeadless tests, not run here | sources unchanged by the diff | PASS (retired: panel removed by D-066, model unchanged) |
+| H16 | Equation and parameter table | none for the panel | Edge: #/heat opens the W7-X Model | PASS (retired: removed by D-064) |
+| H17 | Radiative edge actuator | seeding tests in test_heatfield.py run today; loopPolicy, scenarioRegime, loopHeadless not run here | sources unchanged by the diff; slow files rest on the earlier recorded run | PASS |
+| H18 | Error field; three Rstd fixtures with Mismatch | test_heatfield.py, FixtureChecks and types tests run today | sources unchanged by the diff; slow files rest on the earlier recorded run | PASS |
+| H19 | Detachment closure and its fixtures | test_heatfield.py, FixtureChecks and types tests run today | sources unchanged by the diff; slow files rest on the earlier recorded run | PASS |
+| H20 | Measured wetted area and its consequences | test_heatfield.py, FixtureChecks and components tests run today | sources unchanged by the diff; slow files rest on the earlier recorded run; mismatch flags still in Details | PASS |
+| H21 | Version-14 parameters sourced or labelled estimates | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H22 | Target coordinate and footprint power | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H23 | Toroidal current and strike line | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H24 | Coils off: no zone over rating | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H25 | Loop action and seeding backup | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H26 | Build stops only if the event cannot be computed | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H27 | Band corners reported | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H28 | Event fixtures claimed vs computed | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+| H29 | Limitations and prior fixtures stated | test_heatfield.py, run today | 58 passed today; backend, artifact and contract unchanged | PASS |
+
+### Real output
+```
+$ cd main; pytest -q -p winsig tests/test_heatfield.py -> 58 passed
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 <geometry and heatfield files except the eight slow ones>
+ Test Files  28 passed (28)
+      Tests  230 passed (230)
+mutations in a scratch copy, plasmaLayers.test.ts: shading removed, one channel only, field map shaded, normals removed -> all caught
+```
+verify.sh NOT run: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> d73974c ; git status --short -> empty at the start
+$ git diff --stat 9ea0400 d73974c -- main contracts artifacts scripts data -> (no output)
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+```
+Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backend tests, CI, and the eight slow renderer files (flowArrows, heatedEdge, particleTracks, scenarioRegime, tm5hLoopSim, loopHeadless, loopPolicy, heatfield/model), which the orchestrator is running separately; their sources are unchanged since 9ea0400. No live or Modal run; in the browser every /api/** request was answered or aborted by the probe; the probes that counted non-GET requests saw none, the others aborted or refused them without a count.
+
+### Findings
+1. Low: renderer/src/features/heatfield/HeatScene.test.tsx repeats the W7-X start orbit (W7_ORBITS and two more places) instead of reading ORBIT from renderer/src/features/geometry/PlasmaExplorer.tsx, so a later camera change would leave the label-overlap tests on the old view.
+2. The ring shading is display only; see finding 1 of task 01 run 34 on brightness.
+
+Verdict: PASS

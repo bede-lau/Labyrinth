@@ -1240,3 +1240,36 @@ Not rerun since the previous run: ruff, pytest and artifact checks (main, contra
 1. design/status.ts:97: the recorded-run tooltip no longer says 'Nothing is running now.'; it still says the result came from an earlier session and a saved record.
 
 Verdict: PASS
+
+## Run 16 — whole task at d73974c (spacing, radius, shadow tokens)
+Verifier run: 2026-12-25, commit d73974c
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| D1 | DESIGN.md documents principles, tokens, type, spacing, status, charts, components | designDoc.test.ts | read the DESIGN.md diff against the CSS; one stale line, Finding 1 | PASS |
+| D2 | tokens.css light and dark, text/background pairs at least AA | themes.test.ts, css.test.ts, tokens.test.ts | Edge computed style of the new red button: 7.92 dark, 6.54 light; only shadows changed in the tokens | PASS |
+| D3 | Colour-blind-safe series palette | palette.test.ts | series colours unchanged by the diff | PASS |
+| D4 | plotTheme and sceneTheme derive from tokens, no hard-coded hex | noHardcodedColors.test.ts | the diff adds no colour literal to any stylesheet or component | PASS |
+| D5 | Primitives with tests | component tests under design/ | Edge: segmented controls with the new padding render at 390 to 1440 with no sideways scroll | PASS |
+| D6 | Heat and field ramps, diverter colour, model status | ramps.test.ts (D6 tests) | ramp tokens unchanged; the field-change map is drawn unshaded in Edge | PASS |
+
+### Real output
+```
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/design
+ Test Files  11 passed (11)
+      Tests  1351 passed (1351)
+```
+verify.sh NOT run: native Windows without WSL. At this commit:
+```
+$ git rev-parse --short HEAD -> d73974c ; git status --short -> empty at the start
+$ git diff --stat 9ea0400 d73974c -- main contracts artifacts scripts data -> (no output)
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)
+$ cd renderer; npx tsc --noEmit -p . -> exit 0
+```
+Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backend tests, CI, and the eight slow renderer files (flowArrows, heatedEdge, particleTracks, scenarioRegime, tm5hLoopSim, loopHeadless, loopPolicy, heatfield/model), which the orchestrator is running separately; their sources are unchanged since 9ea0400. No live or Modal run; in the browser every /api/** request was answered or aborted by the probe; the probes that counted non-GET requests saw none, the others aborted or refused them without a count.
+
+### Findings
+1. Low: renderer/src/design/DESIGN.md "Radius" still gives md 6 for panels, while the model screen's cards in renderer/src/features/geometry/guard/guard.css now use the lg radius (10).
+
+Verdict: PASS
