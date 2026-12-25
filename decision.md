@@ -1610,14 +1610,15 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   physics; turn on the Control loop.
 - **The ring looks solid.** It was one flat blue shape. It is now shaded gently, all three colour channels by the same factor, so hue
   still reads as temperature. The field-change map is not shaded: its lightness carries the size of the change.
-- **Bigger picture.** The camera starts closer (distance 3.05, was 3.4) and a little higher; the drawing sits on its panel without a second frame.
-- **One thing pulses.** The Control loop switch, which is what to press. The ring round the named divertor's label is steady.
+- **Bigger picture.** The camera starts closer (distance 3.2, was 3.4) and a little higher; the drawing sits on its panel without a second frame.
+- **One thing pulses.** The Control loop switch, which is what to press. The ring round the named divertor's label is steady
+  (How it works now says so).
 - **Spacing, corners, depth.** Card padding 16 px, off-grid gaps moved to multiples of 4, inner radius = outer − padding, cards with a tight
-  and a soft shadow and a lit top edge.
+  and a soft shadow and a fine top edge (lit on dark, a hairline on light).
 - **Feedback.** Switches and buttons give a little when pressed; state colours change over 180 ms; the banner's thick left bar is gone; a
   skeleton holds the page's shape while data loads. On phones both toggles line up on the right.
 - **Launch dialog.** An X, and a red action button, since it spends money. When it opens, what it sends and its checks are unchanged. The
-  Research menu now closes on any change of page.
+  Research menu now closes on any change of page, and takes Escape before the expanded 3D view under it.
 - **Does not apply.** Hover submenus (menus open by click, key or touch); databases, logins, Stripe and Next.js (none here). Hold-to-confirm is not
   used: launching already asks, and Terminate must act at once. Already in place: the loopback-only API, the budget guard, no secret in the repo.
 - **Unchanged.** Physics, artifacts, contracts and temperatures.

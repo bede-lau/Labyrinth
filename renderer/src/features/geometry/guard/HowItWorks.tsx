@@ -79,7 +79,7 @@ export function HowItWorks({ Tcool, fRad, mainLimitC = null }: { Tcool: number; 
           <li>The dashed line on the chart is the model's prediction of the hottest divertor; a dot appears only where it is predicted to cross {TM5H_LIMIT_C} °C.</li>
           <li>The draining bar in the banner is the time the model predicts until that crossing (amber), or until every tile is back under (blue).</li>
           <li>After the coils switch, ↑ and a solid ring mark a divertor that now gets more heat; ↓ and a dashed ring, less.</li>
-          <li>A pulsing ring marks the divertor the banner names, on the model and the thermometers; a glowing switch is the one that fixes it.</li>
+          <li>A steady ring marks the divertor the banner names, on the model and the thermometers; a glowing switch is the one that fixes it.</li>
           <li>A coil lights up while it carries current; its two colours show the current's direction. With the coils on: {coilSigns}.</li>
         </ul>
         <h3>The honest small print</h3>

@@ -355,6 +355,7 @@
 /* The divertor the banner names: a steady ring in the banner's colour (outside the change cue, when both show). Only the switch
    to press pulses, so one thing at a time asks for attention (D-067). */
 .guard-scene .hf-scene__label[data-target]:not([data-target='']) { font-weight: var(--lab-font-weight-bold); box-shadow: 0 0 0 4px var(--ring); }
+.guard-scene .hf-scene__label[data-target]:not([data-target=''])[data-cue]:not([data-cue='']) { box-shadow: 0 0 0 9px var(--ring); } /* the cue covers 2-5 px */
 .guard-scene .hf-scene__label[data-target='overheating'] { --ring: var(--lab-status-failed-fg); }
 .guard-scene .hf-scene__label[data-target='warning'] { --ring: var(--lab-callout-warn-fg); }
 .guard-scene .hf-scene__label[data-target='recovering'] { --ring: var(--lab-callout-info-fg); }

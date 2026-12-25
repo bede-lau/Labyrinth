@@ -995,7 +995,7 @@ test('D-057 the wide target labels never overlap each other at the inspection vi
   const g5 = buildSceneGeometry(five, m5, m5.heatFlow(spunUpState(m5), [0, 0, 0, 0, 0]));
   const size = targetLabelBox(true, true);
   // The W7-X Model view's initial orbit (PlasmaExplorer), and the default one.
-  for (const orbit of [{ azimuth: -1.08, elevation: 0.58, distance: 3.05 }, DEFAULT_ORBIT]) {
+  for (const orbit of [{ azimuth: -1.08, elevation: 0.58, distance: 3.2 }, DEFAULT_ORBIT]) {
     for (const [w, h] of [[800, 480], [760, 480], [1100, 600], [330, 340]] as const) {
       const cam = new THREE.PerspectiveCamera(CAMERA_FOV, w / h, 0.1, 200);
       cam.position.set(...cameraPosition(orbit, g5.extent, w / h));
@@ -1032,11 +1032,11 @@ const orbitProjector = (orbit: { azimuth: number; elevation: number; distance: n
 };
 /** The W7-X Model view's start orbit, the default, the overhead view a drag up gives (clampOrbit's 1.45 rad) and a low one. */
 const W7_ORBITS = [
-  { azimuth: -1.08, elevation: 0.58, distance: 3.05 },
+  { azimuth: -1.08, elevation: 0.58, distance: 3.2 },
   DEFAULT_ORBIT,
-  { azimuth: -1.08, elevation: 1.45, distance: 3.4 },
-  { azimuth: 0.4, elevation: 1.45, distance: 3.4 },
-  { azimuth: 2.2, elevation: 0.15, distance: 3.4 },
+  { azimuth: -1.08, elevation: 1.45, distance: 3.2 },
+  { azimuth: 0.4, elevation: 1.45, distance: 3.2 },
+  { azimuth: 2.2, elevation: 0.15, distance: 3.2 },
 ];
 /** What the W7-X Model view draws over its scene (geometry.css / heatfield.css at those widths): the zoom/inspect/expand
  * toolbar top left, Reset view top right, the core-slice lens bottom left. */
@@ -1170,7 +1170,7 @@ test('W7 plateOcclusion: overhead every plate keeps its label; side-on or from b
   c.surface.updateMatrixWorld();
   const camAt = (elevationDeg: number, azimuth = -1.08) => {
     const cam = new THREE.PerspectiveCamera(CAMERA_FOV, 2, 0.1, 200);
-    cam.position.set(...cameraPosition({ azimuth, elevation: (elevationDeg * Math.PI) / 180, distance: 3.4 }, g5.extent, 2));
+    cam.position.set(...cameraPosition({ azimuth, elevation: (elevationDeg * Math.PI) / 180, distance: 3.2 }, g5.extent, 2));
     cam.up.set(0, 0, 1);
     cam.lookAt(0, 0, 0);
     cam.updateMatrixWorld();

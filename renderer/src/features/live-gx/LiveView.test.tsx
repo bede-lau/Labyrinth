@@ -859,6 +859,23 @@ test('L10 launch requires an explicit confirmation showing the slot cost and POS
   expect(await screen.findByText(/Launch accepted:/)).toBeInTheDocument();
 });
 
+test('D-067 the X closes the confirmation without sending anything; Tab goes round Cancel, Confirm and Close', async () => {
+  const user = userEvent.setup();
+  server.status = status('idle', { qualified: true, reason: 'Qualified.' });
+  render(<LiveView pollMs={60_000} autoPlay={false} />);
+  await waitFor(() => expect(launchButton()).toBeEnabled());
+  await user.click(launchButton());
+  const button = (name: RegExp) => within(screen.getByRole('dialog')).getByRole('button', { name });
+  const order = [/^Cancel$/, /^Confirm launch/, /^Close$/];
+  expect(button(order[0]!)).toHaveFocus();
+  for (const name of [order[1]!, order[2]!, order[0]!]) { await user.tab(); expect(button(name)).toHaveFocus(); }
+  for (const name of [order[2]!, order[1]!, order[0]!]) { await user.tab({ shift: true }); expect(button(name)).toHaveFocus(); }
+  await user.click(button(/^Close$/));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(launchButton()).toHaveFocus();
+  expect(server.posts).toHaveLength(0);
+});
+
 test('L10 the confirmation shows the exact number it sends, even when the estimate is not a whole cent', async () => {
   const user = userEvent.setup();
   const idle = status('idle', { qualified: true });

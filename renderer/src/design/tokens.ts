@@ -374,7 +374,7 @@ export const motion = {
 } as const;
 
 export const shadow = {
-  /** Cards: a lit top edge, a tight shadow and a soft one (D-067). */
+  /** Cards: a fine top edge (lit on dark, a hairline on light), a tight shadow and a soft one (D-067). */
   card: 'inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 4px 16px var(--lab-color-shadow)',
   raised: 'inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow)',
 } as const;

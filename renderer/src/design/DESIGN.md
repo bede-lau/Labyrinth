@@ -135,9 +135,9 @@ of numbers with units keeps one baseline.
 * **Spacing** is a 4px base. `--lab-space-{0, px, 0-5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16}` maps to
   0, 1, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48 and 64 px. Panels use 16/20px padding, or 12/16px when
   compact. The gap between panels is 16px.
-* **Radius**: `xs` 2 (focus), `sm` 4 (segments, fixture rows), `md` 6 (panels, controls, callouts),
+* **Radius**: `xs` 2 (focus, segments), `sm` 4 (fixture rows), `md` 6 (panels, controls, callouts),
   `lg` 10, `pill` 999.
-* **Elevation** (D-067): the model screen's cards take `--lab-shadow-card` (a lit top edge, a tight shadow, a soft shadow); popovers, hover
+* **Elevation** (D-067): the model screen's cards take `--lab-shadow-card` (a fine top edge, lit on dark and a hairline on light; a tight and a soft shadow); popovers, hover
   labels and dialogs take `--lab-shadow-raised`. Other panels keep a 1px `border`. On the dark theme a raised surface is lighter.
 * **Nested corners**: inner radius = max(0, outer radius − padding).
 * **Dialogs**: a verb-and-noun title, what it costs or affects, then Cancel and a red action on the right, and an X. Escape cancels.

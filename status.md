@@ -10,7 +10,7 @@
 ### 2026-12-25: D-067 — polished with the owner's UI rules
 - Owner: "use the information on the reels to make the ui better", then the list of rules. What changed and what does not apply: `decision.md` D-067.
 - The plasma ring reads as a solid, the 3D view is larger, only the switch to press pulses, cards follow a 4 px grid with depth, the launch
-  dialog has an X and a red action, a skeleton shows while data loads. Physics, words and artifacts unchanged.
+  dialog has an X and a red action, a skeleton shows while data loads. Physics and artifacts unchanged.
 - Found by clicking through and fixed: with the 3D view expanded, Escape shrank the view instead of closing the open Research menu.
 - verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
 
