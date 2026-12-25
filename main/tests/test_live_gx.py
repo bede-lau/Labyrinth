@@ -32,6 +32,7 @@ import numpy as np
 import pytest
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from stop_signals import CHILD_SETUP, HANGUP, WINDOWS, is_running, popen, send
 
 from labyrinth_main.common.paths import CONTRACTS, REPO_ROOT
 from labyrinth_main.features.budget import pricing
@@ -1040,12 +1041,9 @@ def test_L8_read_flux_returns_a_stable_prefix_and_flags_mid_series_nan(tmp_path)
 
 
 # ---------------------------------------------------------------- L6 · the rehearse CLI never exits with a spawned call un-cancelled
-REHEARSE_HARNESS = r"""
+REHEARSE_HARNESS = CHILD_SETUP + r"""
 import signal, sys, time, types
 from pathlib import Path
-signal.signal(signal.SIGINT, signal.default_int_handler)  # start like a foreground terminal session, whatever
-signal.signal(signal.SIGTERM, signal.SIG_DFL)             # dispositions the test runner happened to inherit
-signal.signal(signal.SIGHUP, signal.SIG_DFL)
 log, release = Path(sys.argv[1]), Path(sys.argv[2])
 call_timeout, confirm_wait, cost = (float(a) for a in sys.argv[3:6])
 
@@ -1088,8 +1086,8 @@ code = rehearse.main(["--confirm-cost-usd", str(cost)], availability_check=lambd
                      backend_factory=factory, poll_interval_s=0.02, restore_signals=False)  # as the command line does
 if sys.argv[6:] == ["signal-after-exit"]:  # stop signals that land after the last line was printed (verifier R2-9)
     import os
-    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        os.kill(os.getpid(), s)
+    for s in (signal.SIGTERM, signal.SIGINT, HANGUP):
+        signal.raise_signal(s)
     time.sleep(0.2)
 sys.exit(code)
 """
@@ -1110,8 +1108,7 @@ class _RehearseCli:
         env.update(HOME=str(tmp_path), LABYRINTH_STATE_DIR=str(self.state))
         argv = [sys.executable, "-c", REHEARSE_HARNESS, str(self._log), str(self._release), str(call_timeout), str(confirm_wait),
                 str(guard.rehearsal_estimate_usd()), *(["signal-after-exit"] if signal_after_exit else [])]
-        self.proc = subprocess.Popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True)
+        self.proc = popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE)
 
     def log(self) -> list[str]:
         return self._log.read_text().splitlines() if self._log.exists() else []
@@ -1132,8 +1129,7 @@ class _RehearseCli:
         self.wait_until(lambda: any((self.state / "runs").glob("rehearsal-*.json")), "the wait for the queued cancel")
 
     def send(self, *signals) -> None:
-        for sig in signals:
-            self.proc.send_signal(sig)
+        send(self.proc, *signals)
 
     def release(self) -> None:
         self._release.write_text("Modal answers the spawn now\n")
@@ -1164,7 +1160,7 @@ def rehearse_cli(tmp_path):
         cli.kill()
 
 
-@pytest.mark.parametrize("signals", [[signal.SIGINT, signal.SIGTERM], [getattr(signal, "SIGHUP", None)]], ids=["SIGINT+SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("signals", [[signal.SIGINT, signal.SIGTERM], [HANGUP]], ids=["SIGINT+SIGTERM", "SIGHUP"])
 def test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle(signals, rehearse_cli):
     """The signal lands while bean's spawn RPC is in flight. The phases run on the main thread, which is
     also where signals are handled: the spawn's handle must survive, so that the call is cancelled as soon
@@ -1197,7 +1193,7 @@ def test_L6_rehearse_cli_signal_then_late_spawn_is_cancelled_on_arrival(sig, reh
     cli.send(sig)
     cli.waiting_for_queued_cancel()
     assert cli.log() == ["spawn-sent bean", KILL_SWITCH]  # cancel queued, kill switch already up
-    cli.send(signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    cli.send(signal.SIGTERM, signal.SIGINT, HANGUP)
     time.sleep(0.1)
     assert cli.proc.poll() is None  # still waiting: none of them cut the wait short
     cli.release()
@@ -1320,7 +1316,7 @@ def test_L6_rehearse_cli_in_process_pass_and_crash_paths(tmp_path, monkeypatch, 
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     before = {s: signal.getsignal(s) for s in rehearse.STOP_SIGNALS}
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # as under nohup
+    signal.signal(HANGUP, signal.SIG_IGN)  # as under nohup
     try:
         backends, during = [], []
         fake = rehearsal_factory(backends)
@@ -1336,8 +1332,8 @@ def test_L6_rehearse_cli_in_process_pass_and_crash_paths(tmp_path, monkeypatch, 
         assert service.load_qualification(tmp_path) is not None and "interrupted" not in out
         # while it runs, SIGINT and SIGTERM request a cooperative stop; a hangup that was ignored stays ignored
         assert callable(during[0][signal.SIGINT]) and during[0][signal.SIGINT] is during[0][signal.SIGTERM]
-        assert during[0][signal.SIGINT] is not signal.default_int_handler and during[0][signal.SIGHUP] is signal.SIG_IGN
-        assert {s: signal.getsignal(s) for s in rehearse.STOP_SIGNALS} == {**before, signal.SIGHUP: signal.SIG_IGN}
+        assert during[0][signal.SIGINT] is not signal.default_int_handler and during[0][HANGUP] is signal.SIG_IGN
+        assert {s: signal.getsignal(s) for s in rehearse.STOP_SIGNALS} == {**before, HANGUP: signal.SIG_IGN}
 
         def crashing(run_id, timeout):
             if run_id.endswith("-cont"):
@@ -1358,7 +1354,7 @@ def test_L6_rehearse_cli_in_process_pass_and_crash_paths(tmp_path, monkeypatch, 
         assert "not reconciled" in out and out.rstrip().endswith("Rehearsal did NOT pass; nothing was launched.")
         assert "terminated" not in out.rstrip().splitlines()[-1]
     finally:
-        signal.signal(signal.SIGHUP, before[signal.SIGHUP])
+        signal.signal(HANGUP, before[HANGUP])
     assert {s: signal.getsignal(s) for s in rehearse.STOP_SIGNALS} == before
     for s, old in inherited.items():
         signal.signal(s, old)
@@ -1552,6 +1548,27 @@ def gx_container(tmp_path, monkeypatch):
     pid, then just keeps running) and modal_app._worker compiled from the AST against temp directories."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    programs = {"nvidia-smi": "print('GPU-TEST-0000')",
+                "gx": "import os, time; open('gx.pid', 'w').write(str(os.getpid())); time.sleep(120)"}
+    stops: list[str] = []  # how the worker stopped GX: on Windows the exit code does not tell terminate from kill
+
+    def command(argv):  # no shell scripts on Windows: the same two programs in Python, started in place of the names
+        return [sys._base_executable, "-c", programs[argv[0]], *argv[1:]] if WINDOWS else argv
+
+    class Gx(subprocess.Popen):
+        def __init__(self, argv, **kw):
+            super().__init__(command(argv), **kw)
+
+        def terminate(self):
+            stops.append("terminate")
+            super().terminate()
+
+        def kill(self):
+            stops.append("kill")
+            super().kill()
+
+    monkeypatch.setitem(sys.modules, "subprocess", types.SimpleNamespace(
+        **{**vars(subprocess), "run": lambda argv, **kw: subprocess.run(command(argv), **kw), "Popen": Gx}))
     for name, body in (("nvidia-smi", "echo GPU-TEST-0000"), ("gx", "echo $$ > gx.pid\nexec sleep 120")):
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
         (bin_dir / name).chmod(0o755)
@@ -1576,7 +1593,7 @@ def gx_container(tmp_path, monkeypatch):
             GX_REVISION_FILE=str(tmp_path / "REVISION"), _read_flux=read_flux)
         return ns["_worker"]
 
-    return types.SimpleNamespace(worker=worker, flux_reads=flux_reads, work=tmp_path / "work")
+    return types.SimpleNamespace(worker=worker, flux_reads=flux_reads, stops=stops, work=tmp_path / "work")
 
 
 def test_L6_worker_kill_switch_set_before_start_never_starts_gx(gx_container):
@@ -1595,8 +1612,8 @@ def test_L6_worker_checks_the_kill_switch_on_every_loop_iteration_and_stops_gx(g
     state = gx_container.worker(progress)(tube="bean", gpu_index=0, progress_key="run-1/bean", input_toml="# test",
                                           checkpoint_ref=None, hard_timeout_s=1200)
     pid = int((gx_container.work / "run-1_bean" / "gx.pid").read_text())
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)  # GX was stopped and reaped, not left running on the GPU
+    assert not is_running(pid)  # GX was stopped and reaped, not left running on the GPU
+    assert gx_container.stops == ["terminate"]  # asked to end, never killed
     assert state["state"] == "failed" and state["error"] == "aborted by the run's kill switch"  # returned, not raised
     assert (state["device_id"], state["solver_revision"]) == ("GPU-TEST-0000", "GX 0123abc")
     assert state["wall_end"] is not None and progress["run-1/bean"] == state
@@ -1726,8 +1743,8 @@ def test_L6_hung_spawn_operator_note_matches_the_code():
     assert f'"{message}"' in note and message in inspect.getsource(server_main) and message in inspect.getsource(rehearse)
     assert "answers 502" in note and "200 if confirmed else 502" in (REPO_ROOT / "main/labyrinth_main/server/app.py").read_text()
     assert f"`{modal_backend.APP_NAME}`" in note
-    assert "(SIGINT, SIGTERM, SIGHUP)" in note
-    assert rehearse.STOP_SIGNALS == server_main.STOP_SIGNALS == (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    assert "(SIGINT, SIGTERM, SIGHUP; on Windows Ctrl+Break instead of SIGHUP)" in note
+    assert rehearse.STOP_SIGNALS == server_main.STOP_SIGNALS == (signal.SIGINT, signal.SIGTERM, HANGUP)
     # review BE-4: the kill-switch-only wording is quoted wherever the behaviour is documented, with the decision
     assert KILL_SWITCH_ONLY == "kill switch raised, stop not confirmed"
     assert STOPPING == "Stop requested; terminating workers — not confirmed yet"
@@ -2925,13 +2942,13 @@ def test_L6_worker_stops_gx_at_its_own_execution_deadline(gx_container):
     (60.3 − 60 = 0.3 s here), whether or not anyone terminates it."""
     progress = _KillSwitchDict("run-1")  # the kill switch is never raised
     t0 = time.monotonic()
-    with pytest.raises(RuntimeError, match="GX exited with code -15 and 0 flux samples"):
+    with pytest.raises(RuntimeError, match=f"GX exited with code {1 if WINDOWS else -15} and 0 flux samples"):
         gx_container.worker(progress)(tube="bean", gpu_index=0, progress_key="run-1/bean", input_toml="# test",
                                       checkpoint_ref=None, hard_timeout_s=60.3)
     assert 0.3 <= time.monotonic() - t0 < 5
     pid = int((gx_container.work / "run-1_bean" / "gx.pid").read_text())
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)  # GX was stopped and reaped
+    assert not is_running(pid)  # GX was stopped and reaped
+    assert gx_container.stops == ["terminate"]  # asked to end, never killed
     assert progress["run-1/bean"]["state"] == "failed" and progress["run-1/bean"]["wall_end"] is not None
 
 

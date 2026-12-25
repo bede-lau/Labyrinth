@@ -7,10 +7,16 @@
 
 ## Current state
 
+### 2026-12-25: D-070 — stopping a run is tested on Windows
+- Ctrl+Break now stops the server and a rehearsal cleanly, like Ctrl+C. The stop tests run on this PC: `test_live_gx.py` 239 passed;
+  `test_server.py` 35 passed, 1 skipped (needs a Unix pseudo-terminal). No `main/tests` test is on the known-failure list any more.
+- **Open:** closing the console window ends the process before it can stop paid workers; they run until their own time limit. A real console
+  Ctrl+C was tried once, on the server with the fake backend (it works). Whether paid runs may start from this PC: owner's decision.
+
 ### 2026-12-25: D-069 — the spend ledger saves reliably on Windows
 - The save failed whenever the status page was reading the file; it now waits up to 1 s. The launch dialog keeps Tab and Escape after a click on it.
 - `test_live_gx.py`: 228 passed, 11 failed, all 11 on the known list; `renderer/src/features/live-gx`: 90 passed.
-- **Open:** the tests that stop a run by signal cannot pass on this PC, so no paid live run from here.
+- The tests that stop a run by signal: see D-070.
 
 ### 2026-12-25: D-068 — no Linux
 - Owner: "i dont need linux check, im not running this on linux, remove everything abt linux". What went, what stays and why: `decision.md` D-068.

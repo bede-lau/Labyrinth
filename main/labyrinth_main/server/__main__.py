@@ -1,6 +1,6 @@
-"""`python3 -m labyrinth_main.server [--port N]` — serve the API on 127.0.0.1 (default port 8787).
+"""`python -m labyrinth_main.server [--port N]` — serve the API on 127.0.0.1 (default port 8787).
 
-On SIGINT (Ctrl-C), SIGTERM or SIGHUP the process terminates any running GPU workers and then stops serving
+On SIGINT (Ctrl-C), SIGTERM or SIGHUP (on Windows Ctrl+Break instead) the process terminates any running GPU workers and then stops serving
 (LabyrinthServer.shutdown); it never relies on daemon threads dying with the process. The first stop signal
 starts that shutdown and every later one has no effect: the handler stays installed until the process has
 exited (it is never swapped for SIG_IGN or the previous handler on the way out), so a second signal can neither
@@ -26,11 +26,11 @@ import threading
 from ..features.live_gx.service import LiveService, say
 from .app import DEFAULT_HOST, DEFAULT_PORT, make_server
 
-STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name))
+STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name))
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(prog="python3 -m labyrinth_main.server", description=__doc__)
+    ap = argparse.ArgumentParser(prog="python -m labyrinth_main.server", description=__doc__)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"TCP port on {DEFAULT_HOST} (0 = ephemeral)")
     return ap.parse_args(argv)
 

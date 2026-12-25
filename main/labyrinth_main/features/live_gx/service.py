@@ -14,7 +14,7 @@ Without credentials or the `modal` package the mode is `unavailable` and nothing
 Operator note — hung spawn RPC: if Modal never answers a `Function.spawn`, the worker may or may not
 exist. Labyrinth never reports such a session as terminated: status reads "TERMINATION PENDING" (or
 "TERMINATE FAILED"), /api/live/terminate answers 502 and no new launch is accepted. On shutdown (SIGINT,
-SIGTERM, SIGHUP) the server and the `rehearse` CLI let the step in flight finish (every Modal call is
+SIGTERM, SIGHUP; on Windows Ctrl+Break instead of SIGHUP) the server and the `rehearse` CLI let the step in flight finish (every Modal call is
 bounded by CALL_TIMEOUT_S), raise the run's kill switch, and then wait up to WORST_CASE_STOP_S + 10 s for
 the queued cancel to be confirmed; if it is not, they exit with code 2 printing "NOT confirmed terminated —
 check Modal". In that case open the Modal dashboard, stop any running `labyrinth-gx` function calls, and
@@ -336,7 +336,7 @@ class LiveService:
             return "unavailable", why + " Live GX is UNREHEARSED (D-011).", qual
         if qual is None:
             return "unavailable", ("Not qualified: no recorded GX rehearsal has verified initialization and checkpoint "
-                                   "continuation. Run `python3 -m labyrinth_main.features.live_gx.rehearse`."), None
+                                   "continuation. Run `python -m labyrinth_main.features.live_gx.rehearse`."), None
         return "idle", "Qualified. Launch requires explicit confirmation of the slot cost.", qual
 
     def _busy(self) -> bool:

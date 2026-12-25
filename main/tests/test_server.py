@@ -6,7 +6,6 @@ import http.client
 import inspect
 import json
 import os
-import select
 import signal
 import socket
 import subprocess
@@ -18,6 +17,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from stop_signals import CHILD_SETUP, HANGUP, WINDOWS, popen, read_line, send
 
 from labyrinth_main import __version__
 from labyrinth_main.common.paths import CONTRACTS, REPO_ROOT
@@ -146,9 +146,7 @@ def first_line(proc: subprocess.Popen) -> int:
 
 def next_line(proc: subprocess.Popen, within_s: float = 10.0) -> str:
     """The next stdout line, or fail: the process must SAY it within `within_s`."""
-    ready, _, _ = select.select([proc.stdout], [], [], within_s)
-    assert ready, f"the server printed nothing for {within_s:.0f} s"
-    return proc.stdout.readline()
+    return read_line(proc.stdout, within_s)
 
 
 # ---------------------------------------------------------------- H1
@@ -157,13 +155,13 @@ def test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only(tmp_pa
     assert (DEFAULT_HOST, DEFAULT_PORT, args.port) == ("127.0.0.1", 8787, 8787)
     env = {k: v for k, v in os.environ.items() if not k.startswith("MODAL_")}
     env.update(HOME=str(tmp_path), LABYRINTH_STATE_DIR=str(tmp_path / "state"))
-    proc = subprocess.Popen([sys.executable, "-m", "labyrinth_main.server", "--port", "0"], cwd=REPO_ROOT / "main",
-                            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = popen([sys.executable, "-m", "labyrinth_main.server", "--port", "0"], cwd=REPO_ROOT / "main",
+                            env=env, stdout=subprocess.PIPE)
     try:
         port = first_line(proc)
         status, _, body = get_json(port, "/api/health")
         assert status == 200 and body["ok"] is True
-        proc.terminate()
+        send(proc, HANGUP if WINDOWS else signal.SIGTERM)  # the real entrypoint: only a signal the system can send
         out, err = proc.communicate(timeout=10)
     finally:
         if proc.poll() is None:
@@ -721,12 +719,20 @@ def test_H6_symlink_escaping_artifacts_is_refused(tmp_path, no_modal_env):
     (art / "ok.json").write_text("{}")
     secret = tmp_path / "secret.json"
     secret.write_text('{"secret": 1}')
-    (art / "link.json").symlink_to(secret)
+    if WINDOWS:  # what any user can make there: a folder link (junction)
+        import _winapi
+
+        _winapi.CreateJunction(str(tmp_path), str(art / "up"))
+        link, inside = "up/secret.json", (art / "up" / "secret.json")
+    else:
+        (art / "link.json").symlink_to(secret)
+        link, inside = "link.json", art / "link.json"
+    assert inside.read_text() == secret.read_text()  # the link works; only the server refuses it
     srv = serve(service.LiveService(), artifacts_dir=art)
     try:
         port = srv.server_address[1]
         assert request(port, "GET", "/artifacts/ok.json")[0] == 200
-        assert request(port, "GET", "/artifacts/link.json")[0] == 404
+        assert request(port, "GET", f"/artifacts/{link}")[0] == 404
     finally:
         srv.shutdown()
         srv.server_close()
@@ -739,19 +745,16 @@ def test_H6_artifacts_dir_is_repo_artifacts():
 
 
 # ---------------------------------------------------------------- H1 (process exit never leaves GPUs running)
-SIGNAL_HARNESS = r"""
+SIGNAL_HARNESS = CHILD_SETUP + r"""
 import os, signal, sys, time
 from pathlib import Path
-signal.signal(signal.SIGINT, signal.default_int_handler)  # start like a foreground terminal session, whatever
-signal.signal(signal.SIGTERM, signal.SIG_DFL)             # dispositions the test runner happened to inherit
-signal.signal(signal.SIGHUP, signal.SIG_DFL)
 from labyrinth_main.features.live_gx import service
 from labyrinth_main.features.live_gx.fake_backend import FakeBackend
 from labyrinth_main.server import __main__ as server_main
 
 log, state, options = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 if "sighup-ignored" in options:  # started under nohup (or as a shell's background job): SIGHUP ignored from the start
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(HANGUP, signal.SIG_IGN)
 
 class Recording(FakeBackend):  # TEST-ONLY: records every cancel to a file the test reads
     def terminate(self, w):
@@ -763,8 +766,8 @@ svc = service.LiveService(state_dir=state, availability_check=lambda: (True, "te
                           backend_factory=lambda rid, t: Recording(steps=10**6, step_wall_s=0.02))
 code = server_main.main(["--port", "0"], service=svc, restore_signals=False)  # as `python3 -m labyrinth_main.server` does
 if "signal-after-exit" in options:  # stop signals that land after the last line was printed (verifier R2-9)
-    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        os.kill(os.getpid(), s)
+    for s in (signal.SIGTERM, signal.SIGINT, HANGUP):
+        signal.raise_signal(s)
     time.sleep(0.2)
 sys.exit(code)
 """
@@ -777,12 +780,12 @@ def _signal_harness(tmp_path, *options: str) -> tuple[subprocess.Popen, int, Pat
     log = tmp_path / "cancels.log"
     env = {k: v for k, v in os.environ.items() if not k.startswith("MODAL_")}
     env.update(HOME=str(tmp_path))
-    proc = subprocess.Popen([sys.executable, "-c", SIGNAL_HARNESS, str(log), str(state), *options], cwd=REPO_ROOT / "main",
-                            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = popen([sys.executable, "-c", SIGNAL_HARNESS, str(log), str(state), *options], cwd=REPO_ROOT / "main",
+                            env=env, stdout=subprocess.PIPE)
     return proc, first_line(proc), log
 
 
-@pytest.mark.parametrize("signals", [[signal.SIGINT], [signal.SIGTERM], [getattr(signal, "SIGHUP", None)], [signal.SIGINT, signal.SIGTERM]],
+@pytest.mark.parametrize("signals", [[signal.SIGINT], [signal.SIGTERM], [HANGUP], [signal.SIGINT, signal.SIGTERM]],
                          ids=["SIGINT", "SIGTERM", "SIGHUP", "SIGINT+SIGTERM"])
 def test_H1_signal_terminates_running_workers_before_exit(signals, tmp_path):
     """Also a hangup (closed terminal / dropped SSH), and two different signals back to back: the second one must
@@ -797,8 +800,7 @@ def test_H1_signal_terminates_running_workers_before_exit(signals, tmp_path):
             assert time.time() < deadline
             time.sleep(0.02)
         assert not log.exists()
-        for sig in signals:
-            proc.send_signal(sig)
+        send(proc, *signals)
         out, err = proc.communicate(timeout=30)
     finally:
         if proc.poll() is None:
@@ -821,12 +823,12 @@ def test_H1_a_stop_signal_ignored_at_start_up_stays_ignored(tmp_path):
         while get_json(port, "/api/live/status")[2]["mode"] != "live":
             assert time.time() < deadline
             time.sleep(0.02)
-        proc.send_signal(signal.SIGHUP)
+        send(proc, HANGUP)
         for _ in range(10):  # 0.5 s: a handled SIGHUP would have cancelled both fake workers and stopped serving
             time.sleep(0.05)
             assert get_json(port, "/api/live/status")[2]["mode"] == "live"
         assert proc.poll() is None and not log.exists()
-        proc.send_signal(signal.SIGTERM)
+        send(proc, signal.SIGTERM)
         out, err = proc.communicate(timeout=30)
     finally:
         if proc.poll() is None:
@@ -843,7 +845,7 @@ def test_H1_exit_code_survives_stop_signals_after_the_last_line(tmp_path):
     exit code as it is (it was −15 / −2 in 16 of 60 verifier runs)."""
     proc, port, _ = _signal_harness(tmp_path, "signal-after-exit")
     try:
-        proc.send_signal(signal.SIGTERM)
+        send(proc, signal.SIGTERM)
         out, err = proc.communicate(timeout=30)
     finally:
         if proc.poll() is None:
@@ -861,7 +863,7 @@ def test_H1_later_stop_signals_are_no_ops_and_the_handler_never_changes_a_dispos
     stop = server_main._StopSignal()
     with pytest.raises(KeyboardInterrupt):
         stop(signal.SIGINT, None)
-    assert stop(signal.SIGTERM, None) is None and stop(signal.SIGHUP, None) is None and stop(signal.SIGINT, None) is None
+    assert stop(signal.SIGTERM, None) is None and stop(HANGUP, None) is None and stop(signal.SIGINT, None) is None
     assert {s: signal.getsignal(s) for s in server_main.STOP_SIGNALS} == before
     src = ast.parse(inspect.getsource(server_main._StopSignal))
     assert not any(isinstance(n, ast.Attribute) and n.attr == "signal" for n in ast.walk(src))
@@ -869,12 +871,9 @@ def test_H1_later_stop_signals_are_no_ops_and_the_handler_never_changes_a_dispos
     assert ast.unparse(tree.body[-1]) == "if __name__ == '__main__':\n    sys.exit(main(restore_signals=False))"
 
 
-INFLIGHT_HARNESS = r"""
+INFLIGHT_HARNESS = CHILD_SETUP + r"""
 import signal, sys, time, types
 from pathlib import Path
-signal.signal(signal.SIGINT, signal.default_int_handler)  # start like a foreground terminal session, whatever
-signal.signal(signal.SIGTERM, signal.SIG_DFL)             # dispositions the test runner happened to inherit (R2-5:
-signal.signal(signal.SIGHUP, signal.SIG_DFL)              # a runner started as a background job has SIGINT ignored)
 log, state, release, join = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), float(sys.argv[4])
 
 class Call:  # TEST-ONLY stand-in for modal.FunctionCall
@@ -915,8 +914,8 @@ def test_H1_shutdown_during_in_flight_launch(released, join, code, tmp_path):
     log, release = tmp_path / "cancels.log", tmp_path / "release"
     env = {k: v for k, v in os.environ.items() if not k.startswith("MODAL_")}
     env.update(HOME=str(tmp_path))
-    proc = subprocess.Popen([sys.executable, "-c", INFLIGHT_HARNESS, str(log), str(state), str(release), str(join)],
-                            cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = popen([sys.executable, "-c", INFLIGHT_HARNESS, str(log), str(state), str(release), str(join)],
+                            cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE)
     try:
         port = first_line(proc)
         status, _, data = request(port, "POST", "/api/live/launch", {"confirmCostUsd": guard.slot_estimate_usd()})
@@ -926,7 +925,7 @@ def test_H1_shutdown_during_in_flight_launch(released, join, code, tmp_path):
             assert time.time() < deadline, st
             time.sleep(0.02)
         assert st["mode"] == "fallback" and "launch did not complete in time" in st["workers"][0]["error"]
-        proc.send_signal(signal.SIGINT)
+        send(proc, signal.SIGINT)
         warning = next_line(proc)
         assert warning.startswith(f"Termination not confirmed yet — check the Modal dashboard now. {TERMINATE_PENDING}"), warning
         if released:
@@ -974,12 +973,9 @@ def test_H1_a_fallback_status_carries_the_marker_while_its_cancel_is_in_flight(a
 
 
 # ---------------------------------------------------------------- H1 (an unconfirmed stop is announced, served and not slept on)
-SHUTDOWN_HARNESS = r"""
+SHUTDOWN_HARNESS = CHILD_SETUP + r"""
 import signal, sys, time, types
 from pathlib import Path
-signal.signal(signal.SIGINT, signal.default_int_handler)  # start like a foreground terminal session, whatever
-signal.signal(signal.SIGTERM, signal.SIG_DFL)             # dispositions the test runner happened to inherit
-signal.signal(signal.SIGHUP, signal.SIG_DFL)
 log, state, release, cancel = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
 
 class Call:  # TEST-ONLY stand-in for modal.FunctionCall
@@ -1030,13 +1026,13 @@ class _Entrypoint:
         argv = [sys.executable, "-c", SHUTDOWN_HARNESS, str(self.log), str(self.state), str(self.release), cancel, str(call_timeout)]
         self.tty = None
         if stdout == "tty":
-            import pty  # not on Windows
+            import pty
             self.tty, terminal = pty.openpty()
-            self.proc = subprocess.Popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=terminal, stderr=subprocess.PIPE, text=True)
+            self.proc = popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=terminal)
             os.close(terminal)
             self.port = self._tty_port()
         else:
-            self.proc = subprocess.Popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.proc = popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=subprocess.PIPE)
             self.port = first_line(self.proc)
 
     def _tty_port(self) -> int:
@@ -1045,6 +1041,8 @@ class _Entrypoint:
             if self.proc.poll() is not None or time.time() > deadline:
                 self.kill()
                 raise AssertionError(f"no first line on the terminal: {seen!r} {self.proc.communicate()}")
+            import select
+
             if select.select([self.tty], [], [], 0.5)[0]:
                 seen += os.read(self.tty, 4096)
         line = seen.decode().splitlines()[0].strip()
@@ -1071,9 +1069,7 @@ class _Entrypoint:
 
     def next_line(self, within_s: float = 10.0) -> str:
         """The next stdout line, or fail: the process must SAY it within `within_s`."""
-        ready, _, _ = select.select([self.proc.stdout], [], [], within_s)
-        assert ready, f"the server printed nothing for {within_s:.0f} s"
-        return self.proc.stdout.readline()
+        return read_line(self.proc.stdout, within_s)
 
     def kill(self) -> None:
         if self.proc.poll() is None:
@@ -1084,7 +1080,10 @@ class _Entrypoint:
             self.tty = None
 
 
-@pytest.mark.parametrize("dead,cancel,code", [("pipe", "ok", 0), ("pipe", "fails", 2), ("tty", "fails", 2)],
+NO_TTY = pytest.mark.skipif(WINDOWS, reason="Windows has no pseudo-terminal to hang up")
+
+
+@pytest.mark.parametrize("dead,cancel,code", [("pipe", "ok", 0), ("pipe", "fails", 2), pytest.param("tty", "fails", 2, marks=NO_TTY)],
                          ids=["closed-pipe-exit-0", "closed-pipe-exit-2", "hung-up-terminal-exit-2"])
 def test_H1_a_dead_stdout_never_changes_the_exit_code(dead, cancel, code, tmp_path):
     """LV-7 / verifier R2-10, S2-6. The reader of stdout is gone (a closed pipe: EPIPE; a terminal that hung up:
@@ -1095,7 +1094,7 @@ def test_H1_a_dead_stdout_never_changes_the_exit_code(dead, cancel, code, tmp_pa
     try:
         srv.launch_and_wait(lambda st: [w["state"] for w in st["workers"]] == ["initializing", "initializing"])
         srv.hang_up_stdout()
-        srv.proc.send_signal(signal.SIGINT)
+        send(srv.proc, signal.SIGINT)
         _, err = srv.proc.communicate(timeout=60)
     finally:
         srv.kill()
@@ -1115,7 +1114,7 @@ def test_H1_api_keeps_answering_with_the_unconfirmed_status_while_the_shutdown_w
     srv = _Entrypoint(tmp_path, cancel="ok", call_timeout=0.1, released=False)
     try:
         srv.launch_and_wait(lambda st: st["mode"] == "fallback" and st["reason"].startswith(TERMINATE_PENDING))
-        srv.proc.send_signal(signal.SIGINT)
+        send(srv.proc, signal.SIGINT)
         warning = srv.next_line()
         assert warning.startswith("Termination not confirmed yet — check the Modal dashboard now. TERMINATION PENDING"), warning
         # ... the process is now waiting for the queued cancel, and still serving
@@ -1144,7 +1143,7 @@ def test_H1_hard_cancel_failure_exits_2_at_once_after_one_round_instead_of_sleep
     try:
         srv.launch_and_wait(lambda st: [w["state"] for w in st["workers"]] == ["initializing", "initializing"])
         t0 = time.monotonic()
-        srv.proc.send_signal(signal.SIGINT)
+        send(srv.proc, signal.SIGINT)
         out, err = srv.proc.communicate(timeout=60)
         elapsed = time.monotonic() - t0
     finally:

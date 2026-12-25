@@ -9,7 +9,7 @@ continue from the checkpoint (not from 0). The result is written to <state>/qual
 the full run (converted samples, devices, intervals) to <state>/runs/<savedRunId>.json.
 Run with no arguments to print the estimate without launching anything.
 
-Exit path. SIGINT (Ctrl-C), SIGTERM and SIGHUP request a COOPERATIVE stop: the handler only sets flags and
+Exit path. SIGINT (Ctrl-C), SIGTERM and SIGHUP (on Windows Ctrl+Break instead) request a COOPERATIVE stop: the handler only sets flags and
 never raises. (The phases run on the main thread; an exception raised there while a spawn RPC is in flight
 would drop that spawn's handle and exit with a GPU call nobody can cancel.) The backend call in flight ends
 within its own bound, nothing further is reserved or spawned, and every started phase is terminated. While
@@ -54,7 +54,7 @@ from .service import (
 )
 
 CONFIRM_WAIT_S = WORST_CASE_STOP_S + 10.0
-STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name))
+STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name))
 
 
 class StopRequest:

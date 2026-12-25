@@ -100,7 +100,7 @@ estimate under an O_EXCL ledger lock and marks the ledger unreconciled again. Ti
 * *Cooperative stop, one round.* `request_stop()` only sets flags (safe inside a signal handler) and is forwarded to the backend, which then sends no spawn.
   The session checks it before every spawn and poll, ends its step and runs one terminate round (every worker's first cancel before any retry; backoff
   0.5/1/2/4 s). That bounds a stop by `WORST_CASE_STOP_S` = 489.5 s.
-* *Signals.* SIGINT, SIGTERM and SIGHUP make the server and the rehearse CLI stop and terminate before exit; later signals are no-ops (the handler stays
+* *Signals.* SIGINT, SIGTERM and SIGHUP (on Windows Ctrl+Break instead; closing the window is not covered) make the server and the rehearse CLI stop and terminate before exit; later signals are no-ops (the handler stays
   installed until exit; a signal ignored at start-up stays ignored). An unconfirmed stop is announced before any wait, the wait lasts only while a cancel is
   queued, and the exit code is 2 with "NOT confirmed terminated". The API keeps answering during the shutdown; a dead stdout never changes the exit code.
 * *Hard timeout* runs on a monotonic clock and is checked before every poll and between the two spawns.

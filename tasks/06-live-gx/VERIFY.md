@@ -1762,3 +1762,123 @@ Not run: verify.sh, ruff, artifact freshness and schema scripts, the other backe
 2. The diff changes no launch condition and no sent value; the confirm button's handler is as before, only its class differs.
 
 Verdict: PASS
+
+## Run 15 — whole task on Windows after D-068 and D-069
+Verifier run: 2026-12-25, commit 004e00a
+
+Native Windows 11, Git Bash, Python 3.13.9, `modal` not installed, no Modal credentials, no `~/.labyrinth` before or after. No live, rehearsal or Modal run. Tests ran with `LABYRINTH_STATE_DIR` in the scratchpad. `verify.sh all` was NOT run: the stages below were run one by one. No browser.
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe (mutations in a probe copy) | Result |
+|---|---|---|---|---|
+| L1 | Budget guard, hard timeout, unreconciled refusal | `test_L1_*`: 88 passed, including the six D-069 ledger tests | ceiling ignored 5 red; unreconciled allowed 15 red; storage allowance dropped 35 red; timeout ignoring budget 1 red; previous `service.py` turns the 6 new tests red; held-ledger launch and stress probes below | PASS |
+| L2 | Two concurrent workers, devices, overlap, clocks, archive units | `test_L2_*`: 7 passed | samples left in GX units 2 red | PASS |
+| L3 | Worker failure gives labelled fallback, other worker terminated | `test_L3_*`: 15 passed | terminate removed from the fallback 1 red; saved run dropped from the label 1 red | PASS |
+| L4 | No credentials or no modal: unavailable, zero network | `test_L4_*`: 3 passed | availability forced true 1 red | PASS |
+| L5 | Checkpoint continuation | `test_L5_*`: 6 passed | simulation-clock floor removed 2 red | PASS |
+| L6 | Workers always terminated after retrieval, also on exception | `test_L6_*`: 81 passed, 11 did not pass, all 11 named in the known list | unmutated 11 red and 81 green; with the orchestrator cleanup removed 28 red, 13 green and 51 errors; see Finding 1 for what no passing test covers | NOT CHECKED (the orchestrator's normal, exception and worker-failure cleanup is covered; the worker's own stops and the CLI stop signals are not, Finding 1) |
+| L7 | Every snapshot validates against the contract | `test_L7_*`: 1 passed | unknown field added to the snapshot 1 red | PASS |
+| L8 | modal_app isolation, input generation, gating | `test_L8_*`: 10 passed | worker retries changed from 0 to 1: 2 red | PASS |
+| L9 | Live panel states, labels, device IDs | live-gx vitest: 90 passed | fallback label replaced 2 red; device ID replaced 2 red | PASS |
+| L10 | Launch gating and cost confirmation | `LiveView.test.tsx`, including the D-069 dialog test | budget fit ignored 6 red; unconfirmed termination ignored 9 red; confirm re-check removed 1 red; previous `LiveView.tsx` turns the D-069 test red; `tabIndex`, backdrop guard and outside-focus branch each removed: 1 red each | PASS |
+| L11 | Live comparison | `test_L11_*`: 17 passed; comparison cases in `LiveView.test.tsx` | claim always allowed 9 red; cache never recomputed 5 red | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD -> 004e00a ; git status --short -> empty at the start
+$ cd main; python -m pytest -q -rfs -p no:cacheprovider tests/test_live_gx.py
+11 failed, 228 passed in 37.77s
+exit 1
+$ python -m pytest -q -rfs -p no:cacheprovider tests/test_server.py
+16 failed, 20 passed in 12.06s
+exit 1
+failed names compared with the test_live_gx / test_server lines of scripts/known-failures-windows.txt: 27 and 27, SAME
+$ bash scripts/verify.sh artifacts
+artifacts: schema-valid
+artifacts: fresh (byte-identical rebuild)
+verify.sh: all stages passed.   exit 0
+$ bash scripts/verify.sh docs   (before this run was written)
+DOCS ERROR: tasks/06-live-gx/TASK.md: Status DONE but tasks/06-live-gx/VERIFY.md files owned by the task changed after the verified commit d73974c: ... Re-verify, or the task is not DONE
+verify.sh: FAILED — fix the stages above and re-run. Exiting 2.   exit 2
+$ python -m ruff check main scripts -> All checks passed!   exit 0
+$ python scripts/check_boundaries.py -> boundary: OK (265 files scanned)   exit 0
+$ cd renderer; npm run -s typecheck -> exit 0
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/live-gx
+ Test Files  2 passed (2)
+      Tests  90 passed (90)   exit 0
+
+Ledger tests (-k the three D-069 test names), probe copy
+  previous service.py (d73974c)   6 failed, 233 deselected
+  service.py at 004e00a, 5 runs   6 passed each
+Own probe probe_d069.py, service.py at 004e00a (second run; the first printed "save errors 13")
+held ledger -> accepted False | 1.08s | backends 0 | unchanged True | The ledger could not be updated (PermissionError: [WinError  ... n'); nothing reserved, nothing launched.
+files ['ledger.json', 'qualification.json', 'runs']
+other OSError: calls 1 28
+stale lock still refuses; lock kept True
+stress: saves 800, save errors 14 reads 1159112 unreadable or lower reads 0 [] final 8.0
+leftovers ['ledger.json']
+stress.py, service.py at 004e00a (second run; the first printed errors=7 longest=1.01s for the first line)
+readers=3 gap=0s saves=800 errors=4 reads=716313 unreadable=0 longest=1.01s lock_left=False
+    4 ('PermissionError', '5', "['save:179', 'atomic_write:151']")
+readers=1 gap=0s saves=800 errors=0 reads=20977 unreadable=0 longest=0.05s lock_left=False
+readers=3 gap=0.01s saves=800 errors=0 reads=945 unreadable=0 longest=0.02s lock_left=False
+readers=3 gap=0.2s saves=200 errors=0 reads=12 unreadable=0 longest=0.00s lock_left=False
+stress.py, previous service.py (d73974c)
+readers=3 gap=0s saves=800 errors=777 reads=35915 unreadable=83 longest=0.01s lock_left=False
+    777 ('PermissionError', '5', "['save:164', 'atomic_write:136']")
+readers=1 gap=0s saves=800 errors=438 reads=14780 unreadable=323 longest=0.01s lock_left=False
+    438 ('PermissionError', '5', "['save:164', 'atomic_write:136']")
+readers=3 gap=0.01s saves=800 errors=140 reads=814 unreadable=25 longest=0.01s lock_left=False
+    140 ('PermissionError', '5', "['save:164', 'atomic_write:136']")
+readers=3 gap=0.2s saves=200 errors=2 reads=12 unreadable=0 longest=0.00s lock_left=False
+    2 ('PermissionError', '5', "['save:164', 'atomic_write:136']")
+
+$ python scripts/check_docs.py   (after this run was written)
+DOCS ERROR: tasks/06-live-gx/TASK.md: Status DONE but tasks/06-live-gx/VERIFY.md final verdict line is "Verdict: FAIL — ...", not exactly 'Verdict: PASS'   (shortened here)
+DOCS ERROR: tasks/06-live-gx/TASK.md: Status DONE but tasks/06-live-gx/VERIFY.md final run does not pass every outcome (L6 = "NOT CHECKED (the orchestrator's normal, ")
+exit 2
+```
+Not run: `verify.sh all`, `main`, `renderer` and `boundary` as scopes; `scripts/tests`; the other backend test files; the rest of the renderer suite (including the slow physics files); renderer build; a browser.
+
+### Findings
+1. L6 cannot be closed on this PC. This is a verification gap; no defect in the termination behaviour was found.
+   - Covered by passing tests: cleanup after success and on an exception, retry and honest reporting of a failed terminate, service shutdown, rehearsal stop request, one in-process Ctrl-C (`signal.raise_signal`) with both workers running, kill switch set before GX starts, the shared kill-switch key.
+   - Worker stops GX on the kill switch during the loop (`main/tests/test_live_gx.py:1593`) and at its own deadline: no passing test. The stand-ins for `nvidia-smi` and `gx` are shell scripts (WinError 2). Own probe with a fake `Popen`, not a substitute for the tests: terminate on the kill switch, terminate then kill when GX ignores it, terminate at the deadline (3 passed).
+   - Rehearsal CLI under real stop signals (in-flight spawn, late spawn, spawn that never returns, exit code; 7 cases): no passing test. The subprocess harness names `signal.SIGHUP`, and Windows delivers no SIGTERM to a handler.
+   - Rehearsal CLI crash path, the "also on exception" clause for the CLI (`test_live_gx.py:1314`): the test stops at `signal.SIGHUP` on line 1323. A copy of it with only the SIGHUP lines removed passed here, so it could be made to run on Windows.
+   - `test_L6_hung_spawn_operator_note_matches_the_code` checks wording and stops on `signal.SIGHUP` too.
+2. Earlier runs on this PC (8 to 14) marked L6 as passing without the worker and rehearse-CLI signal tests having run here: carried forward, or deselected. With those tests run by name, that mark is not supported on this PC.
+3. From the source, not tried: on Windows `STOP_SIGNALS` is SIGINT and SIGTERM only (`rehearse.py:57`, `server/__main__.py:29`). SIGBREAK and closing the console window are not handled, so workers would be left to Modal's own timeout. To settle before any paid run from this PC (D-069 already forbids one).
+4. Low: the reason shown when unqualified still says `python3 -m ...` (`service.py`, `_gate`), a command this PC does not have.
+5. Low: with three readers looping without pause a save can still raise after 1 s. It refuses the launch; the status route's polling is far slower.
+6. No test or probe here ran the D-069 dialog change in a real browser; jsdom only.
+7. Tests that did not pass, all listed in `scripts/known-failures-windows.txt` (none is reported as passed). The server ones include the real-signal shutdown tests: the server side of the gap in Finding 1.
+   - `main/tests/test_live_gx.py::test_L6_hung_spawn_operator_note_matches_the_code`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_exit_code_survives_stop_signals_after_its_last_line`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_in_process_pass_and_crash_paths`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle[SIGHUP]`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle[SIGINT+SIGTERM]`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_then_late_spawn_is_cancelled_on_arrival[SIGINT]`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_then_late_spawn_is_cancelled_on_arrival[SIGTERM]`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_with_a_spawn_that_never_returns_exits_2_unconfirmed[SIGINT]`
+   - `main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_with_a_spawn_that_never_returns_exits_2_unconfirmed[SIGTERM]`
+   - `main/tests/test_live_gx.py::test_L6_worker_checks_the_kill_switch_on_every_loop_iteration_and_stops_gx`
+   - `main/tests/test_live_gx.py::test_L6_worker_stops_gx_at_its_own_execution_deadline`
+   - `main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[closed-pipe-exit-0]`
+   - `main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[closed-pipe-exit-2]`
+   - `main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[hung-up-terminal-exit-2]`
+   - `main/tests/test_server.py::test_H1_a_stop_signal_ignored_at_start_up_stays_ignored`
+   - `main/tests/test_server.py::test_H1_api_keeps_answering_with_the_unconfirmed_status_while_the_shutdown_waits`
+   - `main/tests/test_server.py::test_H1_exit_code_survives_stop_signals_after_the_last_line`
+   - `main/tests/test_server.py::test_H1_hard_cancel_failure_exits_2_at_once_after_one_round_instead_of_sleeping_on_it`
+   - `main/tests/test_server.py::test_H1_later_stop_signals_are_no_ops_and_the_handler_never_changes_a_disposition`
+   - `main/tests/test_server.py::test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only`
+   - `main/tests/test_server.py::test_H1_shutdown_during_in_flight_launch[late-spawn-cancelled]`
+   - `main/tests/test_server.py::test_H1_shutdown_during_in_flight_launch[spawn-outlives-shutdown]`
+   - `main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGHUP]`
+   - `main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT+SIGTERM]`
+   - `main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT]`
+   - `main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGTERM]`
+   - `main/tests/test_server.py::test_H6_symlink_escaping_artifacts_is_refused`
+
+Verdict: FAIL — L6 not fully checkable on this PC: the worker's kill switch during the loop, its own deadline, and the rehearsal CLI's stop-signal and crash paths have no passing test

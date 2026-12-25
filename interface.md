@@ -109,7 +109,8 @@ A connection that stops sending is dropped after `REQUEST_TIMEOUT_S` = 15 s with
 | `POST /api/live/terminate` | the body is never read | `200 {ok:true, reason, status}` only when every launched worker's cancel is confirmed: `Workers terminated.`, `Nothing was launched.` (the session launched no worker) or `Nothing running.` · otherwise `502 {ok:false, reason, status}` (retry it): the session's reason (danger strings below) or `Session thread still running after N s; termination unconfirmed. …`. A kill-switch-only stop is always 502. Blocks while the session thread ends its step and terminate round (≤ `join_timeout_s` = 499.5 s), then while a queued cancel settles (≤ 5 s) |
 | `GET /artifacts/<file>` | path-traversal protected (encoded/double-encoded/backslash/absolute/NUL/symlink-escape → 404) | the committed artifact file |
 
-### Shutdown (SIGINT, SIGTERM, SIGHUP)
+### Shutdown (SIGINT, SIGTERM, SIGHUP; on Windows Ctrl+Break instead of SIGHUP)
+Closing the console window on Windows is not covered: the process ends before it can stop anything, and the workers run until their own time limit.
 The first stop signal runs `LabyrinthServer.shutdown` → `LiveService.shutdown`: launches are refused (409), the session is stopped and terminated, and the API
 **keeps answering** (status keeps reading TERMINATE FAILED / TERMINATION PENDING) until the process exits. An unconfirmed stop is printed on stdout and stderr as
 `Termination not confirmed yet — check the Modal dashboard now. <reason>` **before** anything is waited for; the wait lasts only while a cancel is queued.

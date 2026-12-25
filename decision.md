@@ -1646,4 +1646,16 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   reading the ledger, and creating or removing its lock file. After that the error is raised as before: nothing is launched on an unsaved reservation.
 - **Launch dialog.** A click on its text or beside it no longer loses Tab and Escape.
 - **Evidence.** `test_live_gx.py` three times: 11 failed each time, no `PermissionError` (before: 15 to 21 failed). The 11 need Unix signals or programs.
-- **Still closed.** No paid live run from this PC: the tests that stop a run by signal cannot pass here (D-068).
+- **Still closed.** No paid live run from this PC until the tests that stop a run by signal pass here (D-068, D-070).
+
+## D-070 · Stopping a run is tested on Windows, and Ctrl+Break stops it too (owner, 2026-12-25: "just keep working")
+- **Context.** 26 tests of the stop path could not run on the owner's PC: Windows has no SIGHUP and no shell scripts, and one program cannot send
+  another SIGINT or SIGTERM. Task 06 could therefore not be verified (L6 NOT CHECKED, Run 15).
+- **Product.** The server and the rehearse command also stop cleanly on SIGBREAK (Ctrl+Break); before, it killed them with the workers running.
+- **Tests.** `main/tests/stop_signals.py`: Ctrl+Break is sent for real in place of the hangup. SIGINT and SIGTERM are raised inside the child, where
+  the same handler runs; that is not proof that a console's Ctrl+C arrives. The worker tests start a real stand-in process in Python, not a shell script.
+  The escaping link is a Windows folder junction. No check was dropped; the one test that needs a pseudo-terminal is skipped on Windows and says so.
+- **Real Ctrl+C.** Tried once in a hidden console with the fake backend, server only: both workers cancelled, exit 0. A shell can start a program
+  with Ctrl+C switched off, so Ctrl+Break is the key to rely on.
+- **Paid live runs from this PC** stay closed until the owner decides; the tests no longer stand in the way.
+- **Not covered.** Closing the console window on Windows is not covered: the process ends before it can stop anything, and the workers run until their own time limit.
