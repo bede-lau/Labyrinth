@@ -137,11 +137,14 @@ of numbers with units keeps one baseline.
   compact. The gap between panels is 16px.
 * **Radius**: `xs` 2 (focus), `sm` 4 (segments, fixture rows), `md` 6 (panels, controls, callouts),
   `lg` 10, `pill` 999.
-* **Elevation** is flat by default, using a 1px `border`. Only raised surfaces (popovers and hover
-  labels) take `--lab-shadow-raised`.
+* **Elevation** (D-067): the model screen's cards take `--lab-shadow-card` (a lit top edge, a tight shadow, a soft shadow); popovers, hover
+  labels and dialogs take `--lab-shadow-raised`. Other panels keep a 1px `border`. On the dark theme a raised surface is lighter.
+* **Nested corners**: inner radius = max(0, outer radius − padding).
+* **Dialogs**: a verb-and-noun title, what it costs or affects, then Cancel and a red action on the right, and an X. Escape cancels.
 * **Layers**: `popover` 20, `toast` 30.
 * **Motion**: 120ms for hover and state, 180ms for disclosure, easing `cubic-bezier(0.2, 0, 0, 1)`.
-  The only looping animation is the LIVE pulse. Under `prefers-reduced-motion: reduce`, all
+  Three things loop in the interface: the LIVE pulse, the skeleton shown while a page's data loads, and the glow on the Control loop switch while it is the thing to press (D-067);
+  the Two-GPU drawing has its own explanatory loops. Controls on the model's screen scale to 0.97–0.98 while pressed. Under `prefers-reduced-motion: reduce`, all
   animations and transitions collapse to 0.01ms. The pulse becomes a static dot and the LIVE text
   stays.
 * **Opacity** is never used to mute text or controls: it multiplies into every colour inside the
@@ -368,7 +371,7 @@ treatment, the prefix "Danger:"), used only for the danger rows above.
 
 `sceneTheme(theme)` returns every colour below. Pass hex strings to `new THREE.Color(hex)`.
 
-* **Locate temperature and hardware**. `plasmaMaterials` defines the temperature, tracer, vessel and coil colours. `rampColor(stops, t)` interpolates the temperature stops for the edge and magnified core. The temperature stops are 17 samples of Turbo (D-038; the owner's final choice: "red to yellow to green to blue"): indigo-blue → cyan → green → yellow → orange → dark red (`plasmaMaterials.temperature`). Turbo is not monotonic in lightness (both ends are dark). The explorer reads them on a **linear** scale from 0 to the hottest core the scenario reaches, so the cold edge (~2 MK) is blue and the core (~40 MK) red; ticks are 0, 10, 20 … MK. Read it by hue through the colour bar. Colour-blind viewers keep the blue/red distinction, but the ramp has no gate in ramps.test.ts.
+* **Locate temperature and hardware**. `plasmaMaterials` defines the temperature, tracer, vessel and coil colours. `rampColor(stops, t)` interpolates the temperature stops for the edge and magnified core. The temperature stops are 17 samples of Turbo (D-038; the owner's final choice: "red to yellow to green to blue"): indigo-blue → cyan → green → yellow → orange → dark red (`plasmaMaterials.temperature`). Turbo is not monotonic in lightness (both ends are dark). The explorer reads them on a **linear** scale from 0 to the hottest core the scenario reaches, so the cold edge (~2 MK) is blue and the core (~40 MK) red; ticks are 0, 10, 20 … MK. Read it by hue through the colour bar. The ring is shaded by one factor for all three channels (0.42–1 in linear light, `RING_SHADE_MIN`), so it reads as a solid without changing hue; the field-change map is not shaded (D-067). Colour-blind viewers keep the blue/red distinction, but the ramp has no gate in ramps.test.ts.
 * **Surface**: a gray wireframe (`scene.surfaceLine`) on the panel surface, matching the reference
   figures. It is context only. Unsampled parts of the surface or line stay `scene.unsampled` gray.
 * **Field lines**: tube identity colours come from the series palette (bean teal, triangular rust).
@@ -785,7 +788,8 @@ rewrites the tables between the two markers, and `designDoc.test.ts` fails if th
 | `--lab-motion-fast` | `120ms` |
 | `--lab-motion-base` | `180ms` |
 | `--lab-motion-easing` | `cubic-bezier(0.2, 0, 0, 1)` |
-| `--lab-shadow-raised` | `0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow)` |
+| `--lab-shadow-card` | `inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 4px 16px var(--lab-color-shadow)` |
+| `--lab-shadow-raised` | `inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow)` |
 | `--lab-z-popover` | `20` |
 | `--lab-z-toast` | `30` |
 

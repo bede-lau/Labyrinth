@@ -48,6 +48,12 @@ function heatPalette(three: Three) {
 export const RING_DRAWN = 0.92;
 /** With Field lines on, the cut is wider: the two sampled lines run inside the plasma and show through it. */
 export const RING_DRAWN_LINES = 0.72;
+/**
+ * The ring's shading (display only, D-067): its brightness where it turns away from the viewer and from a light above, as a
+ * share of the unshaded colour (linear light). It scales all three channels alike, so hue, which carries the temperature,
+ * stays; the field-change map is not shaded, since its lightness carries the size of the change.
+ */
+export const RING_SHADE_MIN = 0.42;
 
 export function mountPlasmaLayers(three: Three, content: SceneContent, art: HeatfieldArtifact, tubes: SceneModel,
   response: TubeField, theme: ThemeName, tracks: ParticleTracks, getLayers: () => Layers, scenario?: HeatingScenarioId, still: () => boolean = () => false) {
@@ -76,6 +82,7 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
   const repeated = new Uint32Array(2 * index.count);
   repeated.set(index.array);
   repeated.set(index.array, index.count);
+  shell.computeVertexNormals(); // before the index is doubled; the shading below reads them
   shell.setIndex(new three.BufferAttribute(repeated, 1));
   const material = content.surface.material as MeshBasicMaterial;
   // Interpolate the scalar first, then evaluate its colour at each rendered
@@ -99,17 +106,23 @@ export function mountPlasmaLayers(three: Three, content: SceneContent, art: Heat
     shader.uniforms.showFieldChange = fieldMode;
     shader.uniforms.fieldRange = fieldRange;
     shader.uniforms.fieldPalette = {value: FIELD_STOPS.map(stop => new three.Color(stop))};
-    shader.vertexShader = 'attribute float edgeTemperature; attribute float edgeFieldChange; varying float vEdgeT; varying float vEdgeDB;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nvEdgeT = edgeTemperature;\nvEdgeDB = edgeFieldChange;');
+    shader.vertexShader = 'attribute float edgeTemperature; attribute float edgeFieldChange; varying float vEdgeT; varying float vEdgeDB; varying vec3 vEdgeN; varying vec3 vEdgeP;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nvEdgeT = edgeTemperature;\nvEdgeDB = edgeFieldChange;\nvEdgeN = normalMatrix * normal;\nvEdgeP = (modelViewMatrix * vec4(position, 1.0)).xyz;');
     // The palettes' sizes come from the token lists, so a ramp can change length (D-038).
     const last = HEAT_STOPS.length - 1;
     const lastF = FIELD_STOPS.length - 1;
-    shader.fragmentShader = `varying float vEdgeT; varying float vEdgeDB; uniform bool showEdgeHeat; uniform bool showFieldChange; uniform float fieldRange; uniform vec2 edgeRange; uniform vec3 edgePalette[${last + 1}]; uniform vec3 fieldPalette[${lastF + 1}];\n` +
+    shader.fragmentShader = `varying float vEdgeT; varying float vEdgeDB; varying vec3 vEdgeN; varying vec3 vEdgeP; uniform bool showEdgeHeat; uniform bool showFieldChange; uniform float fieldRange; uniform vec2 edgeRange; uniform vec3 edgePalette[${last + 1}]; uniform vec3 fieldPalette[${lastF + 1}];\n` +
       shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       if (showEdgeHeat) {
         float t = ${last}.0 * clamp((vEdgeT - edgeRange.x)/(edgeRange.y - edgeRange.x),0.0,1.0);
         int i = min(${last - 1},int(floor(t)));
         diffuseColor.rgb = mix(edgePalette[i],edgePalette[i+1],t-float(i));
+        // Both faces are drawn: turn the normal towards the viewer, then light it from the viewer and from above.
+        vec3 toEye = normalize(-vEdgeP);
+        vec3 n = normalize(vEdgeN);
+        if (dot(n, toEye) < 0.0) n = -n;
+        float lit = 0.5 * dot(n, toEye) + 0.5 * max(0.0, dot(n, normalize(vec3(-0.35, 0.85, 0.4))));
+        diffuseColor.rgb *= mix(${RING_SHADE_MIN.toFixed(2)}, 1.0, smoothstep(0.1, 0.9, lit));
       }
       if (showFieldChange) {
         float u = ${lastF}.0 * clamp(0.5 + 0.5 * vEdgeDB / fieldRange, 0.0, 1.0);

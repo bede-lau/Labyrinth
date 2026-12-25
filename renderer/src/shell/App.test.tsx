@@ -173,6 +173,24 @@ test('A1 by keyboard: Research opens, each page is reached with Tab and Enter, t
   expect(research()).toHaveAccessibleName('Research');
 });
 
+test('D-067 the open Research menu takes Escape before the page under it, and closes on any change of page', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const under = vi.fn((e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) return 'taken'; return 'left'; });
+  document.addEventListener('keydown', under, true); // as the expanded 3D view listens
+  const button = await screen.findByRole('button', { name: /^Research/ });
+  await user.click(button);
+  await user.keyboard('{Escape}');
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(under).toHaveLastReturnedWith('left');
+  await user.keyboard('{Escape}'); // closed: the key is the page's again
+  expect(under).toHaveLastReturnedWith('taken');
+  document.removeEventListener('keydown', under, true);
+  await user.click(button);
+  act(() => { window.location.hash = '#/spatial'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('D-066 the Research menu closes on Escape, on a click outside and when the keyboard leaves it', async () => {
   const user = userEvent.setup();
   render(<App pollMs={60_000} />);

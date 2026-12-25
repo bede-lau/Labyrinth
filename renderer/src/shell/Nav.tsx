@@ -1,6 +1,7 @@
 // The header's navigation (D-066): the W7-X Model link and a "Research" disclosure that holds the other pages and the
 // W7-X photo.
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
+import { Icon } from '../design';
 import type { LiveState } from '../lib/liveStatus';
 import { MODEL_HINT, ROUTES, hrefFor, routeDef, routeNote, type RouteId } from './routes';
 
@@ -28,7 +29,7 @@ export function Nav({ ref, route, live }: NavProps) {
         <figure>
           <figcaption>
             <strong>Wendelstein 7-X</strong>
-            <button type="button" onClick={() => photo.current?.close()}>Close</button>
+            <button type="button" aria-label="Close" onClick={() => photo.current?.close()}><Icon name="cross" size={16} /></button>
           </figcaption>
           <img src={import.meta.env.BASE_URL + 'w7x-assembly.jpg'} width="1234" height="816" loading="lazy"
             alt="Wendelstein 7-X during assembly, with exposed copper coils, vessel ports and support frames" />
@@ -45,6 +46,9 @@ function ResearchMenu({ route, live, onPhoto }: { route: RouteId; live: LiveStat
   const id = useId();
   const current = RESEARCH.find((r) => r.id === route);
 
+  // Any change of page closes the menu, also Back and a typed address.
+  useEffect(() => setOpen(false), [route]);
+
   /** Close and keep the keyboard in the nav: the item that had focus is about to disappear. */
   const closeToButton = () => {
     button.current?.focus();
@@ -57,13 +61,15 @@ function ResearchMenu({ route, live, onPhoto }: { route: RouteId; live: LiveStat
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) closeToButton();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault(); // the open menu is on top: the expanded 3D view under it keeps its size
+      closeToButton();
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', escape);
+    window.addEventListener('keydown', escape, true); // before the page's own Escape handlers
     return () => {
-      document.removeEventListener('keydown', escape);
+      window.removeEventListener('keydown', escape, true);
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('focusin', outside);
     };

@@ -49,7 +49,8 @@
   --lab-motion-fast: 120ms;
   --lab-motion-base: 180ms;
   --lab-motion-easing: cubic-bezier(0.2, 0, 0, 1);
-  --lab-shadow-raised: 0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow);
+  --lab-shadow-card: inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 4px 16px var(--lab-color-shadow);
+  --lab-shadow-raised: inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow);
   --lab-z-popover: 20;
   --lab-z-toast: 30;
   --lab-color-bg: #f3f5f6;

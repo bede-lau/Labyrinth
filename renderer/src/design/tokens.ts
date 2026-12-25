@@ -374,7 +374,9 @@ export const motion = {
 } as const;
 
 export const shadow = {
-  raised: '0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow)',
+  /** Cards: a lit top edge, a tight shadow and a soft one (D-067). */
+  card: 'inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 4px 16px var(--lab-color-shadow)',
+  raised: 'inset 0 1px 0 var(--lab-color-surface-hover), 0 1px 2px var(--lab-color-shadow), 0 8px 24px var(--lab-color-shadow)',
 } as const;
 
 export const zIndex = { popover: 20, toast: 30 } as const;
@@ -425,6 +427,7 @@ export function staticCssVars(): Record<string, string> {
   out['--lab-motion-fast'] = motion.fast;
   out['--lab-motion-base'] = motion.base;
   out['--lab-motion-easing'] = motion.easing;
+  out['--lab-shadow-card'] = shadow.card;
   out['--lab-shadow-raised'] = shadow.raised;
   for (const [k, v] of Object.entries(zIndex)) out[`--lab-z-${k}`] = String(v);
   return out;

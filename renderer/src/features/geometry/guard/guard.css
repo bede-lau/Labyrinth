@@ -53,7 +53,7 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--lab-space-2);
+  gap: var(--lab-space-3);
 }
 .guard-panel[hidden] { display: none; }
 
@@ -77,8 +77,12 @@
   border: 2px solid var(--lab-color-border-strong);
   border-radius: var(--lab-radius-lg);
   cursor: pointer;
+  transition: background-color var(--lab-motion-base) var(--lab-motion-easing), border-color var(--lab-motion-base) var(--lab-motion-easing), transform var(--lab-motion-fast) var(--lab-motion-easing);
 }
-.guard-switch:hover { background: var(--lab-color-surface-hover); }
+@media (hover: hover) { .guard-switch:not(.is-on):hover { background: var(--lab-color-surface-hover); } }
+/* Pressed: every control on this screen gives a little, at once. */
+.guard-switch:active { transform: scale(0.98); }
+.guard-button:active, .guard-scene .hf-btn:active:not(:disabled) { transform: scale(0.97); }
 .guard-switch.is-on { border-color: var(--lab-color-accent); background: var(--lab-color-accent-subtle); }
 .guard-switch__text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
 .guard-switch__note { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); color: var(--lab-color-text-muted); white-space: nowrap; }
@@ -95,7 +99,7 @@
   border-radius: var(--lab-radius-pill);
   background: var(--lab-color-surface-sunken);
   border: 2px solid var(--lab-color-border-strong);
-  transition: background var(--lab-motion-fast) var(--lab-motion-easing);
+  transition: background-color var(--lab-motion-base) var(--lab-motion-easing), border-color var(--lab-motion-base) var(--lab-motion-easing);
 }
 .guard-switch__thumb {
   position: absolute;
@@ -105,7 +109,7 @@
   height: 22px;
   border-radius: var(--lab-radius-pill);
   background: var(--lab-color-border-strong);
-  transition: transform var(--lab-motion-base) var(--lab-motion-easing);
+  transition: transform var(--lab-motion-base) var(--lab-motion-easing), background-color var(--lab-motion-base) var(--lab-motion-easing);
 }
 .guard-switch.is-on .guard-switch__track { background: var(--lab-color-accent); border-color: var(--lab-color-accent); }
 .guard-switch.is-on .guard-switch__thumb { transform: translateX(26px); background: var(--lab-color-accent-fg); }
@@ -117,7 +121,7 @@
 }
 @keyframes guard-nudge {
   0%, 100% { box-shadow: 0 0 0 2px var(--lab-callout-warn-border); }
-  50% { box-shadow: 0 0 0 8px var(--lab-callout-warn-border); }
+  50% { box-shadow: 0 0 0 6px var(--lab-callout-warn-border); } /* inside the gap to its neighbours */
 }
 .guard-switch__state {
   /* As wide as "OFF", so ON / OFF never changes the switch's width. */
@@ -135,6 +139,7 @@
   border: 1px solid var(--lab-color-border-strong);
   border-radius: var(--lab-radius-md);
   cursor: pointer;
+  transition: background-color var(--lab-motion-fast) var(--lab-motion-easing), transform var(--lab-motion-fast) var(--lab-motion-easing);
 }
 .guard-button:hover { background: var(--lab-color-surface-hover); }
 
@@ -154,8 +159,9 @@
   column-gap: var(--lab-space-3);
   padding: var(--lab-space-2) var(--lab-space-4);
   border: 2px solid;
-  border-left-width: 8px;
-  border-radius: var(--lab-radius-md);
+  border-radius: var(--lab-radius-lg);
+  /* A new status fades in place, so the change is seen, not missed. */
+  transition: background-color var(--lab-motion-base) var(--lab-motion-easing), border-color var(--lab-motion-base) var(--lab-motion-easing), color var(--lab-motion-base) var(--lab-motion-easing);
 }
 .guard-banner__icon { grid-area: icon; flex: none; }
 .guard-banner__title {
@@ -234,7 +240,6 @@
     column-gap: var(--lab-space-2);
     row-gap: var(--lab-space-1);
     padding: var(--lab-space-2) var(--lab-space-3);
-    border-left-width: 6px;
   }
   .guard-banner__icon { width: 20px; height: 20px; }
   .guard-banner__title { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); white-space: normal; }
@@ -247,6 +252,8 @@
     min-height: calc(var(--lab-line-height-lg) + var(--lab-line-height-sm) + 2 * var(--lab-space-2) + 4px);
   }
   .guard-switch__label, .guard-switch__state { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); }
+  /* Names on the left, both toggles in one column on the right, by the thumb. */
+  .guard-switch__text { flex: 1; }
 }
 /*
  * Mid widths (600–1179 px): the switches share a row in two equal columns and the banner sits under them.
@@ -261,17 +268,17 @@
 .guard-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--lab-space-3);
+  gap: var(--lab-space-4);
 }
 @container (min-width: 860px) {
-  .guard-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .guard-main { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
 }
 /* Expanded: the 3D model takes the whole width and grows in the page, pushing the read-outs under it. */
 .guard-main:has(.hf-scene[data-expanded='true']) { grid-template-columns: minmax(0, 1fr); }
 .guard-side {
   display: flex;
   flex-direction: column;
-  gap: var(--lab-space-3);
+  gap: var(--lab-space-4);
   min-width: 0;
 }
 .guard-card-title {
@@ -287,11 +294,16 @@
   flex-direction: column;
   gap: var(--lab-space-2);
   min-width: 0;
-  padding: var(--lab-space-3);
+  padding: var(--lab-space-4);
   background: var(--lab-color-surface);
   border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-md);
+  border-radius: var(--lab-radius-lg);
+  box-shadow: var(--lab-shadow-card);
 }
+/* One frame, not two: the drawing sits straight on its panel. */
+.guard-scene .hf-scene__canvas { border-color: transparent; background: transparent; }
+.guard-scene .hf-scene__label { border-radius: var(--lab-radius-sm); font-variant-numeric: tabular-nums; }
+.guard-scene .hf-btn { transition: background-color var(--lab-motion-fast) var(--lab-motion-easing), transform var(--lab-motion-fast) var(--lab-motion-easing); }
 /* The 3D view's height: as tall as the window allows beside the switches, the key and the footnote; never a fixed frame round
    the page, so nothing is cut off or drawn over what follows. */
 .guard-scene .hf-scene__canvas { height: clamp(290px, 45vh, 480px); }
@@ -307,6 +319,7 @@
   background: var(--lab-status-replay-bg);
   border: 1px solid var(--lab-status-replay-border);
   border-radius: var(--lab-radius-pill);
+  transition: background-color var(--lab-motion-base) var(--lab-motion-easing), border-color var(--lab-motion-base) var(--lab-motion-easing), color var(--lab-motion-base) var(--lab-motion-easing);
 }
 .guard-field-chip.is-on {
   color: var(--lab-color-accent-text);
@@ -339,17 +352,13 @@
 /* After a switch, for a few seconds: a ring round the label of a divertor now getting more heat (solid, warm) or less (dashed, cool). */
 .guard-scene .hf-scene__label[data-cue='more'] { outline: 3px solid var(--cue-more); outline-offset: 2px; }
 .guard-scene .hf-scene__label[data-cue='less'] { outline: 3px dashed var(--cue-less); outline-offset: 2px; }
-/* The divertor the banner names: a pulsing ring in the banner's colour (outside the change cue, when both show). */
-.guard-scene .hf-scene__label[data-target]:not([data-target='']) { font-weight: var(--lab-font-weight-bold); box-shadow: 0 0 0 7px var(--ring); animation: guard-target 1.4s ease-in-out infinite; }
+/* The divertor the banner names: a steady ring in the banner's colour (outside the change cue, when both show). Only the switch
+   to press pulses, so one thing at a time asks for attention (D-067). */
+.guard-scene .hf-scene__label[data-target]:not([data-target='']) { font-weight: var(--lab-font-weight-bold); box-shadow: 0 0 0 4px var(--ring); }
 .guard-scene .hf-scene__label[data-target='overheating'] { --ring: var(--lab-status-failed-fg); }
 .guard-scene .hf-scene__label[data-target='warning'] { --ring: var(--lab-callout-warn-fg); }
 .guard-scene .hf-scene__label[data-target='recovering'] { --ring: var(--lab-callout-info-fg); }
-@keyframes guard-target {
-  0%, 100% { box-shadow: 0 0 0 4px var(--ring); }
-  50% { box-shadow: 0 0 0 8px var(--ring); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .guard-scene .hf-scene__label[data-target]:not([data-target='']) { animation: none; }
   /* A steady glow instead of the pulse. */
   .guard-switch--nudge { animation: none; box-shadow: 0 0 0 5px var(--lab-callout-warn-border); }
 }
@@ -360,10 +369,11 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--lab-space-3);
+  padding: var(--lab-space-4);
   background: var(--lab-color-surface);
   border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-md);
+  border-radius: var(--lab-radius-lg);
+  box-shadow: var(--lab-shadow-card);
 }
 .guard-thermos__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--lab-space-3); margin-bottom: var(--lab-space-1); }
 .guard-thermos__head .guard-card-title { margin: 0; }
@@ -411,9 +421,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--lab-space-0-5);
+  gap: var(--lab-space-1);
   min-width: 0;
-  padding: var(--lab-space-0-5) 0;
+  padding: var(--lab-space-1) 0;
   border: 2px solid transparent;
   border-radius: var(--lab-radius-sm);
 }
@@ -461,10 +471,11 @@
 .guard-chart {
   margin: 0;
   min-width: 0;
-  padding: var(--lab-space-3);
+  padding: var(--lab-space-4);
   background: var(--lab-color-surface);
   border: 1px solid var(--lab-color-border);
-  border-radius: var(--lab-radius-md);
+  border-radius: var(--lab-radius-lg);
+  box-shadow: var(--lab-shadow-card);
 }
 /* The plot box sets the drawing's size (the SVG is laid out at it in px): tall enough to see the gap to the limit. */
 .guard-chart__plot { position: relative; height: clamp(200px, 48vw, 280px); min-width: 0; }
@@ -515,7 +526,7 @@
  * fits one screen; the read-outs beside it stretch to the same height. The height budget is the window's, so a viewport query.
  */
 @media (min-width: 900px) and (min-height: 560px) {
-  .guard-scene .hf-scene__canvas { height: clamp(290px, calc(100dvh - 450px), 900px); }
+  .guard-scene .hf-scene__canvas { height: clamp(290px, calc(100dvh - 466px), 900px); }
   .guard-thermos { flex: 1 1 0; }
   .guard-thermo__scale { flex: 1; height: auto; min-height: 90px; }
   .guard-chart { flex: 1 1 0; display: flex; flex-direction: column; }
@@ -540,7 +551,7 @@
 .guard-how p + p { margin-top: var(--lab-space-2); }
 /* The story in three small drawings. */
 .guard-how__steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lab-space-3); margin: 0; padding: 0; }
-.guard-how__steps li { display: flex; flex-direction: column; gap: var(--lab-space-2); padding: var(--lab-space-3); background: var(--lab-color-surface); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-md); font-size: var(--lab-font-size-md); line-height: var(--lab-line-height-md); text-align: center; }
+.guard-how__steps li { display: flex; flex-direction: column; gap: var(--lab-space-2); padding: var(--lab-space-4); background: var(--lab-color-surface); border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-lg); box-shadow: var(--lab-shadow-card); font-size: var(--lab-font-size-md); line-height: var(--lab-line-height-md); text-align: center; }
 .guard-how__steps svg { display: block; width: 100%; height: auto; }
 .guard-how__field { fill: none; stroke: var(--lab-color-text-muted); stroke-width: 1.5; }
 .guard-how__plate { stroke: var(--lab-scene-boundary); stroke-width: 1; }

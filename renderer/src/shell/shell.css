@@ -61,7 +61,7 @@
 .shell-research__item {
   display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 44px;
   padding: var(--lab-space-2) var(--lab-space-3);
-  border: 0; border-radius: var(--lab-radius-sm); background: none;
+  border: 0; border-radius: var(--lab-radius-xs); background: none; /* the menu's 6 px less its 4 px padding */
   color: var(--lab-color-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
 }
 .shell-research__item .shell-nav__note { color: var(--lab-color-text-muted); }
@@ -71,6 +71,13 @@
 .shell-main { flex: 1; min-width: 0; width: 100%; max-width: 1510px; margin-inline: auto; padding: var(--lab-space-5) clamp(1rem, 4vw, 4rem) var(--lab-space-8); }
 .shell-main:focus { outline: none; }
 .shell-loading { padding: var(--lab-space-4) 0; color: var(--lab-color-text-muted); font-size: var(--lab-font-size-sm); }
+/* The page's shape while its data loads, so nothing jumps when it arrives. */
+.shell-loading::after {
+  content: ''; display: block; height: min(60vh, 480px); margin-top: var(--lab-space-3);
+  border-radius: var(--lab-radius-lg); background: var(--lab-color-surface-hover);
+  animation: shell-skeleton 1.2s ease-in-out infinite alternate;
+}
+@keyframes shell-skeleton { from { opacity: 0.4; } to { opacity: 1; } }
 .shell-error__more { margin-top: var(--lab-space-2); font-size: var(--lab-font-size-sm); }
 .shell-error__more > summary { color: var(--lab-color-accent-text); }
 .shell-error__message { overflow-wrap: anywhere; }
@@ -113,7 +120,7 @@
 /* The photo of the real machine. */
 .shell-photo {
   margin: auto; padding: 0; width: min(92vw, 65rem); max-height: 92dvh; overflow: auto;
-  border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-lg); background: var(--lab-color-surface);
+  border: 1px solid var(--lab-color-border); border-radius: var(--lab-radius-lg); background: var(--lab-color-surface-raised);
   color: var(--lab-color-text); box-shadow: var(--lab-shadow-raised);
 }
 .shell-photo::backdrop { background: var(--lab-color-text-muted); opacity: .62; }
@@ -121,7 +128,7 @@
 .shell-photo figcaption { display: flex; justify-content: space-between; align-items: center; padding: var(--lab-space-2) var(--lab-space-3) var(--lab-space-2) var(--lab-space-4); }
 .shell-photo img { display: block; width: 100%; height: auto; max-height: calc(92dvh - 4rem); object-fit: contain; }
 .shell-photo button {
-  min-height: 40px; padding: var(--lab-space-1) var(--lab-space-4);
+  display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0;
   border: 1px solid var(--lab-color-border-strong); border-radius: var(--lab-radius-md);
   background: var(--lab-color-surface); color: var(--lab-color-text); font-size: var(--lab-font-size-sm); cursor: pointer;
 }

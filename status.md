@@ -1,11 +1,18 @@
 # Labyrinth · status
 
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
-> Last updated 2026-12-24 on branch `control-loop-hysteresis` (not merged into `main`).
+> Last updated 2026-12-25 on branch `control-loop-hysteresis` (not merged into `main`).
 > The sections after "Current state" record earlier sessions.
 > Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
 
 ## Current state
+
+### 2026-12-25: D-067 — polished with the owner's UI rules
+- Owner: "use the information on the reels to make the ui better", then the list of rules. What changed and what does not apply: `decision.md` D-067.
+- The plasma ring reads as a solid, the 3D view is larger, only the switch to press pulses, cards follow a 4 px grid with depth, the launch
+  dialog has an X and a red action, a skeleton shows while data loads. Physics, words and artifacts unchanged.
+- Found by clicking through and fixed: with the 3D view expanded, Escape shrank the view instead of closing the open Research menu.
+- verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
 
 ### 2026-12-24: D-066 — cut down for newcomers
 - Owner: "critique yourself from a test runner … you barely know physics … remove everything unnecessary, less wordy and user friendly".

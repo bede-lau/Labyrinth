@@ -36,7 +36,7 @@ interface Props {
 }
 
 const INITIAL: Layers = { heat: true, field: false, particles: false, lines: false, hardware: false };
-const ORBIT = { azimuth: -1.08, elevation: 0.52, distance: 3.4 };
+const ORBIT = { azimuth: -1.08, elevation: 0.58, distance: 3.05 };
 
 /** The plasma's temperature under the pointer, in plain units, followed while the model runs. */
 function PlasmaReading({ hit, sim, plane }: { hit: HoverPoint; sim: Simulation; plane: number }) {

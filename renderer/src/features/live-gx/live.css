@@ -72,6 +72,8 @@
 .lg-btn:hover:not(:disabled) { background: var(--lab-color-surface-hover); }
 .lg-btn--primary { background: var(--lab-color-accent); border-color: var(--lab-color-accent); color: var(--lab-color-accent-fg); }
 .lg-btn--primary:hover:not(:disabled) { background: var(--lab-color-accent-hover); }
+.lg-btn--spend { background: var(--lab-status-failed-fg); border-color: var(--lab-status-failed-fg); color: var(--lab-color-surface); }
+.lg-btn--spend:hover:not(:disabled) { background: var(--lab-status-failed-fg); text-decoration: underline; }
 .lg-btn--danger { border-color: var(--lab-status-failed-border); color: var(--lab-status-failed-fg); }
 .lg-btn:disabled { cursor: not-allowed; background: var(--lab-color-surface-sunken); border-color: var(--lab-color-border); color: var(--lab-color-text-subtle); }
 
@@ -86,6 +88,7 @@
   background: var(--lab-color-shadow);
 }
 .lg-dialog {
+  position: relative;
   max-width: 32rem;
   width: 100%;
   padding: var(--lab-space-5);
@@ -94,9 +97,11 @@
   background: var(--lab-color-surface-raised);
   box-shadow: var(--lab-shadow-raised);
 }
-.lg-dialog__title { font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); font-weight: var(--lab-font-weight-semibold); }
+.lg-dialog__close { position: absolute; top: var(--lab-space-3); right: var(--lab-space-3); display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lab-radius-md); background: none; color: var(--lab-color-text-muted); cursor: pointer; }
+.lg-dialog__close:hover { background: var(--lab-color-surface-hover); color: var(--lab-color-text); }
+.lg-dialog__title { padding-right: var(--lab-space-10); font-size: var(--lab-font-size-lg); line-height: var(--lab-line-height-lg); font-weight: var(--lab-font-weight-semibold); }
 .lg-dialog__body { display: flex; flex-direction: column; gap: var(--lab-space-2); margin-top: var(--lab-space-2); font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); }
-.lg-dialog__actions { display: flex; justify-content: flex-end; gap: var(--lab-space-2); margin-top: var(--lab-space-4); flex-wrap: wrap; }
+.lg-dialog__actions { display: flex; justify-content: flex-end; gap: var(--lab-space-2); margin-top: var(--lab-space-6); flex-wrap: wrap; }
 
 /* Workers */
 .lg-workers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--lab-space-3); }

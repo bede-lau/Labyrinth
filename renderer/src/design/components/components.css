@@ -20,7 +20,7 @@
   gap: var(--lab-space-2) var(--lab-space-4);
   padding: var(--lab-space-4) var(--lab-space-5) var(--lab-space-3);
 }
-.lab-panel__titles { min-width: 0; display: flex; flex-direction: column; gap: var(--lab-space-0-5); }
+.lab-panel__titles { min-width: 0; display: flex; flex-direction: column; gap: var(--lab-space-1); }
 .lab-panel__eyebrow {
   font-size: var(--lab-font-size-2xs);
   line-height: var(--lab-line-height-2xs);
@@ -84,7 +84,7 @@
   align-items: center;
   gap: var(--lab-space-1);
   height: 20px;
-  padding: 0 var(--lab-space-2) 0 6px;
+  padding: 0 var(--lab-space-2);
   border: 1px solid var(--pill-border);
   border-radius: var(--lab-radius-pill);
   background: var(--pill-bg);
@@ -140,14 +140,14 @@
 }
 
 /* ---- Stat ----------------------------------------------------------------------------------- */
-.lab-stat { display: flex; flex-direction: column; gap: var(--lab-space-0-5); min-width: 0; }
+.lab-stat { display: flex; flex-direction: column; gap: var(--lab-space-1); min-width: 0; }
 .lab-stat__label {
   font-size: var(--lab-font-size-xs);
   line-height: var(--lab-line-height-xs);
   font-weight: var(--lab-font-weight-medium);
   color: var(--lab-color-text-muted);
 }
-.lab-stat__value { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 6px; }
+.lab-stat__value { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--lab-space-2); }
 .lab-stat__number {
   font-size: var(--lab-font-size-2xl);
   line-height: var(--lab-line-height-2xl);
@@ -222,14 +222,14 @@
 .lab-prov__list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px var(--lab-space-3);
+  gap: var(--lab-space-2) var(--lab-space-3);
   font-size: var(--lab-font-size-xs);
   line-height: var(--lab-line-height-xs);
 }
 .lab-prov__list dt { color: var(--lab-color-text-subtle); }
 .lab-prov__list dd { color: var(--lab-color-text); overflow-wrap: anywhere; }
 /* Baseline-aligned with the sentence that follows it; only the icon is centred on the line. */
-.lab-prov__outcome { display: inline-flex; align-items: baseline; gap: 3px; font-weight: var(--lab-font-weight-semibold); }
+.lab-prov__outcome { display: inline-flex; align-items: baseline; gap: var(--lab-space-1); font-weight: var(--lab-font-weight-semibold); }
 .lab-prov__outcome .lab-icon { align-self: center; }
 .lab-prov__outcome[data-status='passed'] { color: var(--lab-status-passed-fg); }
 .lab-prov__outcome[data-status='failed'] { color: var(--lab-status-failed-fg); }
@@ -237,7 +237,7 @@
 .lab-prov__outcome[data-status='not-applicable'] { color: var(--lab-color-text-muted); }
 .lab-prov__sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--lab-space-1); }
 .lab-prov__sources li { display: flex; flex-direction: column; }
-.lab-prov__sources a { display: inline-flex; align-items: center; gap: 3px; }
+.lab-prov__sources a { display: inline-flex; align-items: center; gap: var(--lab-space-1); }
 /* A source that is not an http(s) URL (a repository file such as PRD.md) is named, not linked. */
 .lab-prov__source-text { color: var(--lab-color-text); }
 .lab-prov__hash, .lab-prov__path, .lab-prov__ref { color: var(--lab-color-text-subtle); font-size: var(--lab-font-size-2xs); }
@@ -325,14 +325,14 @@
 /* "3100–3200" is one token: in a narrow stacked row the unit wraps, never the range. */
 .lab-fixture__range { white-space: nowrap; }
 /* line-height: 0 — a smaller font on the value's line would otherwise push the line box down by a pixel and lift this value above its neighbours. */
-.lab-fixture__unit { margin-left: 3px; font-size: var(--lab-font-size-xs); line-height: 0; color: var(--lab-color-text-muted); font-weight: var(--lab-font-weight-regular); }
+.lab-fixture__unit { margin-left: var(--lab-space-1); font-size: var(--lab-font-size-xs); line-height: 0; color: var(--lab-color-text-muted); font-weight: var(--lab-font-weight-regular); }
 .lab-fixture[data-outcome='mismatch']:not([data-claim='state']) .lab-fixture__delta { color: var(--lab-status-mismatch-fg); font-weight: var(--lab-font-weight-semibold); }
 .lab-fixture__outcome {
   grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: var(--lab-space-2);
   color: var(--fx-fg);
   font-size: var(--lab-font-size-sm);
   line-height: var(--lab-line-height-md);
@@ -376,8 +376,8 @@
 .lab-seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--lab-space-1);
+  padding: var(--lab-space-1);
   background: var(--lab-color-surface-sunken);
   border: 1px solid var(--lab-color-border-strong);
   border-radius: var(--lab-radius-md);
@@ -390,14 +390,14 @@
   color: var(--lab-color-text-muted);
   height: 28px;
   padding: 0 var(--lab-space-3);
-  border-radius: var(--lab-radius-sm);
+  border-radius: var(--lab-radius-xs); /* the track's 6 px less its 4 px padding */
   font-size: var(--lab-font-size-sm);
   font-weight: var(--lab-font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--lab-motion-fast) var(--lab-motion-easing), color var(--lab-motion-fast) var(--lab-motion-easing);
 }
-.lab-seg--sm .lab-seg__opt { height: 24px; padding: 0 10px; font-size: var(--lab-font-size-xs); }
+.lab-seg--sm .lab-seg__opt { height: 24px; padding: 0 var(--lab-space-2); font-size: var(--lab-font-size-xs); }
 .lab-seg__opt:hover:not([aria-checked='true']):not(:disabled) { background: var(--lab-color-surface-hover); color: var(--lab-color-text); }
 .lab-seg__opt[aria-checked='true'] {
   background: var(--lab-color-accent);
@@ -426,7 +426,7 @@
   --co-border: var(--lab-callout-info-border);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 10px;
+  column-gap: var(--lab-space-3);
   padding: var(--lab-space-3) var(--lab-space-4) var(--lab-space-3) var(--lab-space-3);
   background: var(--co-bg);
   border: 1px solid var(--co-border);
@@ -493,7 +493,7 @@
  * about 370px tall at 390px). The same parts, colours and outline; only spacing, the icon (16px, set
  * in Alert.tsx) and the type step shrink. The reason is still printed whole: nothing is clamped. */
 .lab-alert--compact { column-gap: var(--lab-space-2); padding: var(--lab-space-2) var(--lab-space-3) var(--lab-space-2) var(--lab-space-2); }
-.lab-alert--compact .lab-alert__content { gap: var(--lab-space-0-5); }
+.lab-alert--compact .lab-alert__content { gap: var(--lab-space-1); }
 .lab-alert--compact .lab-alert__title { font-size: var(--lab-font-size-sm); line-height: var(--lab-line-height-sm); }
 .lab-alert--compact .lab-alert__reason,
 .lab-alert--compact .lab-alert__body,

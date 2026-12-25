@@ -1603,3 +1603,21 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
   (its source files stay in `geometry/hardware/`). Tracers carry no numbers, which read as divertor numbers. Restart always runs again.
 - **Unchanged.** Physics, artifacts, contracts, and the temperatures (124 s, 741 °C, 576 °C). Not adopted from the testers: "Protection" for
   Control loop (the owner's term), "extra magnets off" (untrue, the trim coils stay on), and removing the more/less heat cues (owner's request).
+
+## D-067 · The model's screen polished with the owner's UI rules (owner, 2026-12-25: "use the information on the reels to make the ui better")
+- **Source.** The owner's list of rules, pasted in the chat; a first pass used the design skills installed on 2026-12-01 (Emil Kowalski's,
+  Impeccable). The rules ask who the app is for and the one action. From the owner's earlier words: people watching the demo who do not know
+  physics; turn on the Control loop.
+- **The ring looks solid.** It was one flat blue shape. It is now shaded gently, all three colour channels by the same factor, so hue
+  still reads as temperature. The field-change map is not shaded: its lightness carries the size of the change.
+- **Bigger picture.** The camera starts closer (distance 3.05, was 3.4) and a little higher; the drawing sits on its panel without a second frame.
+- **One thing pulses.** The Control loop switch, which is what to press. The ring round the named divertor's label is steady.
+- **Spacing, corners, depth.** Card padding 16 px, off-grid gaps moved to multiples of 4, inner radius = outer − padding, cards with a tight
+  and a soft shadow and a lit top edge.
+- **Feedback.** Switches and buttons give a little when pressed; state colours change over 180 ms; the banner's thick left bar is gone; a
+  skeleton holds the page's shape while data loads. On phones both toggles line up on the right.
+- **Launch dialog.** An X, and a red action button, since it spends money. When it opens, what it sends and its checks are unchanged. The
+  Research menu now closes on any change of page.
+- **Does not apply.** Hover submenus (menus open by click, key or touch); databases, logins, Stripe and Next.js (none here). Hold-to-confirm is not
+  used: launching already asks, and Terminate must act at once. Already in place: the loopback-only API, the budget guard, no secret in the repo.
+- **Unchanged.** Physics, artifacts, contracts and temperatures.

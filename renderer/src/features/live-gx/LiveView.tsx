@@ -554,6 +554,7 @@ function ConfirmLaunch({ budget: b, onCancel, onConfirm }: { budget: Budget; onC
   const id = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => cancelRef.current?.focus(), []);
   const after = b.billedUsd + b.pendingUsd + b.slotEstimateUsd;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -561,7 +562,7 @@ function ConfirmLaunch({ budget: b, onCancel, onConfirm }: { budget: Budget; onC
       e.stopPropagation();
       onCancel();
     } else if (e.key === 'Tab') {
-      const order = [cancelRef.current, confirmRef.current];
+      const order = [cancelRef.current, confirmRef.current, closeRef.current];
       const i = order.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
       order[(i + (e.shiftKey ? order.length - 1 : 1)) % order.length]?.focus();
@@ -598,10 +599,13 @@ function ConfirmLaunch({ budget: b, onCancel, onConfirm }: { budget: Budget; onC
           <button ref={cancelRef} type="button" className="lg-btn" onClick={onCancel}>
             Cancel
           </button>
-          <button ref={confirmRef} type="button" className="lg-btn lg-btn--primary" onClick={() => onConfirm(b.slotEstimateUsd)}>
+          <button ref={confirmRef} type="button" className="lg-btn lg-btn--spend" onClick={() => onConfirm(b.slotEstimateUsd)}>
             Confirm launch — {usdExact(b.slotEstimateUsd)}
           </button>
         </div>
+        <button ref={closeRef} type="button" className="lg-dialog__close" aria-label="Close" onClick={onCancel}>
+          <Icon name="cross" size={16} />
+        </button>
       </div>
     </div>
   );
