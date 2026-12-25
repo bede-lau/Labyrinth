@@ -1882,3 +1882,71 @@ Not run: `verify.sh all`, `main`, `renderer` and `boundary` as scopes; `scripts/
    - `main/tests/test_server.py::test_H6_symlink_escaping_artifacts_is_refused`
 
 Verdict: FAIL — L6 not fully checkable on this PC: the worker's kill switch during the loop, its own deadline, and the rehearsal CLI's stop-signal and crash paths have no passing test
+
+## Run 16 — whole task after D-070 (stop paths now tested on Windows, Ctrl+Break handled)
+Verifier run: 2026-12-25, commit 23169a7
+
+Native Windows 11, Git Bash, Python 3.13.9, `modal` not installed, no `~/.labyrinth`. No live, rehearsal or Modal run. Stages run one by one, not as `verify.sh all`. Renderer unchanged since 004e00a. Of the live-gx product files only `rehearse.py` and `service.py` changed (`SIGBREAK`, two wordings).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe (mutations in a probe copy) | Result |
+|---|---|---|---|---|
+| L1 | Budget guard, hard timeout, unreconciled refusal | `test_L1_*`: 88 passed | guard code unchanged since run 15 (4 mutations caught there) | PASS |
+| L2 | Two concurrent workers, devices, overlap, clocks, archive units | `test_L2_*`: 7 passed | orchestrator unchanged since run 15 (mutation caught there) | PASS |
+| L3 | Worker failure gives labelled fallback, other worker terminated | `test_L3_*`: 15 passed | as L2 (2 mutations) | PASS |
+| L4 | No credentials or no modal: unavailable, zero network | `test_L4_*`: 3 passed | backend check unchanged since run 15 (mutation caught there) | PASS |
+| L5 | Checkpoint continuation | `test_L5_*`: 6 passed | as L2 (mutation) | PASS |
+| L6 | Workers always terminated after retrieval, also on exception | `test_L6_*`: 92 passed, three times; none on the known list | 6 mutations today, each caught (below); real Ctrl+C and Ctrl+Break sent to the rehearse CLI in its own console | PASS (closing the console window is outside this, Finding 1) |
+| L7 | Every snapshot validates against the contract | `test_L7_*`: 1 passed | orchestrator unchanged since run 15 (mutation caught there) | PASS |
+| L8 | modal_app isolation, input generation, gating | `test_L8_*`: 10 passed | modal_app unchanged since run 15 (mutation caught there) | PASS |
+| L9 | Live panel states, labels, device IDs | live-gx vitest: 90 passed | renderer unchanged since run 15 (2 mutations caught there) | PASS |
+| L10 | Launch gating and cost confirmation | `LiveView.test.tsx`, in the same vitest run | renderer unchanged since run 15 (mutations caught there) | PASS |
+| L11 | Live comparison | `test_L11_*`: 17 passed | comparison code unchanged since run 15 (2 mutations caught there) | PASS |
+
+### Real output
+```
+$ git rev-parse --short HEAD -> 23169a7 ; git status --short -> empty at the start
+$ cd main; python -m pytest -q -rfs -p no:cacheprovider tests/test_live_gx.py
+239 passed in 40.86s        exit 0
+$ python -m pytest -q -rfs -p no:cacheprovider tests/test_server.py
+SKIPPED [1] tests\test_server.py:1086: Windows has no pseudo-terminal to hang up
+35 passed, 1 skipped in 22.30s        exit 0
+$ -k test_L6_   (twice more)
+92 passed, 147 deselected in 23.19s
+92 passed, 147 deselected in 23.03s
+$ npx vitest run --testTimeout=60000 --maxWorkers=1 src/features/live-gx
+ Test Files  2 passed (2)
+      Tests  90 passed (90)
+$ npm run -s typecheck -> exit 0 ; ruff check main scripts -> All checks passed! ; check_boundaries.py -> boundary: OK (266 files scanned)
+$ bash scripts/verify.sh artifacts -> PASS artifacts:schema, PASS artifacts:fresh, exit 0
+
+Mutations (mut16.py, test_L6_ unless said)
+orchestrator: no cleanup when run() is left by an exception -> 1 failed, 91 passed, 147 deselected in 23.93s :: ['workers_terminated_on_exception']
+CLI: SIGBREAK not handled -> 6 failed, 86 passed, 147 deselected in 25.40s   (names omitted)
+CLI: no handler installed -> 9 failed, 83 passed, 147 deselected in 23.86s   (names omitted)
+worker: kill switch not read in loop -> 1 failed, 91 passed, 147 deselected in 26.37s :: ['worker_checks_the_kill_switch_on_every_loop_iteration_and_stops_gx']
+worker: no own deadline in loop -> 1 failed, 91 passed, 147 deselected in 26.12s :: ['worker_stops_gx_at_its_own_execution_deadline']
+worker: GX not stopped after the loop -> 2 failed, 90 passed, 147 deselected in 85.95s (0:01:25)   (names omitted)
+server: SIGBREAK not handled (test_server.py -k test_H1_) -> 3 failed, 12 passed, 1 skipped, 20 deselected in 16.67s   (names omitted)
+
+Real console events (realkeys.py: rehearse CLI, stub modal, temp state, only bean's spawn in flight; the probe itself
+switches Ctrl+C on in the child with SetConsoleCtrlHandler(None, False))
+Ctrl+C | sender exit 0  | alive after event True | exit 2
+   calls: ['spawn-sent bean', 'spawn-returned bean', 'kill-switch init/abort=True', "cancel bean [('terminate_containers', True)]"]
+   last line: Rehearsal did NOT pass; GPU 0 (bean) terminated; GPU 1 (triangular) never launched.
+Ctrl+Break | sender exit 3221225786  | alive after event True | exit 2
+   calls: ['spawn-sent bean', 'spawn-returned bean', 'kill-switch init/abort=True', "cancel bean [('terminate_containers', True)]"]
+   last line: Rehearsal did NOT pass; GPU 0 (bean) terminated; GPU 1 (triangular) never launched.
+```
+(The Ctrl+Break sender's exit code is it being ended by the event it sent to the shared console.)
+
+Not run: `scripts/tests`, the other backend test files, the rest of the renderer suite, renderer build, a browser.
+
+### Findings
+1. Closing the console window on Windows ends the server or CLI before it can stop anything (stated in `decision.md` D-070, `interface.md` and `status.md`; not tried here). I do not count it against L6: it is the process being killed, like a power cut, not retrieval or an exception. The workers are then bounded by their own deadline and Modal's timeout, neither of which was ever exercised on Modal. It matters for money: up to the whole slot can bill. The operator note in `service.py` and the `rehearse.py` docstring do not mention it; they should before any paid run from this PC.
+2. What the Windows tests prove. The hangup case sends a real Ctrl+Break. SIGINT and SIGTERM are raised inside the child (`main/tests/stop_signals.py`), which proves the handler, not delivery by the console; the probe above covers real Ctrl+C once, for the CLI. Outside delivery of SIGTERM has no Windows equivalent. The probe switched Ctrl+C on itself, so it shows that a delivered Ctrl+C is handled when enabled, not that every shell enables it (D-070: rely on Ctrl+Break). It had only bean's spawn in flight; stopping two running workers is covered by the in-process Ctrl-C test and `test_H1_signal_terminates_running_workers_before_exit`.
+3. The GX stand-in is a real process, but Windows `terminate` cannot be ignored, and the worker runs on Linux at Modal. The step from terminate to kill when GX ignores the stop (`modal_app.py`, `_worker`, `except subprocess.TimeoutExpired`) has no test on any system (`stops` is only ever `["terminate"]`). Run 15's fake-process probe reached it; that file is unchanged. Low.
+4. `bash scripts/verify.sh docs` before this run was written exited 2: this task's Run 15 record and `tasks/07-server` (`server/__main__.py` changed after its verified commit 6b2ea94). After writing, `python scripts/check_docs.py` printed `docs: OK (11 task folders)`, exit 0; task 07's record had meanwhile been written by someone else and is not judged here.
+5. The earlier findings on `python3` in the unqualified reason and on SIGBREAK are fixed at this commit.
+
+Verdict: PASS

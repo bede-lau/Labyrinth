@@ -12,6 +12,9 @@
   `test_server.py` 35 passed, 1 skipped (needs a Unix pseudo-terminal). No `main/tests` test is on the known-failure list any more.
 - **Open:** closing the console window ends the process before it can stop paid workers; they run until their own time limit. A real console
   Ctrl+C was tried once, on the server with the fake backend (it works). Whether paid runs may start from this PC: owner's decision.
+- Reviewed (approved) and verified at 23169a7: tasks 06 and 07 PASS. Not run: `verify.sh all` as one command, the slow physics files.
+- Minor, open: `test_server.py` redirects `HOME`, but on Windows `Path.home()` reads `USERPROFILE`, so a real `~/.modal.toml` would be seen (none
+  exists); no test covers killing GX when it ignores the terminate; the notes in `service.py` and `rehearse.py` do not mention closing the window.
 
 ### 2026-12-25: D-069 — the spend ledger saves reliably on Windows
 - The save failed whenever the status page was reading the file; it now waits up to 1 s. The launch dialog keeps Tab and Escape after a click on it.

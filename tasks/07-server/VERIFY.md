@@ -657,3 +657,129 @@ expanders: "Why? (the API's own words)", "Why refused?", "What do these words me
 3. `verify.sh` not run (no WSL). Real Modal unverifiable.
 
 Verdict: PASS
+
+## Run 5 — whole task
+Verifier run: 2026-12-25, commit 23169a7
+
+Tree state: clean at 23169a7 before the run. Windows, Git Bash, `PYTHONUTF8=1`, Python 3.13.9 from a venv with the dependencies (written `python` below). `USERPROFILE` and `LABYRINTH_STATE_DIR` pointed into the session scratch folder; no `MODAL_*` variables, no `~/.modal.toml`, no `modal` package, and `~/.labyrinth` did not exist before or after. Port 8787 was free; the probe servers started here were stopped by Ctrl+Break. Nothing real was launched or rehearsed: every launch and rehearsal, in the tests and in my probe, used a test backend or a stand-in `modal`.
+
+Not run: `verify.sh all` and `verify.sh main` as a whole, the slow physics tests, the other Python test files, `scripts/tests`, the renderer suite (no renderer change concerns this task).
+
+### Outcomes
+| # | Expected outcome | Test | Independent probe | Result |
+|---|---|---|---|---|
+| H1 | Serves on 127.0.0.1:8787, stdlib only | `test_H1_*`: 15 passed, 1 skipped | own server with no `--port`: netstat shows only 127.0.0.1:8787, the other local address refused; import closure adds only `labyrinth_main`; real Ctrl+Break gave exit 0; mutants M1, M2, M3, M10 red | PASS (one pseudo-terminal case skipped on Windows, not counted; console close not covered) |
+| H2 | `/api/health` ok and version | `test_H2_health` | own request returned `{"ok": true, "version": "0.1.0"}`; mutant M4 red | PASS |
+| H3 | Schema-valid live status, unavailable without credentials | `test_H3_*` | live response validated against the contract with 0 errors, mode unavailable, reason names the missing credentials; the same validator rejects a bogus mode; mutant M5 red | PASS |
+| H4 | SSE stream of status snapshots | `test_H4_*`: 2 passed | three events about 1 s apart, `text/event-stream`, each `data: ` plus a blank line and schema-valid; mutant M6 red | PASS |
+| H5 | Launch needs the exact cost and a passing guard, else 409; terminate always allowed | `test_H5_*`: 13 passed | armed fake backend: 2.64, 2.6599999999999997, 2.6549, "2.65", true, null, unreconciled ledger and over-ceiling ledger each 409 with no backend made; 2.65 gave 202; terminate 200 with one cancel per worker; mutants M7, M8 red | PASS |
+| H6 | Artifacts served with traversal protection | `test_H6_*`: 3 passed | raw-path, encoded, backslash, drive-letter and UNC forms all 404, an existing `data/raw` file 404, `budget.json` 200; mutant M9 red for both the traversal test and the junction test | PASS (on Windows the escaping link is a folder junction, not a file symlink) |
+
+### Real output
+Full server file, then the live, budget and contract files, on the clean tree:
+```
+$ python -m pytest -v -rs -p no:cacheprovider tests/test_server.py
+SKIPPED [1] tests\test_server.py:1086: Windows has no pseudo-terminal to hang up
+======================= 35 passed, 1 skipped in 22.12s ========================
+$ python -m pytest -q -rfs -p no:cacheprovider tests/test_live_gx.py tests/test_budget.py tests/test_contracts.py
+264 passed in 41.63s
+```
+Each outcome's tests on their own:
+```
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H1
+15 passed, 1 skipped, 20 deselected in 17.84s
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H2
+1 passed, 35 deselected in 0.52s
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H3
+1 passed, 35 deselected in 0.42s
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H4
+2 passed, 34 deselected in 0.66s
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H5
+13 passed, 23 deselected in 5.34s
+$ python -m pytest -q -p no:cacheprovider tests/test_server.py -k test_H6
+3 passed, 33 deselected in 0.46s
+```
+Gates:
+```
+$ python -m ruff check --no-cache main scripts
+All checks passed!
+$ python scripts/check_boundaries.py
+boundary: OK (266 files scanned)
+$ bash scripts/verify.sh artifacts
+  PASS  artifacts:schema (1s)
+  PASS  artifacts:fresh (24s)
+verify.sh: all stages passed.
+```
+Own server probes:
+```
+first line: Labyrinth API listening on http://127.0.0.1:8787
+[['127.0.0.1:8787', '0.0.0.0:0', 'LISTENING']]
+non-loopback addresses tried: 1 all refused: True
+exit 0 Labyrinth API stopped; no worker was launched. ''
+H3 200 schema errors: [] mode unavailable | reason: Live GX unavailable: no Modal credentials (MODAL_TOKEN_ID/MODAL_TOKEN_SECRET or ~/.modal.toml); the `modal` package is not installed (pip install modal==1.6.4).
+H4 event 2: t=2.03s prefix='data: ' sep=b'\n' mode=unavailable schema errors=0
+H6 existing raw file 404 /artifacts/../data/raw/README.md
+H5 2.6549 (409, 'launch refused: confirmCostUsd must equal the current slot estimate $2.65 to the cent (got 2.6549).') backends: 0
+H5 right cost, over ceiling (409, 'launch refused: Budget guard refused: billed $39.00 + pending $0.00 + slot $2.65 = $41.65 exceeds the $40.00 c') backends: 0
+H5 right cost, good ledger (202, 'Launched live-269d4c2f4670; $2.65 reserved as pending.')
+H5 terminate 200 Workers terminated. calls [1, 1]
+```
+Mutations, one at a time in a `scripts/probe-copy.sh` copy under the scratch folder (the import path was printed and is the copy; the copy was then deleted):
+```
+imported from: C:\Users\user\AppData\Local\Temp\claude\s\062177724563\scratchpad\v07\probes\v07\main\labyrinth_main\__init__.py
+=== M1 SIGBREAK not handled | pytest tests/test_server.py -k H1
+FAILED tests/test_server.py::test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only
+FAILED tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGHUP]
+FAILED tests/test_server.py::test_H1_exit_code_survives_stop_signals_after_the_last_line
+3 failed, 12 passed, 1 skipped, 20 deselected in 18.17s
+=== M2 bind 0.0.0.0 | pytest tests/test_server.py -k module_entrypoint
+FAILED tests/test_server.py::test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only
+1 failed, 35 deselected in 0.63s
+=== M3 third-party import in server | pytest tests/test_server.py -k module_entrypoint
+FAILED tests/test_server.py::test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only
+1 failed, 35 deselected in 1.45s
+=== M4 health version wrong | pytest tests/test_server.py -k H2
+FAILED tests/test_server.py::test_H2_health - AssertionError: assert (200 == ...
+1 failed, 35 deselected in 0.73s
+=== M5 status gains unknown key | pytest tests/test_server.py -k H3
+FAILED tests/test_server.py::test_H3_live_status_is_schema_valid_and_unavailable_without_credentials
+1 failed, 35 deselected in 0.91s
+=== M6 SSE prefix broken | pytest tests/test_server.py -k H4
+FAILED tests/test_server.py::test_H4_stream_is_server_sent_events_of_status_snapshots
+FAILED tests/test_server.py::test_H4_concurrent_streams_are_capped - assert (...
+2 failed, 34 deselected in 0.92s
+=== M7 cost tolerance one cent | pytest tests/test_server.py -k H5
+FAILED tests/test_server.py::test_H5_launch_requires_exact_confirmed_cost_and_passing_guard
+FAILED tests/test_server.py::test_H5_every_launch_refusal_is_a_409_carrying_the_status
+2 failed, 11 passed, 23 deselected in 5.57s
+=== M8 terminate route does nothing | pytest tests/test_server.py -k H5
+FAILED tests/test_server.py::test_H5_launch_requires_exact_confirmed_cost_and_passing_guard
+FAILED tests/test_server.py::test_H5_a_stalled_client_is_dropped_and_terminate_never_waits_for_a_body
+FAILED tests/test_server.py::test_H5_terminate_failure_is_reported_not_ok - a...
+FAILED tests/test_server.py::test_H5_terminate_while_a_spawn_rpc_hangs_answers_502_termination_pending
+4 failed, 9 passed, 23 deselected in 6.00s
+=== M9 containment check dropped | pytest tests/test_server.py -k H6
+FAILED tests/test_server.py::test_H6_artifacts_served_with_path_traversal_protection
+FAILED tests/test_server.py::test_H6_symlink_escaping_artifacts_is_refused - ...
+2 failed, 1 passed, 33 deselected in 0.70s
+=== M10 shutdown skips worker termination | pytest tests/test_server.py -k signal_terminates
+FAILED tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT]
+FAILED tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGTERM]
+FAILED tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGHUP]
+FAILED tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT+SIGTERM]
+4 failed, 32 deselected in 5.99s
+=== restored copy
+35 passed, 1 skipped in 23.93s
+```
+
+### Findings
+No defect found in `main/labyrinth_main/server/`. No test named in `scripts/known-failures-windows.txt` belongs to the files run here, and none of these files had a failing test.
+
+1. Test isolation is weaker on Windows than it reads (not an outcome failure). `no_modal_env` (`main/tests/test_server.py:57-63`) and the H1 entrypoint test (`:156-157`) redirect `HOME`, but `Path.home()` on Windows reads `USERPROFILE`: with `HOME` set elsewhere it still returned the other folder. `modal_backend.py:74-75` therefore still looks at the real `~/.modal.toml`. No such file exists on this PC, and this run also moved `USERPROFILE`. On a PC with that file, H3's "no Modal credentials" check would depend on it. State stays isolated through `LABYRINTH_STATE_DIR`, so no spend follows from this.
+2. What the Windows stop tests prove: Ctrl+Break is sent for real (hangup case and the entrypoint test). SIGINT and SIGTERM are raised inside the child by `main/tests/stop_signals.py`, which exercises the handler and shutdown path, not delivery from a console. D-070's one manual Ctrl+C trial was not repeated here.
+3. `test_H1_a_dead_stdout_never_changes_the_exit_code[hung-up-terminal-exit-2]` is skipped on Windows: NOT CHECKED for a hung-up terminal; the closed-pipe cases passed.
+4. Closing the console window on Windows is not covered by the product (documented in D-070): workers would run until their own time limit.
+5. H1 in TASK.md writes `python3`; this PC runs it as `python`.
+6. Anything needing a real Modal account stays unchecked.
+
+Verdict: PASS
