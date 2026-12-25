@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import ntpath
+import os
 import re
 import shutil
 import subprocess
@@ -23,7 +24,9 @@ import pytest
 import validate_artifacts
 
 ROOT = Path(__file__).resolve().parents[2]
-SYS_PATH = "/usr/bin:/bin:/usr/local/bin"
+# The gates' tools and nothing else. On Windows: this Python, git, and the tools beside the bash that runs the gates.
+SYS_PATH = "/usr/bin:/bin:/usr/local/bin" if os.name != "nt" else os.pathsep.join(
+    str(Path(p).parent) for p in (sys.executable, shutil.which("git"), shutil.which("bash")) if p)
 # The hook tests that run the real stop_verify.sh in this repo are about the counter and the exit codes, not
 # about the repo's own git state: with GIT_DIR pointing nowhere git fails at once, so the last-green shortcut
 # is off (the SC-1 rule) and the result does not depend on what other agents are doing to the tree. The
@@ -155,7 +158,7 @@ def test_boundary_main_side_rules():
 
 
 def test_boundary_verdicts_do_not_depend_on_the_os(monkeypatch):
-    # SC-11: the PostToolUse hook runs under native Windows Python, the gate under WSL. Same corpus, the
+    # SC-11: the hook and the gate may run under different Pythons. Same corpus, the
     # checkout spelled the way each OS spells it, and once more with the host forced to look like Windows.
     wsl = check_boundaries.corpus_verdicts("/mnt/d/Labyrinth")
     windows = check_boundaries.corpus_verdicts("D:\\Labyrinth")
@@ -175,7 +178,7 @@ def test_boundary_verdicts_do_not_depend_on_the_os(monkeypatch):
                         "//wsl.localhost/Ubuntu/mnt/d/Labyrinth/renderer/src/a.ts", "/cygdrive/d/Labyrinth/renderer/./src/a.ts"):
             assert check_boundaries.rel_of(spelled, root) == "renderer/src/a.ts", (root, spelled)
         assert check_boundaries.rel_of("/mnt/c/Labyrinth/renderer/a.ts", root) is None
-    # A Linux-only checkout (CI) has one spelling and still flags absolute paths into itself.
+    # A checkout outside a drive letter has one spelling and still flags absolute paths into itself.
     ci = "/home/runner/work/Labyrinth/Labyrinth"
     assert check_boundaries.scan_text("renderer/src/a.ts", f"import t from '{ci}/main/pyproject.toml?raw';\n", ci)
     assert not check_boundaries.scan_text("renderer/src/a.ts", "const u = '/usr/share/dict/words';\n", ci)
@@ -362,7 +365,7 @@ def test_settings_stop_command_runs_the_verify_loop(tmp_path):
     (hook,) = entry["hooks"]
     assert hook["type"] == "command" and hook["timeout"] >= 300
     for i, (cwd, extra) in enumerate(_both_launch_modes(tmp_path)):
-        env = {"PATH": SYS_PATH, "HOME": str(tmp_path), "LABYRINTH_TOOLS": str(tmp_path / "none"), "LABYRINTH_STATE_DIR": str(tmp_path / f"state{i}"),
+        env = {"PATH": SYS_PATH, "HOME": str(tmp_path), "LABYRINTH_STATE_DIR": str(tmp_path / f"state{i}"),
                "LABYRINTH_MAX_STOP_BLOCKS": "5", "LABYRINTH_VERIFY_CMD": "echo STAGE-FAILED; exit 2", "GIT_DIR": NO_GIT, **extra}
         payload = json.dumps({"session_id": "settings"})
         r = subprocess.run(hook["command"], shell=True, cwd=cwd, env=env, input=payload, capture_output=True, text=True, check=False)
@@ -377,10 +380,10 @@ def _default_verify_tree(tmp_path):
     scripts/verify.sh that records its arguments and working directory, fails on its first run and passes after."""
     tree = tmp_path / "with space" / "checkout"
     (tree / "scripts/hooks").mkdir(parents=True)
-    for rel in ("scripts/hooks/stop_verify.sh", "scripts/hooks/stop_launcher.py", "scripts/dev.sh"):
+    for rel in ("scripts/hooks/stop_verify.sh", "scripts/hooks/stop_launcher.py"):
         shutil.copy(ROOT / rel, tree / rel)
     (tree / "scripts/verify.sh").write_text(
-        '#!/usr/bin/env bash\nprintf "%s|%s\\n" "$*" "$PWD" >> "$VERIFY_LOG"\nn=$(wc -l < "$VERIFY_LOG" | tr -d "[:space:]")\n'
+        '#!/usr/bin/env bash\nprintf "%s|%s\\n" "$*" "$(pwd -W 2>/dev/null || pwd)" >> "$VERIFY_LOG"\nn=$(wc -l < "$VERIFY_LOG" | tr -d "[:space:]")\n'
         'echo "STUB-VERIFY run $n"\nif [ "$n" -ge 2 ]; then exit 0; fi\nexit 2\n')
     return tree
 
@@ -391,8 +394,7 @@ def test_stop_hook_default_command_runs_verify_all_from_the_checkout_root(tmp_pa
     tree = _default_verify_tree(tmp_path)
     log = tmp_path / "verify-calls.log"
     payload = json.dumps({"session_id": "default-command"})
-    base = {"PATH": SYS_PATH, "HOME": str(tmp_path), "GIT_DIR": NO_GIT, "VERIFY_LOG": str(log), "LABYRINTH_MAX_STOP_BLOCKS": "5",
-            "LABYRINTH_TOOLS": str(tmp_path / "none")}
+    base = {"PATH": SYS_PATH, "HOME": str(tmp_path), "GIT_DIR": NO_GIT, "VERIFY_LOG": str(log), "LABYRINTH_MAX_STOP_BLOCKS": "5"}
     hook = ["bash", str(tree / "scripts/hooks/stop_verify.sh")]
     command = _settings()["Stop"][0]["hooks"][0]["command"]
     launches = [(hook, tmp_path, {}, False), (command, tmp_path, {"CLAUDE_PROJECT_DIR": str(tree)}, True), (command, tree, {}, True)]
@@ -403,7 +405,7 @@ def test_stop_hook_default_command_runs_verify_all_from_the_checkout_root(tmp_pa
                          for _ in range(2))
         assert first.returncode == 2 and "STUB-VERIFY run 1" in first.stderr and "attempt 1/5" in first.stderr, (i, first.stderr)
         assert second.returncode == 0, (i, second.stderr)
-        assert log.read_text().splitlines() == [f"all|{tree}"] * 2, i  # exactly `verify.sh all`, run from the checkout root
+        assert log.read_text().splitlines() == [f"all|{tree.as_posix()}"] * 2, i  # exactly `verify.sh all`, run from the checkout root
 
 
 def test_settings_commands_name_scripts_that_exist():
@@ -415,58 +417,18 @@ def test_settings_commands_name_scripts_that_exist():
         assert script.is_file(), script
 
 
-# ============================== dev wrapper, launcher, setup, probe copies ==============================
-
-def test_dev_wrapper_needs_a_command_and_passes_exit_codes_through():
-    r = run(["bash", "scripts/dev.sh"])
-    assert r.returncode == 2 and "expected a command" in r.stderr
-    assert run(["bash", "scripts/dev.sh", "true"]).returncode == 0
-    assert run(["bash", "scripts/dev.sh", "bash", "-c", "exit 2"]).returncode == 2
-    assert run(["bash", "scripts/dev.sh", "bash", "-c", "echo hi"]).stdout == "hi\n"
-
-
-def test_dev_wrapper_puts_the_local_toolchain_first_on_path(tmp_path):
-    for sub in ("venv/bin", "node/bin"):
-        (tmp_path / sub).mkdir(parents=True)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "LABYRINTH_TOOLS": str(tmp_path)}
-    r = run(["bash", "scripts/dev.sh", "bash", "-c", 'echo "$PATH"'], env=env)
-    assert r.stdout.strip() == f"{tmp_path}/node/bin:{tmp_path}/venv/bin:/usr/bin:/bin"
-
+# ============================== launcher, probe copies ==============================
 
 def test_scripts_without_home_exit_0_or_2_never_1(tmp_path):
     # RV-G20: `set -u` turned an unset HOME into exit 1, which the Stop launcher reads as "the gate did not run".
-    env = {"PATH": "/usr/bin:/bin"}
-    r = run(["bash", "scripts/dev.sh", "bash", "-c", "echo ran"], env=env)
-    assert r.returncode == 0 and r.stdout == "ran\n", r.stderr
-    for script in ("scripts/probe-copy.sh", "scripts/setup-dev.sh"):
-        r = run(["bash", script, *(["nohome"] if "probe" in script else [])], env=env)
-        assert r.returncode == 2 and "HOME is not set" in r.stderr, (script, r.returncode, r.stderr)
-
-
-def test_setup_refuses_a_windows_python_that_does_not_run(tmp_path):
-    # RV-G10: `command -v python3.exe` also finds the WindowsApps Store stub, which exits 9009 when no Python is
-    # installed; the hooks would then fail open. Checked before anything is downloaded or installed.
-    proc = tmp_path / "proc_version"
-    proc.write_text("Linux version 6.6.87.2-microsoft-standard-WSL2\n")
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    uname = bindir / "uname"
-    uname.write_text("#!/bin/sh\ncase $1 in -s) echo Linux;; -m) echo x86_64;; esac\n")
-    uname.chmod(0o755)
-    env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path), "LABYRINTH_TOOLS": str(tmp_path / "tools"),
-           "LABYRINTH_PROC_VERSION": str(proc)}
-    r = run(["bash", "scripts/setup-dev.sh"], env=env)
-    assert r.returncode == 2 and "no python3.exe on PATH" in r.stderr, r.stderr
-    stub = bindir / "python3.exe"
-    stub.write_text("#!/bin/sh\necho 'Python was not found; run without arguments to install from the Microsoft Store' >&2\nexit 9009\n")
-    stub.chmod(0o755)
-    r = run(["bash", "scripts/setup-dev.sh"], env=env)
-    assert r.returncode == 2 and "does not run Python 3.8+" in r.stderr, r.stderr
-    assert not (tmp_path / "tools").exists()  # nothing was installed
+    env = {"PATH": SYS_PATH}
+    # Unset inside bash: Git Bash fills in a missing HOME when it starts.
+    r = run(["bash", "-c", "unset HOME; set -- nohome; . scripts/probe-copy.sh"], env=env)
+    assert r.returncode == 2 and "HOME is not set" in r.stderr, (r.returncode, r.stderr)
 
 
 def _stop_launcher(tmp_path, verify_cmd):
-    env = {"PATH": SYS_PATH, "LABYRINTH_VERIFY_CMD": verify_cmd, "LABYRINTH_TOOLS": str(tmp_path / "none"), "GIT_DIR": NO_GIT,
+    env = {"PATH": SYS_PATH, "LABYRINTH_VERIFY_CMD": verify_cmd, "GIT_DIR": NO_GIT,
            "LABYRINTH_STATE_DIR": str(tmp_path), "LABYRINTH_MAX_STOP_BLOCKS": "5", "HOME": str(tmp_path)}
     return run([sys.executable, "scripts/hooks/stop_launcher.py"], input=json.dumps({"session_id": "launcher"}), env=env)
 
@@ -489,7 +451,7 @@ def test_stop_launcher_without_a_shell_blocks_once_then_releases(tmp_path, monke
         return mod.main()
 
     def no_shell(*_a, **_k):
-        raise FileNotFoundError("wsl.exe")
+        raise FileNotFoundError("bash.exe")
 
     def crashes(*_a, **_k):
         raise ValueError("embedded null byte")
@@ -502,25 +464,12 @@ def test_stop_launcher_without_a_shell_blocks_once_then_releases(tmp_path, monke
     assert call(first, exits(0)) == 0
     assert call(first, exits(2)) == 2
     assert call(again, exits(2)) == 2
-    # The gate did not run at all (no shell, broken WSL = 4294967295, script not found = 127, killed, launcher error):
-    # block once, release on the retry so a machine without a working WSL cannot trap a session (SC-12).
+    # The gate did not run at all (no shell, a shell that broke = 4294967295, script not found = 127, killed, launcher error):
+    # block once, release on the retry so a machine without a working bash cannot trap a session (SC-12).
     for broken in (no_shell, crashes, exits(4294967295), exits(127), exits(1), exits(-9)):
         assert call(first, broken) == 2
         assert call(b"not json", broken) == 2
         assert call(again, broken) == 0
-
-
-def test_setup_pins_versions_and_digests_and_installs_nothing_unchecked():
-    text = (ROOT / "scripts/setup-dev.sh").read_text()
-    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    assert "sudo" not in code
-    assert not re.search(r"\|\s*(ba|da|z)?sh\b", code)  # no piped installers
-    assert "latest" not in code                          # no floating versions
-    for tool in ("UV", "NODE"):
-        assert re.search(rf'^{tool}_VERSION="v?\d+\.\d+\.\d+"$', code, re.M), tool
-        assert re.search(rf'^{tool}_SHA256="[0-9a-f]{{64}}"$', code, re.M), tool
-    # every download goes through fetch(), and fetch() fails on a digest mismatch
-    assert code.count("curl ") == 1 and "sha256sum -c -" in code and 'fail "sha256 mismatch' in code
 
 
 def _fake_repo(tmp_path):
@@ -538,7 +487,7 @@ def _fake_repo(tmp_path):
 
 
 def _probe(repo, tmp_path, probe_dir, *names, cwd=None):
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "LABYRINTH_PROBE_DIR": str(probe_dir)}
+    env = {"PATH": SYS_PATH, "HOME": str(tmp_path), "LABYRINTH_PROBE_DIR": str(probe_dir)}
     return subprocess.run(["bash", str(repo / "scripts/probe-copy.sh"), *names], cwd=cwd or repo, env=env,
                           capture_output=True, text=True, check=False)
 
@@ -606,6 +555,15 @@ def test_probe_copy_decides_overlap_before_creating_anything_and_in_any_letter_c
     assert (repo / "keep.txt").read_text() == "precious\n"
 
 
+def test_probe_copy_ends_on_network_paths_and_refuses_a_bare_drive(tmp_path):
+    # D-068: the climb to the root never ended on a path starting with two slashes.
+    repo = _fake_repo(tmp_path)
+    script, env = str(repo / "scripts/probe-copy.sh"), {"PATH": SYS_PATH, "HOME": str(tmp_path)}
+    for target, reason in (("//localhost/labyrinth-no-such-share", "cannot create"), ("Q:", "is a bare drive")):
+        r = run(["bash", script, "p"], env={**env, "LABYRINTH_PROBE_DIR": target}, timeout=30)
+        assert r.returncode == 2 and reason in r.stderr, (target, r.stderr)
+
+
 def test_probe_copy_node_modules_survives_npm_ci_in_the_copy(tmp_path):
     repo = _fake_repo(tmp_path)
     copy = Path(_probe(repo, tmp_path, tmp_path / "probes", "nm").stdout.strip())
@@ -623,7 +581,7 @@ def test_text_files_are_lf_only():
     assert "* text=auto eol=lf" in attrs
     gates = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts").rglob("*") if p.suffix in {".sh", ".py"})
     assert len(gates) >= 10
-    for rel in [*gates, "artifacts/manifest.json", ".github/workflows/ci.yml", ".github/workflows/claude-review.yml"]:
+    for rel in [*gates, "artifacts/manifest.json", ".github/workflows/claude-review.yml"]:
         assert b"\r\n" not in (ROOT / rel).read_bytes(), rel
 
 
@@ -1060,7 +1018,7 @@ def _bin_without_git(tmp_path, fake_git=None):
     """A PATH holding the tools the hook needs and either no git at all or a git that fails."""
     bindir = tmp_path / ("bin-fake-git" if fake_git else "bin-no-git")
     bindir.mkdir()
-    for tool in ("bash", "sh", "cat", "mkdir", "grep", "tail", "dirname", "python3", "env"):
+    for tool in ("bash", "sh", "cat", "mkdir", "grep", "tail", "dirname", "python", "env"):
         (bindir / tool).symlink_to(shutil.which(tool, path=SYS_PATH))
     if fake_git:
         (bindir / "git").write_text(fake_git)
@@ -1433,19 +1391,6 @@ def test_review_workflow_is_valid_and_keeps_the_secret_away_from_pr_code():
     # .mcp.json in a job holding the key; they are deleted from the checkout before the action starts.
     drop = steps.index("run: rm -f .claude/settings.json .claude/settings.local.json .mcp.json")
     assert steps.index("actions/checkout@") < drop < steps.index("anthropics/claude-code-action@")
-
-
-def test_ci_checks_out_full_history_and_runs_the_whole_gate():
-    lines = _workflow("ci.yml")
-    code = "\n".join(lines)
-    assert "fetch-depth: 0" in code  # check_docs.py needs the commits VERIFY.md files name
-    # every push and every pull request, with no branch or path filter
-    on = code.split("\non:\n", 1)[1].split("\njobs:", 1)[0]
-    assert [line.strip() for line in on.splitlines() if line.strip()] == ["push:", "pull_request:"]
-    # the last step is exactly the whole gate, and nothing turns its failure into a success
-    runs = [line.strip() for line in lines if re.match(r"\s*(?:-\s+)?run:", line)]
-    assert runs[-1].lstrip("- ") == "run: bash scripts/verify.sh all"
-    assert "continue-on-error" not in code and "||" not in code and "set +e" not in code and "if:" not in code
 
 
 # ============================== live GX danger wording: backend vs renderer classifier ==============================

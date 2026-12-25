@@ -7,6 +7,7 @@ against a stub `modal` module. The rehearse CLI's signal handling is tested in s
 """
 from __future__ import annotations
 
+import _thread
 import ast
 import http.client
 import inspect
@@ -1163,7 +1164,7 @@ def rehearse_cli(tmp_path):
         cli.kill()
 
 
-@pytest.mark.parametrize("signals", [[signal.SIGINT, signal.SIGTERM], [signal.SIGHUP]], ids=["SIGINT+SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("signals", [[signal.SIGINT, signal.SIGTERM], [getattr(signal, "SIGHUP", None)]], ids=["SIGINT+SIGTERM", "SIGHUP"])
 def test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle(signals, rehearse_cli):
     """The signal lands while bean's spawn RPC is in flight. The phases run on the main thread, which is
     also where signals are handled: the spawn's handle must survive, so that the call is cancelled as soon
@@ -2200,7 +2201,10 @@ def _serve_until_ctrl_c(svc, operator, monkeypatch) -> int:
             failure.append(e)
         finally:
             if serving:
-                signal.pthread_kill(main_thread, signal.SIGINT)
+                if hasattr(signal, "pthread_kill"):
+                    signal.pthread_kill(main_thread, signal.SIGINT)
+                else:  # Windows: runs the same handler in the main thread, but is not proof that a real Ctrl-C arrives
+                    _thread.interrupt_main(signal.SIGINT)
             elif servers:
                 socketserver.BaseServer.shutdown(servers[0])  # it never served: just let main() return
 

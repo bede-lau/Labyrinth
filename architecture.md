@@ -135,7 +135,7 @@ agent builds ─▶ scripts/verify.sh (exit 2 on fail) ─▶ fix ─┐
                                 │
                         reviewer agent (diff) ─▶ APPROVE / CHANGES REQUESTED
                                 │
-                 CI (.github/workflows/ci.yml) runs verify.sh on every push/PR;
+                 no CI: the checks run on the owner's PC before a push (D-068);
                  claude-review.yml reviews PRs only (needs ANTHROPIC_API_KEY); pushes to main (D-021)
                  rely on the reviewer agent's approval before the push
 ```
@@ -149,7 +149,7 @@ contracts/         JSON Schemas shared by both sides
 artifacts/         generated, committed, deterministic JSON consumed by renderer
 data/raw/          pinned upstream inputs (+ README provenance)
 design-artifacts/  reference images (flux-tube renders)
-scripts/           verify.sh, check_boundaries.py, validate_artifacts.py, check_docs.py, dev.sh, setup-dev.sh, probe-copy.sh, hooks/, tests/
+scripts/           verify.sh, check_boundaries.py, validate_artifacts.py, check_docs.py, probe-copy.sh, hooks/, tests/
 tasks/             one folder per feature: TASK.md (+ VERIFY.md after verification)
 .claude/           settings.json (hooks), agents/ (backend-engineer, frontend-engineer, design-lead, verifier, reviewer), state/ (Stop-hook state)
 ```

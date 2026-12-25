@@ -5,7 +5,7 @@
 # What this does NOT do: under decision D-021 the maintainer pushes straight to `main`, and a push is
 # not a pull request, so this workflow never runs for those commits. "Every change is reviewed" is then
 # a process rule (the reviewer agent approves before the push; status.md records it) - no workflow
-# enforces it. Only ci.yml (verify.sh on every push and PR) is a mechanical gate.
+# enforces it. No workflow runs verify.sh (D-068): the checks run on the owner's PC before a push.
 #
 # Secret handling:
 #   * `secrets` cannot be read in a job-level `if:`. The job maps "is the secret set?" to the env value

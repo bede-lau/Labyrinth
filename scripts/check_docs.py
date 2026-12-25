@@ -26,7 +26,7 @@
 
    When git or history is unavailable:
      * `.git` exists but git cannot answer (git not installed, a shallow clone without <sha>, an
-       unknown <sha>): the gate FAILS. CI checks out with full history (ci.yml, fetch-depth: 0).
+       unknown <sha>): the gate FAILS.
      * no `.git`, in a copy made by scripts/probe-copy.sh (it leaves the marker file
        `.labyrinth-probe-copy`): currency cannot be checked; a DOCS WARNING goes to stderr and rules
        a and b still decide.

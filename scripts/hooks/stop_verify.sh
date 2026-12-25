@@ -38,7 +38,7 @@ run_verify() {
 }
 
 PAYLOAD="$(cat)"
-SESSION="$(printf '%s' "$PAYLOAD" | python3 -c 'import json,sys,re
+SESSION="$(printf '%s' "$PAYLOAD" | "${PYTHON:-python}" -c 'import json,sys,re
 try: s=json.load(sys.stdin).get("session_id") or "default"
 except Exception: s="default"
 print(re.sub(r"[^A-Za-z0-9_.-]","_",str(s))[:80])' 2>/dev/null || echo default)"

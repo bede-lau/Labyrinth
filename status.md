@@ -3,9 +3,18 @@
 > **Read "Current state" first, then `interface.md`, `architecture.md` and `decision.md`.**
 > Last updated 2026-12-25 on branch `control-loop-hysteresis` (not merged into `main`).
 > The sections after "Current state" record earlier sessions.
-> Run checks through `scripts/dev.sh`, inside WSL on Windows (D-020).
+> Checks run natively on Windows, in Git Bash (D-068). Older entries below mention tools removed then.
 
 ## Current state
+
+### 2026-12-25: D-068 — no Linux
+- Owner: "i dont need linux check, im not running this on linux, remove everything abt linux". What went, what stays and why: `decision.md` D-068.
+- Gate tests here: 57 passed, 8 failed, 2 skipped (before: 16 failed). `test_live_gx.py` 212 passed, 21 failed; `test_server.py` 20 passed, 16 failed
+  (before: neither loaded). The other 145 backend tests pass. A second run gave 15 failures in
+  `test_live_gx.py`: the ledger fault comes and goes. Names: `scripts/known-failures-windows.txt`. The full `verify.sh all` was not run.
+- **Open, before any paid live run:** saving `.ledger.json` sometimes fails on Windows with `PermissionError` (`live_gx/service.py`).
+- Left for later, since finished tasks own the files: `python3` and `dev.sh` in comments and messages under `renderer/` and `main/labyrinth_main/`.
+- Task 00 is reopened: the two hooks do not run on this PC (`python3`). Next: the owner decides whether to start them with `python`, then verify again.
 
 ### 2026-12-25: D-067 — polished with the owner's UI rules
 - Owner: "use the information on the reels to make the ui better", then the list of rules. What changed and what does not apply: `decision.md` D-067.
@@ -15,7 +24,7 @@
 - Reviewed (approved) and verified at d73974c: tasks 01, 06, 08, 09, 10 PASS; the eight slow physics files pass too (70 tests).
 - Minor, open: clicking the launch dialog's text loses its Tab trap and Escape (older; it cannot launch anything); browser Back from a Research
   item drops focus to the page; `DESIGN.md` gives radius 6 for panels, the model cards use 10; the label tests copy the camera's start values.
-- verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+- verify.sh not run.
 
 ### 2026-12-24: D-066 — cut down for newcomers
 - Owner: "critique yourself from a test runner … you barely know physics … remove everything unnecessary, less wordy and user friendly".
@@ -23,8 +32,7 @@
   (having seen the project notes, so not fully blind). Their findings were fixed, except those listed below.
 - One screen, a Research menu, one closed "Details for experts". Retired controls and reasons: `decision.md` D-066. Physics unchanged.
 - Checks (native Windows): the faster renderer tests in full, the eight slow physics files, tsc, build, boundaries, ruff (20 older errors in
-  the heat-field backend fixed), heatfield 58 and geometry 18 pytest, artifacts byte-identical. verify.sh not run (no WSL): **run it on Linux
-  before merging to `main`.**
+  the heat-field backend fixed), heatfield 58 and geometry 18 pytest, artifacts byte-identical. verify.sh not run.
 - Reviewed: APPROVE at `294f75f`. Verified `Verdict: PASS`: 01, 08 at `294f75f`; 10 at `ff18221`; 03, 06, 09 at `ee02e9f`; 02, 05 at `80cacf3`.
 - Small test gaps: the cost half of the second launch check, and Statistics opened during a forecast replay.
 - Left as is: small claimed-vs-computed mismatches stay visible on the Forecast test (honesty rule); a hard drag can push the ring's edge
@@ -40,7 +48,7 @@
 - Verification found the heat streams invisible on the light theme and the bottom divertors' heat-change cue lost: both fixed (streams painted
   dark gold there; rings on all ten thermometers). Not drawn any more: the bottom divertors' streams, a stream's old outline, the "heating on" label.
 - Checks (native Windows): the 1894 faster renderer tests, tsc, build and boundaries at `058f8f1`; the nine slow physics files passed before
-  `074c4e2`, and `flowArrows` again after its later change. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+  `074c4e2`, and `flowArrows` again after its later change. verify.sh not run.
 - Reviewed: APPROVE. Verified: tasks 01, 08 and 09 at `058f8f1`, task 10 at `85c6941`, all `Verdict: PASS`.
 - Follow-ups (minor): the heat story says a catcher "glows brighter", on the light theme it looks darker and stronger; `DESIGN.md` does not
   name the heat-stream colours.
@@ -54,7 +62,7 @@
 - Also here: targets behind the see-through plasma fade in the W7-X Model 3D view (`880227f`), closing D-063's rendering question.
 - Checks (native Windows): vitest 1978/1978, build, boundaries, artifacts byte-identical. Python passes except 15 test_server tests; in
   test_live_gx 196 pass and the 37 that need POSIX signals or a spawned server mostly fail or hang here. The old code (`880227f`) gives the
-  same live-GX results test for test. verify.sh not run (no WSL): **run it on Linux before merging to `main`.**
+  same live-GX results test for test. verify.sh not run.
 - Verified: tasks 02–06, 08–10 at `6d929c0`, task 01 at `9ad2222`, all `Verdict: PASS`.
 - Open, owner's call: W11, the W7-X photo's source and licence.
 
@@ -1207,11 +1215,9 @@ Unverified against an installed modal 1.6.4: `cancel(terminate_containers=True)`
 ## 7. How to resume
 
 ```
-# Windows checkout (this machine): everything runs in WSL, from the repo root
-wsl.exe -e bash scripts/setup-dev.sh                        # once; user-local toolchain, no sudo
-wsl.exe -e bash scripts/dev.sh bash scripts/verify.sh all   # must exit 0 before you start (≈2.5 min)
-# Linux / CI
-pip install -r main/requirements.txt && npm --prefix renderer ci && bash scripts/verify.sh
+# from the repo root, in Git Bash
+pip install -r main/requirements.txt && npm --prefix renderer ci
+PYTHONUTF8=1 bash scripts/verify.sh
 ```
 - **Parallel agents share one working tree.** Engineers own disjoint folders; verifiers/reviewers never mutate the tree — they
   mutate a copy from `scripts/probe-copy.sh <name>`. Only the maintainer runs `verify.sh all` as the final word, commits and pushes.

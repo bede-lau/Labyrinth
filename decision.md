@@ -142,6 +142,7 @@ serialised as `null` (undecidable), never `true`.
 snapshots. The "playing saved GX run" label is only used when such a run exists and qualified.
 
 ## D-020 · The maintainer's machine is Windows; every gate runs inside WSL, line endings are LF
+**Superseded by D-068**, except the LF line endings.
 **Context.** The build moved from a Linux container to the owner's Windows 11 checkout (2026-11-20). Findings on arrival:
 (1) git's `core.autocrlf=true` checked every text file out as CRLF, which breaks the bash gates, the byte-equality check
 `artifacts:fresh` and anything sha256-pinned; (2) Windows had no Node, no Python deps, no native `bash`, and `git` only inside
@@ -160,6 +161,7 @@ in `.claude/settings.json` only load in a new session; a session started before 
 Python is 3.12 in WSL vs 3.13 in CI (both ≥ the required 3.11); Node is 22 in both.
 
 ## D-021 · Commits go straight to `main`, after green gates and reviewer approval
+**Amended:** work goes to the branch named in `CLAUDE.md`, not to `main`; what counts as green there is in D-068.
 **Context.** The first push (owner's GitHub sign-in, 2026-11-20) published the hand-over branch and fast-forwarded `main`.
 The owner chose "straight to main" over branch-then-main and over GitHub pull requests (no `gh` CLI on this machine).
 **Decision.** The maintainer commits and pushes to `main` only. Before each push: `verify.sh all` exits 0 and the `reviewer`
@@ -1622,3 +1624,17 @@ and 1070 °C corrected. The owner chose (2026-12-13) to show that case in the vi
 - **Does not apply.** Hover submenus (menus open by click, key or touch); databases, logins, Stripe and Next.js (none here). Hold-to-confirm is not
   used: launching already asks, and Terminate must act at once. Already in place: the loopback-only API, the budget guard, no secret in the repo.
 - **Unchanged.** Physics, artifacts, contracts and temperatures.
+
+## D-068 · No Linux: the checks run natively on the owner's Windows PC (owner, 2026-12-25: "i dont need linux check, im not running this on linux, remove everything abt linux")
+- **Removed.** `.github/workflows/ci.yml` (it ran `verify.sh` on Ubuntu), `scripts/setup-dev.sh` and `scripts/dev.sh` (the WSL toolchain), their
+  tests, and the rule that `main` needs a green Linux run. Supersedes D-020, except the LF line endings.
+- **Changed.** `verify.sh` and `stop_verify.sh` use `python` (`PYTHON` picks another); the Stop hook's launcher looks for Git's own bash. `probe-copy.sh` accepts Windows paths;
+  before, it never ended here. The gate tests look for tools where this PC has them; no assertion was dropped from a test that stayed.
+- **Kept, although the word appears.** The GPU image in `modal_app.py` (Modal's machines, not this PC), upstream data in `data/raw/`,
+  `package-lock.json`, old records, the path spellings `check_boundaries.py` must catch, and `claude-review.yml` (a pull-request review on GitHub).
+- **Backend tests on Windows.** `test_live_gx.py` and `test_server.py` did not even load here (a Unix-only import and constant), which stopped the
+  whole backend run. They load now: 232 of their 269 tests passed at the first full run, budget and server refusals included.
+  What still fails is listed by test name in `scripts/known-failures-windows.txt`; anything else is a new failure.
+- **Cost.** No automatic gate is left: no CI, and the hooks do not run on this PC (`.claude/settings.json` starts them with `python3`). The tests
+  that send Unix stop signals run nowhere; they stay in `main/tests/`. Saving the spend ledger sometimes fails on Windows (`PermissionError`,
+  `service.py`), found by these tests and open. No paid live run until both are settled.

@@ -41,8 +41,7 @@ main/      Python is parsed with ast: imports of `renderer`, importlib / __impor
            skipped; the same names deeper in the package are scanned.
 
 All path logic is pure string / posixpath, never the host's Path semantics, so a verdict is the
-same on Linux, WSL and native Windows (the PostToolUse hook runs under native Windows Python, the
-verify gate under WSL).
+same whatever Python or shell runs it.
 
 Usage:
   check_boundaries.py                 scan the whole repo

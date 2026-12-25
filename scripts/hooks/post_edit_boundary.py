@@ -12,8 +12,8 @@ it. Nothing else (decision D-003): an exception here must not surface as Python'
 Code treats as non-blocking.
 
 The file path may arrive in any spelling of the checkout (D:\\repo\\..., /mnt/d/repo/...); it is
-mapped with the scanner's own pure-string logic, so the hook gives the same verdict under native Windows
-Python and under WSL (review finding SC-11).
+mapped with the scanner's own pure-string logic, so the hook gives the same verdict whatever
+Python runs it (review finding SC-11).
 """
 import json
 import os

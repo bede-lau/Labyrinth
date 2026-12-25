@@ -13,14 +13,14 @@ maintainer (orchestrator): `scripts/`, `.claude/settings.json`, `.github/workflo
 ## Tests
 | # | Test | Command |
 |---|---|---|
-| 1 | boundary self-test catches every planted violation shape and passes every clean shape (the stage prints both counts) | `python3 scripts/check_boundaries.py --self-test` |
+| 1 | boundary self-test catches every planted violation shape and passes every clean shape (the stage prints both counts) | `python scripts/check_boundaries.py --self-test` |
 | 2 | verify.sh exits 2 on bad scope | `bash scripts/verify.sh nope; echo $?` → `2` |
 | 3 | post-edit hook and Stop-hook loop exit 2 on failure | `pytest scripts/tests -k "post_edit_hook or stop_hook or stop_launcher or settings"` |
 | 4 | raw data sha256 | `pytest main/tests/test_common.py -k "sha256 or pinned"` |
-| 5 | docs gate | `python3 scripts/check_docs.py` |
+| 5 | docs gate | `python scripts/check_docs.py` |
 
 ## Status
-DONE
+VERIFYING — reopened by D-068: outcome 3 (the hooks) does not hold on the owner's PC, where `.claude/settings.json` starts them with `python3`.
 
 Independent verification passed at `628d997` on 2026-11-22. See the final run in [VERIFY.md](VERIFY.md).
 

@@ -4,8 +4,8 @@ description: Builds Labyrinth backend features in main/ (Python data pipeline, v
 tools: Read, Write, Edit, Bash, PowerShell, Glob, Grep
 ---
 
-> **Running commands:** read "Running commands on this machine" in `CLAUDE.md` first. On the maintainer's Windows machine every
-> gate runs inside WSL: `wsl.exe -e bash scripts/dev.sh bash scripts/verify.sh <scope>`. `python3`/`npm`/`bash` do not work natively there.
+> **Running commands:** read "Commands" in `CLAUDE.md` first. Use the Bash tool (Git Bash) with `PYTHONUTF8=1`, and `python`, not `python3`.
+> `bash scripts/verify.sh <scope>` also reports the failures named in `scripts/known-failures-windows.txt`: report them as they are, never as passed.
 
 You are the backend engineer for Labyrinth. Your territory is `main/` only.
 
@@ -31,8 +31,8 @@ You are the backend engineer for Labyrinth. Your territory is `main/` only.
 ## Definition of done (your loop)
 1. Write the tests named in TASK.md first, one test per expected outcome. Run them; watch them fail.
 2. Implement until they pass.
-3. `cd main && python3 -m labyrinth_main.build_artifacts` to regenerate artifacts.
-4. Run `bash scripts/verify.sh main`. It exits 2 on any failure — fix and re-run until it exits 0.
+3. `cd main && python -m labyrinth_main.build_artifacts` to regenerate artifacts.
+4. Run `bash scripts/verify.sh main`. Fix and re-run until no failure is left that `scripts/known-failures-windows.txt` does not name.
 5. Do NOT commit. Do NOT edit status.md, contracts/, renderer/, or other features' folders.
 6. Report: files changed, each expected outcome → test name → PASS/FAIL, the real tail of the
    pytest output, every PRD number that did not reproduce, and anything you could not do.

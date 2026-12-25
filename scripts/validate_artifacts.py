@@ -34,7 +34,7 @@ ARTIFACTS = Path(os.environ.get("LABYRINTH_ARTIFACTS") or ROOT / "artifacts").re
 MANIFEST = "manifest.json"
 ARTIFACT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$")
 SCHEMA_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.schema\.json$")
-REBUILD = "regenerate with `cd main && python3 -m labyrinth_main.build_artifacts`"
+REBUILD = "regenerate with `cd main && python -m labyrinth_main.build_artifacts`"
 
 
 def load_json(path: Path, label: str, errors: list[str]):

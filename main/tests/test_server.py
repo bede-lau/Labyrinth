@@ -6,7 +6,6 @@ import http.client
 import inspect
 import json
 import os
-import pty
 import select
 import signal
 import socket
@@ -783,7 +782,7 @@ def _signal_harness(tmp_path, *options: str) -> tuple[subprocess.Popen, int, Pat
     return proc, first_line(proc), log
 
 
-@pytest.mark.parametrize("signals", [[signal.SIGINT], [signal.SIGTERM], [signal.SIGHUP], [signal.SIGINT, signal.SIGTERM]],
+@pytest.mark.parametrize("signals", [[signal.SIGINT], [signal.SIGTERM], [getattr(signal, "SIGHUP", None)], [signal.SIGINT, signal.SIGTERM]],
                          ids=["SIGINT", "SIGTERM", "SIGHUP", "SIGINT+SIGTERM"])
 def test_H1_signal_terminates_running_workers_before_exit(signals, tmp_path):
     """Also a hangup (closed terminal / dropped SSH), and two different signals back to back: the second one must
@@ -1031,6 +1030,7 @@ class _Entrypoint:
         argv = [sys.executable, "-c", SHUTDOWN_HARNESS, str(self.log), str(self.state), str(self.release), cancel, str(call_timeout)]
         self.tty = None
         if stdout == "tty":
+            import pty  # not on Windows
             self.tty, terminal = pty.openpty()
             self.proc = subprocess.Popen(argv, cwd=REPO_ROOT / "main", env=env, stdout=terminal, stderr=subprocess.PIPE, text=True)
             os.close(terminal)

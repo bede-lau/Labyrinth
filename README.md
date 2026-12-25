@@ -86,12 +86,12 @@ caveats: [`tasks/10-heat-field/MODEL.md`](tasks/10-heat-field/MODEL.md), decisio
 
 ```bash
 pip install -r main/requirements.txt && npm --prefix renderer ci
-cd main && python3 -m labyrinth_main.build_artifacts   # recompute artifacts/ from data/raw/
+cd main && python -m labyrinth_main.build_artifacts   # recompute artifacts/ from data/raw/
 npm --prefix renderer run dev                          # UI on http://localhost:5173 (replay, no backend needed)
 bash scripts/verify.sh                                 # all checks: tests, schemas, boundaries, artifact freshness
 ```
 
-The checks are bash scripts and CI runs on Ubuntu; on Windows run them inside WSL (see [`CLAUDE.md`](CLAUDE.md)).
+The checks are bash scripts; run them in Git Bash (see [`CLAUDE.md`](CLAUDE.md)).
 
 ## Repository map
 

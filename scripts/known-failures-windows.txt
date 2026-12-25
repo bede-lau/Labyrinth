@@ -1,0 +1,45 @@
+# Tests that fail on the owner's Windows PC, by name (D-068). A failing test that is not here is a new failure.
+# One exception: a test in main/tests/test_live_gx.py whose error is PermissionError on .ledger.json. Which tests hit it
+# changes from run to run (an open fault in live_gx/service.py atomic_write); the output must show that error.
+# Remove a line when its test passes. Add one only with the cause and the owner's knowledge.
+
+# scripts/tests: no symlinks, or the hooks start with python3
+scripts/tests/test_gates.py::test_docs_done_when_git_or_history_is_unavailable
+scripts/tests/test_gates.py::test_docs_gate_needs_at_least_one_task_and_a_git_that_can_diff
+scripts/tests/test_gates.py::test_probe_copy_never_deletes_the_repo_or_anything_it_did_not_create
+scripts/tests/test_gates.py::test_probe_copy_node_modules_survives_npm_ci_in_the_copy
+scripts/tests/test_gates.py::test_settings_post_tool_use_command_runs_the_boundary_hook
+scripts/tests/test_gates.py::test_settings_stop_command_runs_the_verify_loop
+scripts/tests/test_gates.py::test_stop_hook_default_command_runs_verify_all_from_the_checkout_root
+scripts/tests/test_gates.py::test_stop_hook_never_takes_the_shortcut_when_git_fails
+
+# test_server.py: Unix stop signals, terminals, symlinks
+main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[closed-pipe-exit-0]
+main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[closed-pipe-exit-2]
+main/tests/test_server.py::test_H1_a_dead_stdout_never_changes_the_exit_code[hung-up-terminal-exit-2]
+main/tests/test_server.py::test_H1_a_stop_signal_ignored_at_start_up_stays_ignored
+main/tests/test_server.py::test_H1_api_keeps_answering_with_the_unconfirmed_status_while_the_shutdown_waits
+main/tests/test_server.py::test_H1_exit_code_survives_stop_signals_after_the_last_line
+main/tests/test_server.py::test_H1_hard_cancel_failure_exits_2_at_once_after_one_round_instead_of_sleeping_on_it
+main/tests/test_server.py::test_H1_later_stop_signals_are_no_ops_and_the_handler_never_changes_a_disposition
+main/tests/test_server.py::test_H1_module_entrypoint_serves_on_loopback_default_8787_stdlib_only
+main/tests/test_server.py::test_H1_shutdown_during_in_flight_launch[late-spawn-cancelled]
+main/tests/test_server.py::test_H1_shutdown_during_in_flight_launch[spawn-outlives-shutdown]
+main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGHUP]
+main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT+SIGTERM]
+main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGINT]
+main/tests/test_server.py::test_H1_signal_terminates_running_workers_before_exit[SIGTERM]
+main/tests/test_server.py::test_H6_symlink_escaping_artifacts_is_refused
+
+# test_live_gx.py: Unix stop signals and Unix programs
+main/tests/test_live_gx.py::test_L6_hung_spawn_operator_note_matches_the_code
+main/tests/test_live_gx.py::test_L6_rehearse_cli_exit_code_survives_stop_signals_after_its_last_line
+main/tests/test_live_gx.py::test_L6_rehearse_cli_in_process_pass_and_crash_paths
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle[SIGHUP]
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_during_in_flight_spawn_never_loses_its_handle[SIGINT+SIGTERM]
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_then_late_spawn_is_cancelled_on_arrival[SIGINT]
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_then_late_spawn_is_cancelled_on_arrival[SIGTERM]
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_with_a_spawn_that_never_returns_exits_2_unconfirmed[SIGINT]
+main/tests/test_live_gx.py::test_L6_rehearse_cli_signal_with_a_spawn_that_never_returns_exits_2_unconfirmed[SIGTERM]
+main/tests/test_live_gx.py::test_L6_worker_checks_the_kill_switch_on_every_loop_iteration_and_stops_gx
+main/tests/test_live_gx.py::test_L6_worker_stops_gx_at_its_own_execution_deadline

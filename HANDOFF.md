@@ -139,4 +139,4 @@ is to rescale the tile colours, e.g. linear to the current peak, with a legend i
 2. **Owner decisions still open:**
    - what the fRadMax = 0.6 seeding ceiling should be, now that it no longer marks a validity limit;
    - whether to add an island transport or momentum-loss closure (its strength could only be fitted to the anchor discharge).
-3. **Later, owner's call:** open a PR from `control-loop-hysteresis` into `main`, and run `verify.sh` once WSL is available.
+3. **Later, owner's call:** open a PR from `control-loop-hysteresis` into `main`.

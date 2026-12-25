@@ -28,7 +28,7 @@ cd "$ROOT" || { echo "verify.sh: cannot enter $ROOT" >&2; exit 2; }
 if [[ $# -gt 1 ]]; then echo "verify.sh: expected at most one scope argument, got $#" >&2; exit 2; fi
 if [[ $# -eq 1 && -z "$1" ]]; then echo "verify.sh: empty scope argument" >&2; exit 2; fi
 SCOPE="${1:-all}"
-PY="${PYTHON:-python3}"
+PY="${PYTHON:-python}"
 
 case "$SCOPE" in
   all|main|renderer|boundary|artifacts|docs) ;;
@@ -39,7 +39,7 @@ esac
 # that exits 0 without doing the work) each Python stage would "pass" having checked nothing.
 PY_MARK="$("$PY" -c 'import sys; print("labyrinth-python-ok" if sys.version_info >= (3, 11) else "labyrinth-python-too-old")' 2>/dev/null)"
 if [[ "$PY_MARK" != "labyrinth-python-ok" ]]; then
-  echo "verify.sh: '$PY' is not a working Python >= 3.11 (got '${PY_MARK:-no answer}'). Run through scripts/dev.sh or set PYTHON. Exiting 2." >&2
+  echo "verify.sh: '$PY' is not a working Python >= 3.11 (got '${PY_MARK:-no answer}'). Set PYTHON to one. Exiting 2." >&2
   exit 2
 fi
 
